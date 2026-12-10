@@ -1,0 +1,114 @@
+"""Post-generation validation and map inspection helpers."""
+
+from __future__ import annotations
+
+from . import h4map
+from .terrain import TerrainMap
+
+
+def _components(grid: TerrainMap, level: int = 0) -> list[list[tuple[int, int]]]:
+    land = set(grid.land_cells(level))
+    seen = set()
+    comps = []
+    for start in land:
+        if start in seen:
+            continue
+        stack = [start]
+        seen.add(start)
+        comp = []
+        while stack:
+            x, y = stack.pop()
+            comp.append((x, y))
+            for nx, ny in grid.neighbours(x, y):
+                if (nx, ny) in land and (nx, ny) not in seen:
+                    seen.add((nx, ny))
+                    stack.append((nx, ny))
+        comps.append(comp)
+    comps.sort(key=len, reverse=True)
+    return comps
+
+
+def grid_from_map(m: dict) -> TerrainMap:
+    grid = TerrainMap(size=m["size"], levels=m["levels"], rows=h4map.row_ranges(m["size"]))
+    per = sum(e - s for s, e in grid.rows)
+    for level in range(m["levels"]):
+        for i, (x, y) in enumerate(grid.iter_cells(level)):
+            grid.cells[level][(x, y)] = m["tiles"][level * per + i]["terrain"]
+    return grid
+
+
+def validate_map(path: str) -> list[str]:
+    issues: list[str] = []
+    try:
+        m = h4map.parse(path)
+    except Exception as exc:
+        return [f"cannot parse map: {exc}"]
+
+    if not m["name"]:
+        issues.append("map has no title")
+    if not (1 <= len(m["players"]) <= 6):
+        issues.append("invalid player count")
+    colours = [p["color"] for p in m["players"]]
+    if len(set(colours)) != len(colours):
+        issues.append("duplicate player colours")
+    for c in colours:
+        if not 0 <= c <= 5:
+            issues.append(f"invalid colour {c}")
+        if sum(1 for t in m["teams"] if t & (1 << c)) != 1:
+            issues.append(f"colour {c} is not in exactly one team")
+    if len(m["players"]) > 1 and len(m["teams"]) < 2:
+        issues.append("all players are in one team")
+
+    expected_tiles = h4map.tile_count(m["size"], m["levels"])
+    if len(m["tiles"]) != expected_tiles:
+        issues.append("tile count does not match map size")
+    expected_heights = h4map.vertex_count(m["size"], m["levels"])
+    if len(m["heights"]) != expected_heights:
+        issues.append("height count does not match map size")
+
+    grid = grid_from_map(m)
+    for level in range(m["levels"]):
+        comps = _components(grid, level)
+        if level == 0:
+            if not comps:
+                issues.append("surface level has no land")
+            elif len(comps[0]) < max(50, len(grid.land_cells(0)) * 0.7):
+                issues.append("surface land is highly fragmented")
+
+    # Objects on water (decorative water objects such as buoys are harmless,
+    # but gameplay objects must be on land).
+    water_types = {"buoy", "dolphin_school", "kelp_beds", "oyster", "ship", "whirlpool"}
+    for o in m["objects"]:
+        if o["type"] in water_types:
+            continue
+        if not grid.in_bounds(o["x"], o["y"]):
+            issues.append(f"object {o['type']} outside map at {o['x']},{o['y']}")
+            continue
+        terrain = grid.get(o["x"], o["y"], o["level"])
+        if terrain == h4map.WATER_TERRAIN and o["type"] not in ("decorative",):
+            issues.append(f"object {o['type']} on water at {o['x']},{o['y']}")
+
+    # Every player should at least have a town and a hero in normal scenarios.
+    # Duel and arena maps deliberately start without towns, so only demand a
+    # hero there.
+    map_has_towns = any(o["type"] in ("town", "random_town") for o in m["objects"])
+    for p in m["players"]:
+        c = p["color"]
+        towns = [o for o in m["objects"] if o["type"] in ("town", "random_town")
+                 and o.get("owner") == c]
+        heroes = [o for o in m["objects"] if o["type"] == "__army__"
+                  and o.get("owner") == c
+                  and any(st[0] == "hero" for st in o.get("army", []))]
+        if map_has_towns and not towns:
+            issues.append(f"player {c} has no town")
+        if not heroes:
+            issues.append(f"player {c} has no hero")
+
+    # Overlapping object origins are a strong signal of a placement bug.
+    seen = set()
+    for o in m["objects"]:
+        key = (o["x"], o["y"], o["level"])
+        if key in seen and o["type"] not in ("decorative",):
+            issues.append(f"two objects share position {key}")
+        seen.add(key)
+    return issues

@@ -1,0 +1,509 @@
+"""Locate the game and extract authentic object records from installed maps.
+
+The generator does not ship any game assets.  On first use it scans the maps
+that ship with the player's own installation and caches compact object
+templates (raw ``.h4c`` object records plus the offsets needed to change
+position, owner and town name).  Those records are then reused and patched.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import struct
+import time
+import zlib
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from . import h4map
+from .h4map import R, row_ranges
+
+CATALOG_VERSION = 4
+ROSTER_VERSION = 2
+
+COMMON_GAME_DIRS = [
+    r"C:\Program Files\GOG Galaxy\Games\HoMM 4 Complete",
+    r"C:\Program Files (x86)\GOG Galaxy\Games\HoMM 4 Complete",
+    r"C:\GOG Games\HoMM 4 Complete",
+    r"C:\Program Files\3DO\Heroes of Might and Magic IV",
+    r"C:\Program Files (x86)\3DO\Heroes of Might and Magic IV",
+    r"E:\3DO\Heroes of Might and Magic IV - Zlota Edycja",
+]
+
+CREATURE_NAMES = [
+    # Chaos (0-11)
+    "bandit", "orc", "pirate", "troglodyte", "beholder", "medusa", "minotaur",
+    "troll", "efreet", "nightmare", "black dragon", "hydra",
+    # Death (12-23)
+    "imp", "skeleton", "zombie", "cerberus", "gargoyle", "ghost", "mummy",
+    "ice demon", "vampire", "venom spawn", "archdevil", "bone dragon",
+    # Life (24-32)
+    "crossbowman", "peasant", "squire", "ballista", "pikeman", "crusader",
+    "monk", "archangel", "champion",
+    # Might (33-42)
+    "berserker", "centaur", "harpy", "mermaid", "nomad", "cyclops",
+    "ogre mage", "behemoth", "sea monster", "thunderbird",
+    # Nature (43-58)
+    "leprechaun", "sprite", "wolf", "elf", "satyr", "white tiger",
+    "air elemental", "earth elemental", "fire elemental", "water elemental",
+    "griffin", "unicorn", "waspwort", "faerie dragon", "mantis", "phoenix",
+    # Order (59-66)
+    "dwarf", "halfling", "gold golem", "mage", "genie", "naga",
+    "dragon golem", "titan",
+]
+
+CREATURES_BY_FACTION_LEVEL = {
+    "chaos": [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9], [10, 11]],
+    "death": [[12, 13, 14], [15, 16, 17, 18], [19, 20, 21], [22, 23]],
+    "life": [[24, 25, 26], [27, 28], [29, 30], [31, 32]],
+    "might": [[33, 34], [35, 36, 37], [38, 39], [40, 41, 42]],
+    "nature": [[43, 44, 45], [46, 47, 48], [49, 50, 51, 52, 53, 54, 55], [56, 57, 58]],
+    "order": [[59, 60], [61, 62], [63, 64], [65, 66]],
+}
+
+FACTION_TOWN_MODEL = {
+    "life": "castle.Haven.Fort",
+    "order": "castle.Academy.Fort",
+    "death": "castle.Necropolis.Fort",
+    "chaos": "castle.Asylum.Fort",
+    "nature": "castle.Preserve.fort",
+    "might": "castle.Stronghold.fort",
+}
+
+
+def is_game_dir(path: str | os.PathLike | None) -> bool:
+    if not path:
+        return False
+    p = Path(path)
+    return (p / "heroes4.exe").exists() and (p / "maps").is_dir()
+
+
+def find_game_dir(preferred: str | None = None) -> str | None:
+    candidates = []
+    if preferred:
+        candidates.append(preferred)
+    env = os.environ.get("H4GEN_GAME_DIR")
+    if env:
+        candidates.append(env)
+    candidates.extend(COMMON_GAME_DIRS)
+    # GOG sometimes installs under the user's home.
+    home = Path.home()
+    for base in (home / "GOG Games", home / "Games", Path("C:/GOG Games")):
+        candidates.append(str(base / "HoMM 4 Complete"))
+    for c in candidates:
+        if is_game_dir(c):
+            return str(Path(c))
+    return None
+
+
+def maps_dir(game_dir: str) -> str:
+    return str(Path(game_dir) / "maps")
+
+
+def iter_map_files(root: str | os.PathLike):
+    for dp, _dn, fn in os.walk(root):
+        for f in sorted(fn):
+            if f.lower().endswith(".h4c"):
+                yield str(Path(dp) / f)
+
+
+# ---------------------------------------------------------------------------
+# text tables (used for the friendly names shown in the UI)
+# ---------------------------------------------------------------------------
+def gzip_members(data: bytes):
+    pos = 0
+    while True:
+        i = data.find(b"\x1f\x8b\x08", pos)
+        if i < 0:
+            return
+        try:
+            obj = zlib.decompressobj(31)
+            out = obj.decompress(data[i:]) + obj.flush()
+            yield i, out
+            pos = len(data) - len(obj.unused_data)
+        except Exception:
+            pos = i + 3
+
+
+def parse_string_table(blob: bytes):
+    """Parse the game's row/column string-table format.  Returns (cols, rows)."""
+    if len(blob) < 6:
+        raise ValueError("short table")
+    rc = struct.unpack_from("<I", blob, 0)[0]
+    cc = struct.unpack_from("<H", blob, 4)[0]
+    if rc > 500000 or not (1 <= cc <= 128):
+        raise ValueError("bad table header")
+    pos = 6
+    cols = []
+    for _ in range(cc):
+        n = struct.unpack_from("<H", blob, pos)[0]
+        pos += 2
+        if pos + n > len(blob):
+            raise ValueError("eof in header")
+        cols.append(blob[pos:pos + n].decode("cp1250", "replace"))
+        pos += n
+    rows = []
+    while pos + 2 <= len(blob):
+        n = struct.unpack_from("<H", blob, pos)[0]
+        if n != cc:
+            break
+        p = pos + 2
+        row = []
+        ok = True
+        for _ in range(cc):
+            if p + 2 > len(blob):
+                ok = False
+                break
+            ln = struct.unpack_from("<H", blob, p)[0]
+            p += 2
+            if p + ln > len(blob):
+                ok = False
+                break
+            row.append(blob[p:p + ln].decode("cp1250", "replace"))
+            p += ln
+        if not ok:
+            break
+        rows.append(row)
+        pos = p
+    return cols, rows
+
+
+def extract_text_tables(game_dir: str):
+    path = Path(game_dir) / "Data" / "text.h4r"
+    if not path.exists():
+        return []
+    data = path.read_bytes()
+    tables = []
+    for off, blob in gzip_members(data):
+        try:
+            cols, rows = parse_string_table(blob)
+        except ValueError:
+            continue
+        if rows:
+            tables.append(dict(offset=off, cols=cols, rows=rows))
+    return tables
+
+
+# ---------------------------------------------------------------------------
+# hero roster (portrait index -> name/class/gender)
+# ---------------------------------------------------------------------------
+HERO_CLASSES = (
+    "archer", "barbarian", "death_knight", "druid", "knight", "lord",
+    "mage", "necromancer", "priest", "sorcerer", "thief",
+)
+
+
+def extract_roster(game_dir: str) -> list[dict]:
+    """Read the hero roster table from the installed game's text archive."""
+    for table in extract_text_tables(game_dir):
+        cols = [c.strip().lower() for c in table["cols"]]
+        if not ({"name", "class"} <= set(cols) and len(table["rows"]) > 100):
+            continue
+        ni = cols.index("name")
+        ci = cols.index("class")
+        si = cols.index("sex") if "sex" in cols else None
+        ki = cols.index("keyword") if "keyword" in cols else ni
+        roster = []
+        for row_index, row in enumerate(table["rows"]):
+            if len(row) <= max(ni, ci, ki):
+                continue
+            cls = row[ci].strip().lower().replace(" ", "_")
+            if not cls or cls in ("generic", ""):
+                continue
+            roster.append(dict(
+                portrait=row_index,
+                keyword=row[ki].strip(),
+                name=row[ni].strip(),
+                sex=(row[si].strip().lower() if si is not None and len(row) > si else ""),
+                cls=cls,
+            ))
+        if roster:
+            return roster
+    return []
+
+
+def load_roster(game_dir: str, app_data_dir: str) -> list[dict]:
+    cp = Path(app_data_dir) / "roster.json"
+    if cp.exists():
+        try:
+            data = json.loads(cp.read_text(encoding="utf-8"))
+            if data.get("version") == ROSTER_VERSION and data.get("roster"):
+                return data["roster"]
+        except Exception:
+            pass
+    roster = extract_roster(game_dir)
+    try:
+        cp.parent.mkdir(parents=True, exist_ok=True)
+        cp.write_text(json.dumps({"version": ROSTER_VERSION, "roster": roster},
+                                 ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return roster
+
+
+def roster_candidates(roster: list[dict], cls: str, sex: str | None = None) -> list[tuple[int, dict]]:
+    cls = (cls or "").strip().lower().replace(" ", "_")
+    out = [(h["portrait"], h) for h in roster if h["cls"] == cls]
+    if sex:
+        matching = [x for x in out if x[1].get("sex") == sex]
+        if matching:
+            return matching
+    return out
+
+
+# ---------------------------------------------------------------------------
+# object templates
+# ---------------------------------------------------------------------------
+@dataclass
+class Template:
+    type: str
+    model: str
+    major: str = ""
+    minor: str = ""
+    raw: bytes = b""
+    owner: int | None = None
+    owner_off: int | None = None
+    name_off: int | None = None
+    terrain: int | None = None
+    level: int = 0
+    source: str = ""
+    hero_level: int | None = None
+    hero_gender: int | None = None
+    hero_portrait: int | None = None
+    hero_off: int | None = None
+    hero_len: int | None = None
+
+    def to_json(self) -> dict:
+        d = asdict(self)
+        d["raw"] = self.raw.hex()
+        return d
+
+    @classmethod
+    def from_json(cls, d: dict) -> "Template":
+        d = dict(d)
+        d["raw"] = bytes.fromhex(d.get("raw", ""))
+        known = {f for f in cls.__dataclass_fields__}
+        return cls(**{k: v for k, v in d.items() if k in known})
+
+
+@dataclass
+class Catalog:
+    templates: dict[str, list[Template]] = field(default_factory=dict)
+    maps_scanned: int = 0
+    created: float = 0.0
+
+    def add(self, tmpl: Template) -> None:
+        self.templates.setdefault(tmpl.type, []).append(tmpl)
+
+    def of_type(self, *types: str) -> list[Template]:
+        out = []
+        for t in types:
+            out.extend(self.templates.get(t, ()))
+        return out
+
+    def by_model(self, type_: str, model: str) -> list[Template]:
+        return [t for t in self.templates.get(type_, ()) if t.model == model]
+
+    def to_json(self) -> dict:
+        return dict(
+            version=CATALOG_VERSION,
+            maps_scanned=self.maps_scanned,
+            created=self.created,
+            templates={k: [t.to_json() for t in v] for k, v in self.templates.items()},
+        )
+
+    @classmethod
+    def from_json(cls, d: dict) -> "Catalog":
+        if d.get("version") != CATALOG_VERSION:
+            raise ValueError("catalog cache version mismatch")
+        cat = cls(maps_scanned=d.get("maps_scanned", 0), created=d.get("created", 0.0))
+        for k, items in d.get("templates", {}).items():
+            cat.templates[k] = [Template.from_json(x) for x in items]
+        return cat
+
+
+def _tile_lookup(m: dict):
+    size = m["size"]
+    rows = row_ranges(size)
+    offs = []
+    acc = 0
+    for s, e in rows:
+        offs.append(acc)
+        acc += e - s
+    per = acc
+
+    def at(x, y, level=0):
+        if not (0 <= x < size) or not (0 <= level < m["levels"]):
+            return None
+        s, e = rows[x]
+        if not (s <= y < e):
+            return None
+        return m["tiles"][level * per + offs[x] + (y - s)]
+
+    return at
+
+
+def _army_hero_info(raw: bytes):
+    """Return ``(level, portrait, gender, start, length)`` for a hero stack.
+
+    The byte historically called ``cls`` in the prototype is the hero's
+    starting level (0..10); the real class follows from the portrait index
+    into the game's hero roster.
+    """
+    try:
+        r = R(raw)
+        r.i32(); r.i32(); r.i32()
+        if r.u8() == 0:
+            return None
+        r.u16()  # map army version
+        r.u8()   # owner
+        r.u16()  # army version
+        for _ in range(7):
+            kind = r.u8()
+            if kind == 0xFF:
+                continue
+            if kind == 0:
+                v = r.u16()
+                r.i16(); r.i16()
+                if v >= 1:
+                    h4map.read_artifact_list(r)
+            elif kind == 1:
+                start = r.pos
+                info = h4map.read_hero(r)
+                return (info["cls"], info["portrait"], info["gender"],
+                        start, r.pos - start)
+            else:
+                return None
+    except Exception:
+        return None
+    return None
+
+
+def _decor_prefix(model: str) -> str:
+    return (model or "").split(".")[0].strip().lower()
+
+
+_DECOR_KEEP = {
+    "trees", "rocks", "shrubs", "mountains", "flowers", "moss", "cacti",
+    "swamp", "snow", "dead", "fungal", "water objects", "animals", "Animals",
+}
+
+
+def scan_catalog(root: str | os.PathLike, progress=None) -> Catalog:
+    files = list(iter_map_files(root))
+    cat = Catalog()
+    seen: dict[tuple, int] = {}
+
+    def keep(key, cap=1):
+        n = seen.get(key, 0)
+        if n >= cap:
+            return False
+        seen[key] = n + 1
+        return True
+
+    for idx, path in enumerate(files):
+        if progress:
+            progress(idx + 1, len(files), os.path.basename(path))
+        try:
+            m = h4map.parse(path)
+        except Exception:
+            continue
+        at = _tile_lookup(m)
+        source = os.path.basename(path)
+        for o in m["objects"]:
+            t = o["type"]
+            model = o.get("model") or ""
+            tile = at(o["x"], o["y"], o["level"])
+            terrain = tile["terrain"] if tile else None
+            owner = o.get("owner")
+            base = dict(
+                type=t, model=model, major=o.get("major") or "", minor=o.get("minor") or "",
+                raw=m["data"][o["start"]:o["end"]],
+                owner=owner,
+                owner_off=(o["owner_off"] - o["start"]) if o.get("owner_off") is not None else None,
+                name_off=(o["name_off"] - o["start"]) if o.get("name_off") is not None else None,
+                terrain=terrain, level=o["level"], source=source,
+            )
+            if t == "town":
+                if not keep(("town", model)):
+                    continue
+                cat.add(Template(**base))
+            elif t == "random_town":
+                if not keep(("random_town", model)):
+                    continue
+                cat.add(Template(**base))
+            elif t in ("mine", "garrison"):
+                owned = owner not in (None, 6)
+                if not keep((t, model, owned)):
+                    continue
+                cat.add(Template(**base))
+            elif t == "__army__":
+                info = _army_hero_info(base["raw"])
+                if info:
+                    level, portrait, gender, hstart, hlen = info
+                    key = ("army_hero", level, gender)
+                    if not keep(key, cap=3):
+                        continue
+                    base.update(hero_level=level, hero_gender=gender,
+                                hero_portrait=portrait,
+                                hero_off=hstart, hero_len=hlen)
+                else:
+                    if not keep(("army_neutral", model), cap=4):
+                        continue
+                cat.add(Template(**base))
+            elif t == "decorative":
+                prefix = _decor_prefix(model)
+                if prefix not in _DECOR_KEEP:
+                    continue
+                if not keep(("decor", prefix, terrain), cap=5):
+                    continue
+                cat.add(Template(**base))
+            elif t == "artifact":
+                if not keep(("artifact", o.get("major"), o.get("minor"))):
+                    continue
+                cat.add(Template(**base))
+            elif t == "random_monster":
+                if not keep(("random_monster", o.get("major"), o.get("minor"))):
+                    continue
+                cat.add(Template(**base))
+            elif t in ("subterranean_gate", "teleporter_entrance", "teleporter_exit",
+                       "gateway", "ferry", "whirlpool"):
+                if not keep((t, model, o["level"], o.get("major"), o.get("minor"))):
+                    continue
+                cat.add(Template(**base))
+            else:
+                if not keep((t, model, o.get("major"), o.get("minor"))):
+                    continue
+                cat.add(Template(**base))
+    cat.maps_scanned = len(files)
+    cat.created = time.time()
+    return cat
+
+
+def cache_path(app_data_dir: str) -> str:
+    return str(Path(app_data_dir) / "catalog.json")
+
+
+def load_or_scan_catalog(game_dir: str, app_data_dir: str, *,
+                         force: bool = False, progress=None) -> Catalog:
+    root = maps_dir(game_dir)
+    cp = Path(cache_path(app_data_dir))
+    if not force and cp.exists():
+        try:
+            data = json.loads(cp.read_text(encoding="utf-8"))
+            if data.get("version") == CATALOG_VERSION:
+                return Catalog.from_json(data)
+        except Exception:
+            pass
+    cat = scan_catalog(root, progress=progress)
+    try:
+        cp.parent.mkdir(parents=True, exist_ok=True)
+        cp.write_text(json.dumps(cat.to_json(), ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return cat
+
+
+def catalog_summary(cat: Catalog) -> dict:
+    return {k: len(v) for k, v in sorted(cat.templates.items())}

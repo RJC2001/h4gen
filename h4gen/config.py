@@ -1,0 +1,510 @@
+"""Generation options, validation and persistence-friendly (de)serialisation.
+
+The GUI and the CLI both operate on :class:`GenerationConfig`.  Every option
+that can reasonably be random has a ``"random"``/``None`` sentinel.  The
+:func:`resolve` step turns a config into concrete values using a seeded RNG,
+so a given seed always produces the same map.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+from dataclasses import asdict, dataclass, field, fields
+from typing import Any
+
+SIZES = {
+    "small": 76,
+    "medium": 152,
+    "large": 228,
+    "extra_large": 304,
+}
+SIZE_LABELS = {
+    "small": ("Small", "Mała"),
+    "medium": ("Medium", "Średnia"),
+    "large": ("Large", "Duża"),
+    "extra_large": ("Extra Large", "Bardzo duża"),
+}
+DIFFICULTY_LABELS = {
+    0: ("Easy", "Łatwy"),
+    1: ("Normal", "Normalny"),
+    2: ("Hard", "Trudny"),
+    3: ("Expert", "Ekspert"),
+    4: ("Impossible", "Niemożliwy"),
+}
+TEMPLATES = (
+    "random", "corners", "diagonals", "plus", "circle", "symmetric_random",
+    "scattered", "custom",
+)
+TEMPLATE_LABELS = {
+    "random": ("Random", "Losowy"),
+    "corners": ("Corners", "Narożniki"),
+    "diagonals": ("Diagonals", "Przekątne"),
+    "plus": ("Plus / sides", "Plus / boki"),
+    "circle": ("Circle", "Koło"),
+    "symmetric_random": ("Random symmetric", "Losowy symetryczny"),
+    "scattered": ("Scattered", "Rozproszony"),
+    "custom": ("Custom", "Własny"),
+}
+WATER_MODES = ("auto", "none", "normal", "islands", "percent")
+WATER_LABELS = {
+    "auto": ("Automatic", "Automatycznie"),
+    "none": ("None", "Brak"),
+    "normal": ("Normal", "Normalna"),
+    "islands": ("Islands", "Wyspy"),
+    "percent": ("Percentage", "Procent"),
+}
+GENERATOR_MODES = ("balanced", "fun")
+MODE_LABELS = {
+    "balanced": ("Balanced", "Zbalansowany"),
+    "fun": ("Object spam / fun", "Masa obiektów / zabawa"),
+}
+FACTION_CHOICES = ("random", "life", "order", "death", "chaos", "nature", "might")
+HERO_CLASS_CHOICES = (
+    "random",
+    # The 11 starting classes.  Advanced classes are earned in game by
+    # combining skills, so they cannot be assigned to a map hero.
+    "knight", "priest", "death_knight", "necromancer", "thief", "sorcerer",
+    "archer", "druid", "lord", "mage", "barbarian",
+)
+
+
+
+def _coerce_int(value: Any, default=None):
+    if value is None or value == "":
+        return default
+    return int(value)
+
+
+@dataclass
+class PlayerConfig:
+    """Per-slot overrides.  Slots not listed use generated defaults.
+
+    ``color`` may be an explicit game colour (0..5) or the string ``"random"``;
+    colours are assigned once the player count is known.
+    """
+
+    color: Any = "random"          # game colour index or "random"
+    slot: Any = None                # player slot (0-based); None = list position
+    enabled: bool = True
+    human: bool = False
+    faction: str = "random"
+    towns: Any = "random"          # int or "random"
+    hero_class: str = "random"
+    hero_name: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "PlayerConfig":
+        known = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in known})
+
+
+@dataclass
+class GenerationConfig:
+    # identity / output
+    seed: Any = None                    # int or None (= random)
+    title: str = ""                     # empty = derive from seed
+    description: str = ""
+    notes: str = ""
+
+    # map shape
+    size: str = "random"                # key of SIZES or "random"
+    underground: str = "random"         # yes / no / random
+    difficulty: Any = "auto"            # "auto" or 0..4
+    water: str = "auto"                 # auto/none/normal/islands
+    water_percent: Any = None           # optional 0..100, overrides water mode
+
+    # players / teams
+    player_count: Any = None            # None = random 1..6
+    human_count: Any = None             # None = random
+    faction_mode: str = "random_town"   # random_town / concrete
+    ffa: bool = True
+    teams: Any = None                   # list[list[int]] or None
+    players: list[PlayerConfig] = field(default_factory=list)
+
+    # layout
+    template: str = "random"
+    custom_positions: Any = None        # list[[x, y]] when template == custom
+    custom_positions_norm: Any = None   # list[[fx, fy]] in 0..1, scaled to size
+    start_distance: Any = None          # minimum tile distance, None = auto
+
+    # content
+    town_count: Any = 1                 # towns per player (int or "random")
+    single_hero: bool = False
+    start_mines: bool = False           # wood/ore near the start
+    generator_mode: str = "balanced"
+    events: bool = True
+    protect_events: bool = True
+    monster_strength: Any = 1.0
+    mixed_monsters: bool = True
+    decoration: str = "normal"          # none / sparse / normal / dense
+    max_objects: Any = None
+
+    # duel / arena
+    duel: bool = False
+    arena: bool = False
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["players"] = [p.to_dict() for p in self.players]
+        return d
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "GenerationConfig":
+        data = dict(data or {})
+        raw_players = data.pop("players", []) or []
+        known = {f.name for f in fields(cls)}
+        cfg = cls(**{k: v for k, v in data.items() if k in known})
+        cfg.players = [PlayerConfig.from_dict(p) for p in raw_players]
+        return cfg
+
+    def validate(self) -> list[str]:
+        errors: list[str] = []
+        if self.size not in (*SIZES, "random"):
+            errors.append(f"unknown map size: {self.size!r}")
+        if self.underground not in ("yes", "no", "random"):
+            errors.append(f"unknown underground value: {self.underground!r}")
+        if not (self.difficulty == "auto" or
+                (isinstance(self.difficulty, int) and 0 <= self.difficulty <= 4)):
+            errors.append(f"invalid difficulty: {self.difficulty!r}")
+        if self.water not in WATER_MODES:
+            errors.append(f"unknown water mode: {self.water!r}")
+        if self.water_percent is not None and self.water_percent != "random":
+            try:
+                pct = int(self.water_percent)
+                if not 0 <= pct <= 100:
+                    errors.append("water_percent must be between 0 and 100")
+            except (TypeError, ValueError):
+                errors.append("water_percent must be a number or 'random'")
+        if self.duel and self.arena:
+            errors.append("duel and arena are mutually exclusive")
+        if self.player_count is not None:
+            try:
+                n = int(self.player_count)
+                if not 1 <= n <= 6:
+                    errors.append("player_count must be between 1 and 6")
+            except (TypeError, ValueError):
+                errors.append("player_count must be a number")
+        if self.human_count is not None:
+            try:
+                h = int(self.human_count)
+                if not 0 <= h <= 6:
+                    errors.append("human_count must be between 0 and 6")
+            except (TypeError, ValueError):
+                errors.append("human_count must be a number")
+        if self.faction_mode not in ("random_town", "concrete"):
+            errors.append(f"unknown faction mode: {self.faction_mode!r}")
+        if self.template not in TEMPLATES:
+            errors.append(f"unknown template: {self.template!r}")
+        if self.template == "custom":
+            if not self.custom_positions and not self.custom_positions_norm:
+                errors.append("custom template requires at least one position")
+            elif self.custom_positions_norm:
+                try:
+                    for fx, fy in self.custom_positions_norm:
+                        if not (0.0 <= float(fx) <= 1.0 and 0.0 <= float(fy) <= 1.0):
+                            raise ValueError
+                except (TypeError, ValueError):
+                    errors.append("custom normalized positions must be between 0 and 1")
+            else:
+                try:
+                    for x, y in self.custom_positions:
+                        if not (0 <= int(x) and 0 <= int(y)):
+                            raise ValueError
+                except (TypeError, ValueError):
+                    errors.append("custom positions must be non-negative x,y pairs")
+        if self.generator_mode not in GENERATOR_MODES:
+            errors.append(f"unknown generator mode: {self.generator_mode!r}")
+        if self.monster_strength not in (None, "random"):
+            try:
+                ms = float(self.monster_strength)
+                if not 0.2 <= ms <= 4.0:
+                    errors.append("monster_strength must be between 0.2 and 4.0")
+            except (TypeError, ValueError):
+                errors.append("monster_strength must be a number or 'random'")
+        if self.decoration not in ("none", "sparse", "normal", "dense"):
+            errors.append(f"unknown decoration level: {self.decoration!r}")
+        if not self.ffa and self.teams:
+            seen_team_slots = set()
+            for group in self.teams:
+                if not isinstance(group, (list, tuple)) or not group:
+                    errors.append("each team must be a non-empty list of player slots")
+                    continue
+                for slot in group:
+                    if not isinstance(slot, int) or not 0 <= slot <= 5:
+                        errors.append(f"invalid player slot in team: {slot!r}")
+                    elif slot in seen_team_slots:
+                        errors.append(f"player slot {slot} appears in more than one team")
+                    else:
+                        seen_team_slots.add(slot)
+        for p in self.players:
+            if p.color not in ("random", None, ""):
+                try:
+                    color = int(p.color)
+                except (TypeError, ValueError):
+                    color = None
+                if color is None or not 0 <= color <= 5:
+                    errors.append(f"invalid player colour: {p.color!r}")
+            if p.faction not in FACTION_CHOICES:
+                errors.append(f"invalid faction for player: {p.faction!r}")
+            if p.hero_class not in HERO_CLASS_CHOICES:
+                errors.append(f"invalid hero class for player: {p.hero_class!r}")
+        return errors
+
+
+@dataclass
+class ResolvedConfig:
+    seed: int
+    size: int
+    levels: int
+    title: str
+    description: str
+    notes: str
+    difficulty: int
+    water: str
+    water_percent: int
+    player_count: int
+    human_count: int
+    faction_mode: str
+    template: str
+    generator_mode: str
+    town_count: int
+    single_hero: bool
+    start_mines: bool
+    events: bool
+    protect_events: bool
+    monster_strength: float
+    mixed_monsters: bool
+    decoration: str
+    duel: bool
+    arena: bool
+    player_specs: list[dict]
+    teams: list[int]
+    custom_positions: list[tuple[int, int]] | None
+
+
+def _rand_choice(rng: random.Random, seq):
+    return rng.choice(list(seq))
+
+
+def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig:
+    """Turn a possibly-random config into concrete values."""
+    errors = cfg.validate()
+    if errors:
+        raise ValueError("; ".join(errors))
+
+    if seed is None:
+        seed = int(cfg.seed) if cfg.seed not in (None, "") else random.SystemRandom().randint(0, 0xFFFFFFFF)
+    seed = int(seed) & 0xFFFFFFFF
+    rng = random.Random(seed)
+
+    size_key = cfg.size
+    if size_key == "random":
+        size_key = _rand_choice(rng, SIZES)
+    size = SIZES[size_key]
+
+    monster_strength = cfg.monster_strength
+    if monster_strength in (None, "random"):
+        monster_strength = round(rng.uniform(0.6, 1.6), 2)
+    else:
+        monster_strength = float(monster_strength)
+
+    if cfg.duel or cfg.arena:
+        levels = 1
+        template_forced = "corners"
+        water = "islands"
+        water_percent = 55 if cfg.arena else 42
+        player_count = 2
+        human_count = 1
+    else:
+        template_forced = None
+        if cfg.underground == "random":
+            levels = 2 if rng.random() < 0.45 else 1
+        else:
+            levels = 2 if cfg.underground == "yes" else 1
+
+        if cfg.difficulty == "auto":
+            # Heuristic: larger maps and more players trend harder, but stay in
+            # the normal..hard band which is what the game itself usually stores.
+            base = 1
+            if size >= 228:
+                base += 1
+            if monster_strength > 1.15:
+                base += 1
+            difficulty = max(0, min(4, base))
+        else:
+            difficulty = int(cfg.difficulty)
+
+        water = cfg.water
+        if water == "auto":
+            water = "islands" if size >= 152 and rng.random() < 0.22 else "normal"
+        water_percent = cfg.water_percent
+        if water == "percent":
+            if water_percent in (None, "random"):
+                water_percent = rng.randint(5, 60)
+            else:
+                water_percent = int(water_percent)
+        elif water_percent is None or water_percent == "random":
+            water_percent = {"none": 0, "normal": 18, "islands": 38, "auto": 18}.get(water, 18)
+        else:
+            water_percent = int(water_percent)
+        if water_percent <= 0:
+            water = "none"
+
+    if cfg.duel or cfg.arena:
+        difficulty = 2 if cfg.difficulty == "auto" else int(cfg.difficulty)
+        player_count = 2
+        human_count = 1
+
+    if not (cfg.duel or cfg.arena):
+        player_count = cfg.player_count
+        if player_count is None:
+            player_count = rng.randint(1, min(6, {76: 4, 152: 6, 228: 6, 304: 6}[size]))
+        player_count = max(1, min(6, int(player_count)))
+        human_count = cfg.human_count
+        if human_count is None:
+            human_count = 1
+        human_count = max(0, min(player_count, int(human_count)))
+
+    # Colours.  Each player slot may pin a concrete colour; otherwise the
+    # remaining colours are drawn at random once the player count is known.
+    # This keeps the colour set fresh for small maps while still honouring
+    # explicit choices made in the player cards.
+    all_colors = [0, 1, 2, 3, 4, 5]
+    slot_overrides: dict[int, PlayerConfig] = {}
+    for pos, p in enumerate(cfg.players):
+        if not p.enabled:
+            continue
+        slot = int(p.slot) if p.slot not in (None, "") else pos
+        slot_overrides[slot] = p
+
+    if cfg.duel or cfg.arena:
+        colors = [0, 1]
+    else:
+        colors: list[Any] = [None] * player_count
+        used: set[int] = set()
+        for slot in range(player_count):
+            override = slot_overrides.get(slot)
+            wanted = override.color if override else "random"
+            if wanted not in (None, "random", ""):
+                wanted = int(wanted)
+                if wanted in all_colors and wanted not in used:
+                    colors[slot] = wanted
+                    used.add(wanted)
+        free = [c for c in all_colors if c not in used]
+        rng.shuffle(free)
+        for slot in range(player_count):
+            if colors[slot] is None:
+                colors[slot] = free.pop(0)
+
+    global_towns = None
+    if cfg.town_count == "random":
+        global_towns = rng.randint(1, 3)
+    else:
+        global_towns = max(1, int(cfg.town_count))
+    player_specs = []
+    for slot in range(player_count):
+        color = colors[slot]
+        override = slot_overrides.get(slot)
+        faction = override.faction if override else "random"
+        if override and override.towns != "random":
+            towns = int(override.towns)
+        elif cfg.generator_mode == "balanced" or cfg.town_count != "random":
+            towns = global_towns
+        else:
+            towns = rng.randint(1, 3)
+        hero_class = override.hero_class if override else "random"
+        player_specs.append(dict(
+            color=color,
+            human=bool(override.human) if override else slot < human_count,
+            faction=faction,
+            towns=max(1, towns),
+            hero_class=hero_class,
+            hero_name=override.hero_name if override else "",
+        ))
+
+    # Ensure at least one human if requested.
+    if human_count and not any(p["human"] for p in player_specs):
+        for p in player_specs[:human_count]:
+            p["human"] = True
+
+    # Teams: FFA by default; otherwise group the players.
+    teams: list[int]
+    if cfg.ffa or not cfg.teams:
+        teams = [1 << p["color"] for p in player_specs]
+    else:
+        used_slots: set[int] = set()
+        teams = []
+        for group in cfg.teams:
+            mask = 0
+            for item in group:
+                slot = int(item)
+                if not 0 <= slot < player_count or slot in used_slots:
+                    continue
+                mask |= 1 << colors[slot]
+                used_slots.add(slot)
+            if mask:
+                teams.append(mask)
+        for slot in range(player_count):
+            if slot not in used_slots:
+                teams.append(1 << colors[slot])
+        if len(teams) == 1 and len(colors) > 1:
+            # Guard against putting everyone in one team.
+            mask = teams[0]
+            one = mask & -mask
+            teams = [one, mask ^ one]
+
+    template = template_forced or cfg.template
+    if template == "random":
+        template = _rand_choice(rng, [
+            "corners", "diagonals", "plus", "circle", "symmetric_random", "scattered",
+        ])
+
+    title = cfg.title.strip()
+    if not title:
+        title = f"H4Gen {seed:08X}"
+
+    town_count = 0 if (cfg.duel or cfg.arena) else max(1, int(global_towns or 1))
+
+    custom_positions = None
+    if cfg.custom_positions_norm:
+        custom_positions = [
+            (int(round(float(fx) * (size - 1))),
+             int(round(float(fy) * (size - 1))))
+            for fx, fy in cfg.custom_positions_norm
+        ]
+    elif cfg.custom_positions:
+        custom_positions = [(int(x), int(y)) for x, y in cfg.custom_positions]
+
+    return ResolvedConfig(
+        seed=seed,
+        size=size,
+        levels=levels,
+        title=title,
+        description=cfg.description,
+        notes=cfg.notes,
+        difficulty=difficulty,
+        water=water,
+        water_percent=water_percent,
+        player_count=player_count,
+        human_count=human_count,
+        faction_mode=cfg.faction_mode,
+        template=template,
+        generator_mode=cfg.generator_mode,
+        town_count=town_count,
+        single_hero=cfg.single_hero,
+        start_mines=cfg.start_mines,
+        events=cfg.events,
+        protect_events=cfg.protect_events,
+        monster_strength=monster_strength,
+        mixed_monsters=bool(cfg.mixed_monsters),
+        decoration=cfg.decoration,
+        duel=cfg.duel,
+        arena=cfg.arena,
+        player_specs=player_specs,
+        teams=teams,
+        custom_positions=custom_positions,
+    )

@@ -1,0 +1,232 @@
+"""Command line interface: ``python -m h4gen ...``."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import __version__, h4map
+from .config import (
+    GenerationConfig,
+    PlayerConfig,
+    SIZES,
+    TEMPLATES,
+    WATER_MODES,
+)
+from .data import catalog_summary, find_game_dir, load_or_scan_catalog, maps_dir
+from .generator import generate
+from .paths import app_data_dir, load_json, sanitize_filename, save_json, settings_path
+from .validate import validate_map
+
+
+def _build_config(args) -> GenerationConfig:
+    if args.config:
+        cfg = GenerationConfig.from_dict(load_json(args.config, {}))
+    else:
+        cfg = GenerationConfig()
+    if args.seed is not None:
+        cfg.seed = args.seed
+    if args.title is not None:
+        cfg.title = args.title
+    if args.description is not None:
+        cfg.description = args.description
+    if args.notes is not None:
+        cfg.notes = args.notes
+    if args.size:
+        cfg.size = args.size
+    if args.underground:
+        cfg.underground = args.underground
+    if args.difficulty is not None:
+        cfg.difficulty = args.difficulty
+    if args.water:
+        cfg.water = args.water
+    if args.water_percent is not None:
+        cfg.water_percent = args.water_percent
+    if args.players is not None:
+        cfg.player_count = args.players
+    if args.humans is not None:
+        cfg.human_count = args.humans
+    if args.faction_mode:
+        cfg.faction_mode = args.faction_mode
+    if args.ffa:
+        cfg.ffa = True
+    if args.template:
+        cfg.template = args.template
+    if args.towns is not None:
+        cfg.town_count = args.towns
+    if args.single_hero:
+        cfg.single_hero = True
+    if args.start_mines:
+        cfg.start_mines = True
+    if args.mode:
+        cfg.generator_mode = args.mode
+    if args.monsters is not None:
+        cfg.monster_strength = args.monsters
+    if args.decoration:
+        cfg.decoration = args.decoration
+    if args.duel:
+        cfg.duel = True
+    if args.arena:
+        cfg.arena = True
+    if args.no_events:
+        cfg.events = False
+    if args.team:
+        groups = []
+        for spec in args.team:
+            groups.append([int(x) for x in spec.split(",") if x != ""])
+        cfg.teams = groups
+        cfg.ffa = False
+    return cfg
+
+
+def _output_path(args, cfg: GenerationConfig, game_dir: str) -> str:
+    if args.out:
+        out = Path(args.out)
+        if out.is_dir() or str(args.out).endswith(("\\", "/")):
+            name = sanitize_filename(cfg.title or f"h4gen_{cfg.seed}")
+            return str(out / f"{name}.h4c")
+        if out.suffix.lower() != ".h4c":
+            out = out.with_suffix(".h4c")
+        return str(out)
+    return str(Path.cwd() / "output" / f"{sanitize_filename(cfg.title or 'h4gen')}.h4c")
+
+
+def cmd_generate(args) -> int:
+    settings = load_json(settings_path(), {})
+    game_dir = find_game_dir(args.game_dir or settings.get("game_dir"))
+    if not game_dir:
+        print("error: could not find a Heroes of Might and Magic IV installation.", file=sys.stderr)
+        print("Use --game-dir to point at the folder containing heroes4.exe.", file=sys.stderr)
+        return 2
+    cfg = _build_config(args)
+    errors = cfg.validate()
+    if errors:
+        for e in errors:
+            print(f"config error: {e}", file=sys.stderr)
+        return 2
+    out = _output_path(args, cfg, game_dir)
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+
+    def progress(stage, done, total):
+        if not args.quiet:
+            if stage == "catalog":
+                if done and total:
+                    sys.stderr.write(f"\rcatalog {done}/{total}")
+                    if done == total:
+                        sys.stderr.write("\n")
+            elif stage in ("terrain", "writing", "done"):
+                sys.stderr.write(f"{stage}\n")
+
+    result = generate(
+        cfg, game_dir=game_dir, output_path=out, app_data_dir=app_data_dir(),
+        seed=args.seed, progress=progress,
+    )
+    issues = validate_map(out)
+    print(f"wrote {result.path}")
+    print(f"  title: {result.title}")
+    print(f"  seed:  {result.seed} ({result.seed:08X})")
+    print(f"  size:  {result.size} ({result.levels} level(s))")
+    print(f"  players: {result.player_count}")
+    print(f"  objects: {result.object_count}")
+    for w in result.warnings:
+        print(f"  warning: {w}")
+    if issues:
+        print("validation issues:")
+        for i in issues:
+            print(f"  - {i}")
+    else:
+        print("validation: OK")
+    if not args.no_remember:
+        settings["game_dir"] = game_dir
+        save_json(settings_path(), settings)
+    return 0 if not issues else 1
+
+
+def cmd_info(args) -> int:
+    settings = load_json(settings_path(), {})
+    game_dir = find_game_dir(args.game_dir or settings.get("game_dir"))
+    if not game_dir:
+        print("game: not found")
+        return 2
+    print(f"game: {game_dir}")
+    root = maps_dir(game_dir)
+    count = sum(1 for dp, dn, fn in os.walk(root) for f in fn if f.lower().endswith(".h4c"))
+    print(f"installed maps: {count}")
+    cat = load_or_scan_catalog(game_dir, app_data_dir())
+    print("template catalog:")
+    for k, v in catalog_summary(cat).items():
+        print(f"  {k}: {v}")
+    return 0
+
+
+def cmd_validate(args) -> int:
+    issues = validate_map(args.map)
+    if issues:
+        for i in issues:
+            print(f"- {i}")
+        return 1
+    print("validation: OK")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="h4gen", description="Random map generator for Heroes of Might and Magic IV")
+    p.add_argument("--version", action="version", version=f"h4gen {__version__}")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    g = sub.add_parser("generate", help="generate a map")
+    g.add_argument("--config", help="JSON config file to start from")
+    g.add_argument("--out", help="output .h4c file or directory")
+    g.add_argument("--game-dir")
+    g.add_argument("--seed", type=int)
+    g.add_argument("--title")
+    g.add_argument("--description")
+    g.add_argument("--notes")
+    g.add_argument("--size", choices=[*SIZES, "random"])
+    g.add_argument("--underground", choices=["yes", "no", "random"])
+    g.add_argument("--difficulty", choices=["auto", "0", "1", "2", "3", "4"])
+    g.add_argument("--water", choices=list(WATER_MODES))
+    g.add_argument("--water-percent", type=int)
+    g.add_argument("--players", type=int)
+    g.add_argument("--humans", type=int)
+    g.add_argument("--faction-mode", choices=["random_town", "concrete"])
+    g.add_argument("--ffa", action="store_true")
+    g.add_argument("--team", action="append",
+                   help="team colours, e.g. --team 0,1 --team 2,3")
+    g.add_argument("--template", choices=list(TEMPLATES))
+    g.add_argument("--towns", type=int)
+    g.add_argument("--single-hero", action="store_true")
+    g.add_argument("--start-mines", action="store_true")
+    g.add_argument("--mode", choices=["balanced", "fun"])
+    g.add_argument("--monsters", type=float)
+    g.add_argument("--decoration", choices=["none", "sparse", "normal", "dense"])
+    g.add_argument("--duel", action="store_true")
+    g.add_argument("--arena", action="store_true")
+    g.add_argument("--no-events", action="store_true")
+    g.add_argument("--no-remember", action="store_true")
+    g.add_argument("--quiet", action="store_true")
+    g.set_defaults(func=cmd_generate)
+
+    i = sub.add_parser("info", help="show game installation and template catalog")
+    i.add_argument("--game-dir")
+    i.set_defaults(func=cmd_info)
+
+    v = sub.add_parser("validate", help="validate a .h4c map")
+    v.add_argument("map")
+    v.set_defaults(func=cmd_validate)
+    return p
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if getattr(args, "difficulty", None) not in (None, "auto"):
+        args.difficulty = int(args.difficulty)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
