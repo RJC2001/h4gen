@@ -53,7 +53,7 @@ object templates and caches them in `%LOCALAPPDATA%\h4gen`. Object records are
 then re-used with patched positions, owners and names. Terrain is generated
 procedurally; the format does not require explicit transition records.
 
-The map format implementation was validated by parsing all 110 maps shipped
+The map format implementation was validated by parsing all 111 maps shipped
 with *Heroes of Might and Magic IV: Complete* and by round-tripping generated
 maps through the same parser.
 
