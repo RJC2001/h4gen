@@ -13,6 +13,8 @@ import random
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
+from .layout import storage_to_visual
+
 SIZES = {
     "small": 76,
     "medium": 152,
@@ -46,9 +48,9 @@ TEMPLATE_LABELS = {
     "scattered": ("Scattered", "Rozproszony"),
     "custom": ("Custom", "Własny"),
 }
-WATER_MODES = ("auto", "none", "normal", "islands", "percent")
+WATER_MODES = ("random", "none", "normal", "islands", "percent")
 WATER_LABELS = {
-    "auto": ("Automatic", "Automatycznie"),
+    "random": ("Random", "Losowo"),
     "none": ("None", "Brak"),
     "normal": ("Normal", "Normalna"),
     "islands": ("Islands", "Wyspy"),
@@ -57,7 +59,7 @@ WATER_LABELS = {
 GENERATOR_MODES = ("balanced", "fun")
 MODE_LABELS = {
     "balanced": ("Balanced", "Zbalansowany"),
-    "fun": ("Object spam / fun", "Masa obiektów / zabawa"),
+    "fun": ("High object density", "Duża liczba obiektów"),
 }
 FACTION_CHOICES = ("random", "life", "order", "death", "chaos", "nature", "might")
 HERO_CLASS_CHOICES = (
@@ -106,15 +108,19 @@ class PlayerConfig:
 class GenerationConfig:
     # identity / output
     seed: Any = None                    # int or None (= random)
-    title: str = ""                     # empty = derive from seed
+    title: str = ""                     # in-map title
+    filename: str = ""                  # output file name (without .h4c)
     description: str = ""
     notes: str = ""
+
+    # Olden Era style top-level map type: classic / single_hero / arena.
+    map_mode: str = "classic"
 
     # map shape
     size: str = "random"                # key of SIZES or "random"
     underground: str = "random"         # yes / no / random
     difficulty: Any = "auto"            # "auto" or 0..4
-    water: str = "auto"                 # auto/none/normal/islands
+    water: str = "random"               # random/none/normal/islands/percent
     water_percent: Any = None           # optional 0..100, overrides water mode
 
     # players / teams
@@ -133,7 +139,7 @@ class GenerationConfig:
 
     # content
     town_count: Any = 1                 # towns per player (int or "random")
-    single_hero: bool = False
+    hero_level_mode: str = "fixed"      # fixed (level 1) / random (same for all)
     start_mines: bool = False           # wood/ore near the start
     generator_mode: str = "balanced"
     events: bool = True
@@ -142,10 +148,6 @@ class GenerationConfig:
     mixed_monsters: bool = True
     decoration: str = "normal"          # none / sparse / normal / dense
     max_objects: Any = None
-
-    # duel / arena
-    duel: bool = False
-    arena: bool = False
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -163,6 +165,12 @@ class GenerationConfig:
 
     def validate(self) -> list[str]:
         errors: list[str] = []
+        if not str(self.title or "").strip():
+            errors.append("map title is required")
+        if not str(self.filename or "").strip():
+            errors.append("map file name is required")
+        if self.map_mode not in ("classic", "single_hero", "arena"):
+            errors.append(f"unknown map mode: {self.map_mode!r}")
         if self.size not in (*SIZES, "random"):
             errors.append(f"unknown map size: {self.size!r}")
         if self.underground not in ("yes", "no", "random"):
@@ -170,7 +178,7 @@ class GenerationConfig:
         if not (self.difficulty == "auto" or
                 (isinstance(self.difficulty, int) and 0 <= self.difficulty <= 4)):
             errors.append(f"invalid difficulty: {self.difficulty!r}")
-        if self.water not in WATER_MODES:
+        if self.water not in (*WATER_MODES, "auto"):
             errors.append(f"unknown water mode: {self.water!r}")
         if self.water_percent is not None and self.water_percent != "random":
             try:
@@ -179,8 +187,8 @@ class GenerationConfig:
                     errors.append("water_percent must be between 0 and 100")
             except (TypeError, ValueError):
                 errors.append("water_percent must be a number or 'random'")
-        if self.duel and self.arena:
-            errors.append("duel and arena are mutually exclusive")
+        if self.hero_level_mode not in ("fixed", "random"):
+            errors.append(f"unknown hero level mode: {self.hero_level_mode!r}")
         if self.player_count is not None:
             try:
                 n = int(self.player_count)
@@ -273,17 +281,17 @@ class ResolvedConfig:
     generator_mode: str
     town_count: int
     single_hero: bool
+    hero_level: int
     start_mines: bool
     events: bool
     protect_events: bool
     monster_strength: float
     mixed_monsters: bool
     decoration: str
-    duel: bool
     arena: bool
     player_specs: list[dict]
     teams: list[int]
-    custom_positions: list[tuple[int, int]] | None
+    custom_positions: list[tuple[float, float]] | None
 
 
 def _rand_choice(rng: random.Random, seq):
@@ -312,13 +320,21 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     else:
         monster_strength = float(monster_strength)
 
-    if cfg.duel or cfg.arena:
+    arena_mode = cfg.map_mode == "arena"
+    single_hero = cfg.map_mode == "single_hero"
+
+    hero_level = 1
+    if cfg.hero_level_mode == "random" and not arena_mode:
+        hero_level = rng.randint(1, 4)
+
+    if arena_mode:
         levels = 1
         template_forced = "corners"
         water = "islands"
-        water_percent = 55 if cfg.arena else 42
+        water_percent = 46
         player_count = 2
         human_count = 1
+        difficulty = 2 if cfg.difficulty == "auto" else int(cfg.difficulty)
     else:
         template_forced = None
         if cfg.underground == "random":
@@ -339,31 +355,31 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
             difficulty = int(cfg.difficulty)
 
         water = cfg.water
-        if water == "auto":
-            water = "islands" if size >= 152 and rng.random() < 0.22 else "normal"
+        if water in ("auto", "random"):
+            water = rng.choice(["none", "normal", "normal", "islands", "percent"])
         water_percent = cfg.water_percent
         if water == "percent":
             if water_percent in (None, "random"):
-                water_percent = rng.randint(5, 60)
+                water_percent = rng.randint(6, 60)
             else:
                 water_percent = int(water_percent)
         elif water_percent is None or water_percent == "random":
-            water_percent = {"none": 0, "normal": 18, "islands": 38, "auto": 18}.get(water, 18)
+            water_percent = {"none": 0, "normal": 18, "islands": 38}.get(water, 18)
         else:
             water_percent = int(water_percent)
         if water_percent <= 0:
             water = "none"
 
-    if cfg.duel or cfg.arena:
-        difficulty = 2 if cfg.difficulty == "auto" else int(cfg.difficulty)
-        player_count = 2
-        human_count = 1
-
-    if not (cfg.duel or cfg.arena):
         player_count = cfg.player_count
         if player_count is None:
-            player_count = rng.randint(1, min(6, {76: 4, 152: 6, 228: 6, 304: 6}[size]))
+            if single_hero:
+                player_count = rng.randint(2, min(6, {76: 4, 152: 6, 228: 6, 304: 6}[size]))
+            else:
+                player_count = rng.randint(
+                    1, min(6, {76: 4, 152: 6, 228: 6, 304: 6}[size]))
         player_count = max(1, min(6, int(player_count)))
+        if single_hero:
+            player_count = max(2, player_count)
         human_count = cfg.human_count
         if human_count is None:
             human_count = 1
@@ -381,7 +397,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         slot = int(p.slot) if p.slot not in (None, "") else pos
         slot_overrides[slot] = p
 
-    if cfg.duel or cfg.arena:
+    if arena_mode:
         colors = [0, 1]
     else:
         colors: list[Any] = [None] * player_count
@@ -401,7 +417,9 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
                 colors[slot] = free.pop(0)
 
     global_towns = None
-    if cfg.town_count == "random":
+    if single_hero:
+        global_towns = 1
+    elif cfg.town_count == "random":
         global_towns = rng.randint(1, 3)
     else:
         global_towns = max(1, int(cfg.town_count))
@@ -410,7 +428,9 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         color = colors[slot]
         override = slot_overrides.get(slot)
         faction = override.faction if override else "random"
-        if override and override.towns != "random":
+        if single_hero:
+            towns = 1
+        elif override and override.towns != "random":
             towns = int(override.towns)
         elif cfg.generator_mode == "balanced" or cfg.town_count != "random":
             towns = global_towns
@@ -460,24 +480,27 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     template = template_forced or cfg.template
     if template == "random":
         template = _rand_choice(rng, [
-            "corners", "diagonals", "plus", "circle", "symmetric_random", "scattered",
+            "corners", "plus", "circle", "symmetric_random", "scattered",
         ])
 
     title = cfg.title.strip()
-    if not title:
-        title = f"H4Gen {seed:08X}"
-
-    town_count = 0 if (cfg.duel or cfg.arena) else max(1, int(global_towns or 1))
+    town_count = 0 if arena_mode else max(1, int(global_towns or 1))
 
     custom_positions = None
     if cfg.custom_positions_norm:
+        # Visual square coordinates, kept normalized; the layout module
+        # converts them to storage cells once, after terrain exists.
         custom_positions = [
-            (int(round(float(fx) * (size - 1))),
-             int(round(float(fy) * (size - 1))))
+            (max(0.0, min(1.0, float(fx))), max(0.0, min(1.0, float(fy))))
             for fx, fy in cfg.custom_positions_norm
         ]
     elif cfg.custom_positions:
-        custom_positions = [(int(x), int(y)) for x, y in cfg.custom_positions]
+        # Legacy storage-cell coordinates are converted to the visual square
+        # so both input forms follow the same path.
+        custom_positions = [
+            storage_to_visual(float(x), float(y), size)
+            for x, y in cfg.custom_positions
+        ]
 
     return ResolvedConfig(
         seed=seed,
@@ -495,15 +518,15 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         template=template,
         generator_mode=cfg.generator_mode,
         town_count=town_count,
-        single_hero=cfg.single_hero,
+        single_hero=single_hero,
+        hero_level=hero_level,
         start_mines=cfg.start_mines,
         events=cfg.events,
         protect_events=cfg.protect_events,
         monster_strength=monster_strength,
         mixed_monsters=bool(cfg.mixed_monsters),
         decoration=cfg.decoration,
-        duel=cfg.duel,
-        arena=cfg.arena,
+        arena=arena_mode,
         player_specs=player_specs,
         teams=teams,
         custom_positions=custom_positions,

@@ -219,15 +219,24 @@ def generate_terrain(
                 else:
                     cells[(x, y)] = 7 if rng.random() < 0.72 else 8
             _keep_largest_component(grid, level, rng, keep_ratio=0.02)
+            # Keep cave detail, but remove single-tile dirt specks.
+            _smooth_biomes(grid, level, passes=2)
+            _remove_isolated(grid, level, passes=4)
     return grid
 
 
 def _biome_neighbours(grid: TerrainMap, x: int, y: int, level: int) -> list[int]:
+    """Land terrain of all eight surrounding cells (Moore neighbourhood)."""
     out = []
-    for nx, ny in grid.neighbours(x, y):
-        t = grid.get(nx, ny, level)
-        if t is not None and t != WATER_TERRAIN:
-            out.append(t)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            if dx == 0 and dy == 0:
+                continue
+            if not grid.in_bounds(x + dx, y + dy):
+                continue
+            t = grid.get(x + dx, y + dy, level)
+            if t is not None and t != WATER_TERRAIN:
+                out.append(t)
     return out
 
 
@@ -308,6 +317,59 @@ def _remove_isolated(grid: TerrainMap, level: int = 0, passes: int = 4) -> None:
         cells.update(changes)
 
 
+# Surface terrain types used for the organic biome field.  Grass dominates;
+# the remaining types grow as irregular blobs instead of wedges.
+BIOME_TYPES = (1, 2, 3, 4, 5, 6, 8)
+BIOME_BIAS = {1: 0.20, 2: 0.06, 3: -0.05, 4: -0.10, 5: -0.07, 6: -0.02, 8: 0.0}
+
+# Terrains that can touch without a hard seam.  When two regions meet, the
+# border is sprinkled with the partner type, which is how hand-made maps avoid
+# a single-pixel colour line between climates.
+BIOME_COMPATIBLE = {
+    1: (1, 2, 8),
+    2: (2, 1, 5, 8),
+    3: (3, 8, 1),
+    4: (4, 8, 2),
+    5: (5, 2, 1),
+    6: (6, 2, 1),
+    8: (8, 1, 2),
+}
+
+
+def _compatible_terrain(terrain: int, value: float) -> int:
+    options = BIOME_COMPATIBLE.get(terrain)
+    if not options or len(options) == 1:
+        return terrain
+    index = int(value * len(options)) % len(options)
+    return options[index]
+
+
+def _blend_biome_edges(grid: TerrainMap, level: int, mix: ValueNoise,
+                       passes: int = 2) -> None:
+    """Mix compatible terrains across region borders."""
+    cells = grid.cells[level]
+    for _ in range(passes):
+        changes = {}
+        for (x, y), terrain in list(cells.items()):
+            if terrain == WATER_TERRAIN:
+                continue
+            partners = set(BIOME_COMPATIBLE.get(terrain, (terrain,))) - {terrain}
+            if not partners:
+                continue
+            neighbour_counts: dict[int, int] = {}
+            for t in _biome_neighbours(grid, x, y, level):
+                if t in partners:
+                    neighbour_counts[t] = neighbour_counts.get(t, 0) + 1
+            if not neighbour_counts or mix(x, y) < 0.58:
+                continue
+            best = max(neighbour_counts, key=lambda t: neighbour_counts[t])
+            if neighbour_counts[best] >= 2:
+                changes[(x, y)] = best
+        if not changes:
+            break
+        cells.update(changes)
+
+
 def paint_biomes(
     grid: TerrainMap,
     *,
@@ -316,44 +378,54 @@ def paint_biomes(
     seed: int,
     level: int = 0,
 ) -> None:
-    """Assign land terrain using a soft Voronoi around start regions."""
+    """Assign land terrain using overlapping coherent noise fields.
+
+    Every terrain type owns one low-frequency field; the strongest field wins
+    each cell.  Because each field is smooth, regions are organic blobs with
+    interlocking edges rather than straight sectors.  Compatible neighbours
+    are then mixed along the borders, and a player's faction terrain is
+    blended around its start with a noise-warped radius.
+    """
     rng = random.Random(seed ^ 0xB10E5)
     cells = grid.cells[level]
-    centers: list[tuple[float, float, int]] = []
-    for color, terrain in player_terrains.items():
-        pos = start_positions.get(color)
-        if pos:
-            centers.append((float(pos[0]), float(pos[1]), terrain))
-    # A few extra biome patches so the map does not look like flat player discs.
     land = grid.land_cells(level)
-    patch_count = max(2, len(land) // 5000)
-    for _ in range(patch_count):
-        x, y = rng.choice(land)
-        terrain = rng.choice([1, 1, 2, 3, 4, 5, 6])
-        centers.append((float(x), float(y), terrain))
-    if not centers:
-        for p in land:
-            cells[p] = 1
+    if not land:
         return
 
-    jitter = ValueNoise(rng, grid.size, max(4, grid.size // 16))
+    size = grid.size
+    step = max(6, size // 7)
+    fields = {t: ValueNoise(rng, size, step) for t in BIOME_TYPES}
+    detail = ValueNoise(rng, size, max(3, size // 20))
+    mix = ValueNoise(rng, size, max(3, size // 18))
+    warp = ValueNoise(rng, size, max(8, size // 6))
+
     for x, y in land:
-        best = None
-        bestd = 1e18
-        for cx, cy, terrain in centers:
-            dx = (x - cx) / max(1.0, grid.size / 8.0)
-            dy = (y - cy) / max(1.0, grid.size / 8.0)
-            d = dx * dx + dy * dy
-            if d < bestd:
-                bestd = d
-                best = terrain
-        # A coherent noise field makes the border irregular without producing
-        # isolated one-tile patches.
-        if jitter(x, y) > 0.82 and len(centers) > 1:
-            alt = centers[(int(jitter(x + 31, y - 17) * 997) + 1) % len(centers)][2]
-            best = alt
-        cells[(x, y)] = best if best is not None else 1
+        best_terrain = 1
+        best_score = -1e9
+        for terrain in BIOME_TYPES:
+            score = fields[terrain](x, y) + BIOME_BIAS.get(terrain, 0.0)
+            score += 0.06 * detail(x + terrain * 17, y - terrain * 11)
+            if score > best_score:
+                best_score = score
+                best_terrain = terrain
+        cells[(x, y)] = best_terrain
+
+    # Player faction terrain: a soft, warped patch around each start.
+    for color, terrain in player_terrains.items():
+        pos = start_positions.get(color)
+        if not pos:
+            continue
+        sx, sy = float(pos[0]), float(pos[1])
+        radius = size * 0.18
+        for x, y in land:
+            d = math.hypot(x - sx, y - sy)
+            local = radius * (0.70 + 0.60 * warp(x, y))
+            if d < local:
+                variant = _compatible_terrain(terrain, mix(x, y))
+                cells[(x, y)] = variant if d > local * 0.62 else terrain
+
+    _blend_biome_edges(grid, level, mix, passes=2)
+    _smooth_biomes(grid, level, passes=3)
+    _merge_small_biomes(grid, level, min_size=max(12, len(land) // 300))
     _smooth_biomes(grid, level, passes=2)
-    _merge_small_biomes(grid, level, min_size=max(8, len(land) // 900))
-    _remove_isolated(grid, level, passes=4)
-    # Underground levels keep their cave terrain; only repaint the surface.
+    _remove_isolated(grid, level, passes=6)

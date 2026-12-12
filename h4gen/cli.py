@@ -31,6 +31,8 @@ def _build_config(args) -> GenerationConfig:
         cfg.seed = args.seed
     if args.title is not None:
         cfg.title = args.title
+    if args.filename is not None:
+        cfg.filename = args.filename
     if args.description is not None:
         cfg.description = args.description
     if args.notes is not None:
@@ -57,8 +59,10 @@ def _build_config(args) -> GenerationConfig:
         cfg.template = args.template
     if args.towns is not None:
         cfg.town_count = args.towns
-    if args.single_hero:
-        cfg.single_hero = True
+    if args.map_mode:
+        cfg.map_mode = args.map_mode
+    if args.hero_level:
+        cfg.hero_level_mode = args.hero_level
     if args.start_mines:
         cfg.start_mines = True
     if args.mode:
@@ -67,10 +71,6 @@ def _build_config(args) -> GenerationConfig:
         cfg.monster_strength = args.monsters
     if args.decoration:
         cfg.decoration = args.decoration
-    if args.duel:
-        cfg.duel = True
-    if args.arena:
-        cfg.arena = True
     if args.no_events:
         cfg.events = False
     if args.team:
@@ -83,15 +83,17 @@ def _build_config(args) -> GenerationConfig:
 
 
 def _output_path(args, cfg: GenerationConfig, game_dir: str) -> str:
+    base_name = sanitize_filename(cfg.filename or cfg.title)
+    if not base_name:
+        raise ValueError("a map title or file name is required")
     if args.out:
         out = Path(args.out)
         if out.is_dir() or str(args.out).endswith(("\\", "/")):
-            name = sanitize_filename(cfg.title or f"h4gen_{cfg.seed}")
-            return str(out / f"{name}.h4c")
+            return str(out / f"{base_name}.h4c")
         if out.suffix.lower() != ".h4c":
             out = out.with_suffix(".h4c")
         return str(out)
-    return str(Path.cwd() / "output" / f"{sanitize_filename(cfg.title or 'h4gen')}.h4c")
+    return str(Path.cwd() / "output" / f"{base_name}.h4c")
 
 
 def cmd_generate(args) -> int:
@@ -183,6 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--game-dir")
     g.add_argument("--seed", type=int)
     g.add_argument("--title")
+    g.add_argument("--filename")
     g.add_argument("--description")
     g.add_argument("--notes")
     g.add_argument("--size", choices=[*SIZES, "random"])
@@ -198,13 +201,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="team colours, e.g. --team 0,1 --team 2,3")
     g.add_argument("--template", choices=list(TEMPLATES))
     g.add_argument("--towns", type=int)
-    g.add_argument("--single-hero", action="store_true")
+    g.add_argument("--map-mode", choices=["classic", "single_hero", "arena"])
+    g.add_argument("--hero-level", choices=["fixed", "random"])
     g.add_argument("--start-mines", action="store_true")
     g.add_argument("--mode", choices=["balanced", "fun"])
     g.add_argument("--monsters", type=float)
     g.add_argument("--decoration", choices=["none", "sparse", "normal", "dense"])
-    g.add_argument("--duel", action="store_true")
-    g.add_argument("--arena", action="store_true")
     g.add_argument("--no-events", action="store_true")
     g.add_argument("--no-remember", action="store_true")
     g.add_argument("--quiet", action="store_true")

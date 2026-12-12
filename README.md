@@ -16,34 +16,50 @@ not require Python.
   concrete in-game colour instead. Per-player settings appear only for a
   concrete player count.
 - Random or concrete player factions, random towns or concrete faction towns,
-  random or fixed town counts with a hero per town. Balanced maps give every
-  player the same number of towns and heroes.
+  random or fixed town counts. Towns are distributed around the map rather
+  than clustered by owner, and neutral towns fill the wilderness like neutral
+  mines. Balanced maps give every player the same number of towns and heroes.
 - Random hero class by default, or a concrete starting class. Starting
   classes are the game's 11 base classes; advanced classes are earned during
   play, as in the original game. Random classes are rolled inside the player's
-  faction.
+  faction, and heroes never spawn on rocks or blocked tiles.
+- Hero starting level is fixed at 1 by default, or rolled once and applied to
+  every player equally, so no player starts at a large advantage.
 - Seed-based deterministic generation: the same seed and options always
-  produce the same map. The title defaults to the seed and can be overwritten.
-- Visual template gallery with square thumbnails (corners, diagonals, plus,
-  circle, random symmetric), scattered starts, and custom layouts drawn
-  graphically in a reusable template editor.
-- Water: automatic, none, normal, islands, or an explicit percentage with
-  integer spin controls; random choices use a dice button.
+  produce the same map. The player must enter both a map title and a file
+  name; neither is filled in automatically.
+- Visual template gallery with square thumbnails drawn as an isometric
+  diamond lattice (corners, diagonals, plus, circle, random symmetric),
+  scattered starts, and custom layouts drawn graphically in a reusable
+  template editor.
+- Water: random, none, normal, islands, or an explicit percentage with
+  integer controls; random choices use the shuffle symbol.
 - Difficulty: automatic or explicit (Easy … Impossible).
-- Balanced or object-heavy "fun" mode, configurable monster strength,
-  decoration density, mines, resource piles, treasures, artifacts, creature
-  banks/dwellings and one-time events.
-- Separate map modes: normal, 1 vs 1 duel, and arena. Duel and arena maps have
-  no towns, start with a pre-built army, and use island starts.
+- Balanced or object-heavy "fun" mode, readable monster-strength scale
+  (weak/normal/strong/very strong or random), decoration density, mines,
+  resource piles, treasures, artifacts, creature banks/dwellings and one-time
+  events. Mines, resources, treasures, artifacts and dwellings are guarded by
+  the editor's level-tagged random-monster objects rather than concrete armies.
+- Three map modes: Classic, Single Hero, and Arena. Classic and Single Hero
+  include towns; Single Hero places one hero per player. Arena is a quick
+  no-town mode with pre-built armies and opposite starts.
+- One-time mission huts: a named guard army must be defeated, after which the
+  hut grants a reward (resources and creatures) that is deliberately weaker
+  than the defeated force. The mission flag cannot be farmed.
+- Organic, noise-driven biomes whose compatible terrain types mix along
+  smoothed borders instead of hard polygon seams; isolated single-tile biome
+  specks are removed.
 - PL/EN interface using the game's own terminology; settings and custom
   templates are persisted between sessions.
-- Normal resizable window sized to the screen (Esc closes). Generation shows a
+- Normal resizable window opened maximized (Esc closes). Generation shows a
   preview first; the map is written only when the player chooses Save, or
   deleted on Discard. The preview can be hidden so generation does not spoil
   the map. The default output folder is the game's `maps` folder;
   if that folder is not writable, h4gen falls back to `%LOCALAPPDATA%\h4gen`.
-- Terrain is cleaned of isolated single-tile biome specks, and object
-  footprints are reserved so objects do not overlap.
+  Paths are displayed in normal Windows form.
+- The preview and template editor use the same square map frame with diamond
+  tiles as the game editor. Object footprints are reserved so objects do not
+  overlap.
 
 ## How it works
 
@@ -60,7 +76,7 @@ maps through the same parser.
 ## Running from source
 
 ```powershell
-python -m h4gen generate --game-dir "C:\...\HoMM 4 Complete" --size small --players 4
+python -m h4gen generate --game-dir "C:\...\HoMM 4 Complete" --size small --players 4 --title "My map" --filename "my_map"
 python -m h4gen info
 python run_gui.py
 ```
@@ -90,6 +106,9 @@ The script produces `dist\h4gen.exe`,
 - Single-hero mode only places one hero per player and does not place taverns
   or inns on the adventure map. Taverns inside existing town templates cannot
   be removed without map scripts.
+- Mission huts use combat objectives. A quest that requires a specific
+  artifact is not generated yet, because it would first have to guarantee that
+  artifact exists on the map.
 - Standard victory/loss descriptions are written to the map header. The
   game's built-in end conditions still apply; a fully scripted "capture all
   towns" condition is not generated yet.

@@ -65,10 +65,37 @@ def loss_text(language: str = "pl") -> str:
     return "Lose all your towns and heroes."
 
 
-def duel_victory_text(language: str = "pl") -> str:
+def arena_victory_text(language: str = "pl") -> str:
     if language == "pl":
-        return "Pokonanie przeciwnika w pojedynku."
-    return "Defeat your opponent in the duel."
+        return "Pokonanie przeciwnika na arenie."
+    return "Defeat your opponent in the arena."
+
+
+def mission_texts(language: str = "pl") -> dict[str, str]:
+    """Short localized strings used by the one-time mission huts."""
+    if language == "pl":
+        return {
+            "title": "Misja",
+            "quest": "Pokonaj strażników w pobliżu tej chaty.",
+            "intro": "Pustelnik prosi o oczyszczenie okolicy ze strażników.",
+            "waiting": "Strażnicy wciąż stoją na posterunku.",
+            "guard": "Strażnicy tego miejsca zostali pokonani.",
+            "final": ("Pustelnik dziękuje i przekazuje obiecaną nagrodę. "
+                      "Tej misji nie można powtórzyć."),
+            "reward": ("Strażnicy zostali pokonani. Pustelnik przekazuje "
+                       "obiecaną nagrodę."),
+        }
+    return {
+        "title": "Mission",
+        "quest": "Defeat the guardians near this hut.",
+        "intro": ("The hut keeper asks you to clear the guardians that "
+                  "have taken over the surrounding area."),
+        "waiting": "The guardians are still standing.",
+        "guard": "The guardians of this place have been defeated.",
+        "final": ("The hut keeper thanks you and hands over the promised "
+                  "reward. This mission cannot be repeated."),
+        "reward": "The guardians are gone. The hut keeper hands over the promised reward.",
+    }
 
 
 def default_description(language: str = "pl") -> str:

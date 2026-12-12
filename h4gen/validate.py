@@ -77,7 +77,10 @@ def validate_map(path: str) -> list[str]:
 
     # Objects on water (decorative water objects such as buoys are harmless,
     # but gameplay objects must be on land).
-    water_types = {"buoy", "dolphin_school", "kelp_beds", "oyster", "ship", "whirlpool"}
+    water_types = {
+        "buoy", "dolphin_school", "kelp_beds", "oyster", "ship", "whirlpool",
+        "flotsam", "ocean_bottle", "sea_monster", "shipwreck_survivor",
+    }
     for o in m["objects"]:
         if o["type"] in water_types:
             continue
@@ -88,9 +91,9 @@ def validate_map(path: str) -> list[str]:
         if terrain == h4map.WATER_TERRAIN and o["type"] not in ("decorative",):
             issues.append(f"object {o['type']} on water at {o['x']},{o['y']}")
 
-    # Every player should at least have a town and a hero in normal scenarios.
-    # Duel and arena maps deliberately start without towns, so only demand a
-    # hero there.
+    # Every player should at least have a town and a hero in Classic and
+    # Single-hero scenarios.  Arena maps deliberately start without towns, so
+    # only demand a hero there.
     map_has_towns = any(o["type"] in ("town", "random_town") for o in m["objects"])
     for p in m["players"]:
         c = p["color"]

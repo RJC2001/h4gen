@@ -1,4 +1,4 @@
-"""Tkinter desktop interface for h4gen, styled after the Heroes IV editor.
+﻿"""Tkinter desktop interface for h4gen, styled after the Heroes IV editor.
 
 All widget variables store stable internal keys; the visible text is looked up
 from :mod:`h4gen.i18n` and the config label tables.  Switching language rebuilds
@@ -37,9 +37,11 @@ from .config import (
 from .data import find_game_dir, is_game_dir, load_or_scan_catalog, maps_dir
 from .generator import generate
 from .i18n import LANGUAGE_NAMES, tr
+from .layout import storage_to_visual, visual_anchors, visual_to_storage
 from .paths import (
     app_data_dir,
     load_json,
+    normalize_path,
     sanitize_filename,
     save_json,
     settings_path,
@@ -60,20 +62,31 @@ MUTED = "#a2906f"
 RED = "#a33a30"
 GREEN = "#5f8f4e"
 
-DICE = "\u2684\ufe0e"      # die face 5, forced text presentation
+RANDOM_GLYPH = "\u21bb\ufe0e"   # clockwise arrow, forced text presentation
 PENCIL = "\u270e"
 CHECK = "\u2713"
 
+# Readable monster-strength scale.  The stored key is stable; resolve turns it
+# into a multiplier only when the map is generated.
+MONSTER_SCALE = (
+    ("random", RANDOM_GLYPH),
+    ("weak", "strength_weak"),
+    ("normal", "strength_normal"),
+    ("strong", "strength_strong"),
+    ("brutal", "strength_brutal"),
+)
+MONSTER_VALUES = {"weak": 0.7, "normal": 1.0, "strong": 1.4, "brutal": 1.8}
+
 TERRAIN_COLORS = {
-    0: "#22486b",   # water
-    1: "#5d7f3f",   # grass
-    2: "#7a6a45",   # rough
-    3: "#4e6247",   # swamp
-    4: "#6b3a30",   # volcanic
-    5: "#8d9aa4",   # snow
-    6: "#b3a06d",   # sand
-    7: "#3d3a4a",   # subterranean
-    8: "#5a4b38",   # dirt
+    0: "#2a5a86",   # water
+    1: "#679347",   # grass
+    2: "#86744c",   # rough
+    3: "#536b4b",   # swamp
+    4: "#794237",   # volcanic
+    5: "#c3ced4",   # snow
+    6: "#c9b579",   # sand
+    7: "#454252",   # subterranean
+    8: "#6d5a42",   # dirt
 }
 PLAYER_COLORS = ("#d24b3f", "#3f76c9", "#4f9c4a", "#d08a35", "#8b5bb5", "#3fa3a3")
 
@@ -83,12 +96,12 @@ def _font(size: int, bold: bool = False) -> tuple:
 
 
 def _symbol_font(size: int, bold: bool = False) -> tuple:
-    # Palatino has no die-face glyph, so symbolic labels need a fallback face.
+    # Palatino has no shuffle glyph, so symbolic labels need a fallback face.
     return ("Segoe UI Symbol", size, "bold" if bold else "normal")
 
 
 def _label_font(text: str, size: int, bold: bool = False) -> tuple:
-    if any(ord(ch) > 0x2500 for ch in text):
+    if any(ord(ch) > 0x2100 for ch in text):
         return _symbol_font(size + 2, bold)
     return _font(size, bold)
 
@@ -239,22 +252,46 @@ class TemplateGallery(ttk.Frame):
                            bg=PANEL_LIGHT if selected else BG)
 
 
+def _draw_map_grid(canvas: tk.Canvas, left: float, top: float, side: float,
+                   divisions: int = 8, *, outline: str = GOLD_DARK,
+                   grid_color: str = "#3f5636", fill: str = "#31452a",
+                   width: int = 2) -> None:
+    """Draw a square map frame with a full isometric (diamond) tile lattice.
+
+    The game stores tiles on a diamond grid, but the editor presents them as a
+    square map seen through an isometric projection.  Two families of 45°
+    diagonals across the whole square reproduce that look, clipping each line
+    to the frame.
+    """
+    canvas.create_rectangle(left, top, left + side, top + side,
+                            fill=fill, outline=outline, width=width)
+    step = side / divisions
+    for i in range(-divisions, divisions + 1):
+        d = i * step
+        # Lines with slope +1 in canvas space: y = x + d.
+        x0 = max(0.0, -d)
+        x1 = min(float(side), side - d)
+        if x1 > x0:
+            canvas.create_line(left + x0, top + x0 + d,
+                               left + x1, top + x1 + d, fill=grid_color)
+        # Lines with slope -1: y = d - x.
+        x0 = max(0.0, d - side)
+        x1 = min(float(side), d)
+        if x1 > x0:
+            canvas.create_line(left + x0, top + d - x0,
+                               left + x1, top + d - x1, fill=grid_color)
+
+
 def _draw_thumbnail(canvas: tk.Canvas, points, *, dice=False, plus=False):
     canvas.delete("all")
     cx = cy = 44
-    half = 34
-    canvas.create_polygon(
-        cx, cy - half, cx + half, cy, cx, cy + half, cx - half, cy,
-        fill="#31452a", outline=GOLD_DARK, width=2,
-    )
-    # Faint concentric diamonds so the shape reads as a map.
-    for f in (0.33, 0.66):
-        canvas.create_polygon(
-            cx, cy - half * f, cx + half * f, cy,
-            cx, cy + half * f, cx - half * f, cy,
-            fill="", outline="#3f5636")
+    half = 33
+    left, top = cx - half, cy - half
+    side = 2 * half
+    _draw_map_grid(canvas, left, top, side, divisions=6)
     if dice:
-        canvas.create_text(cx, cy, text=DICE, fill=GOLD, font=_symbol_font(26, True))
+        canvas.create_text(cx, cy, text=RANDOM_GLYPH, fill=GOLD,
+                           font=_symbol_font(28, True))
         return
     if plus:
         canvas.create_line(cx - 12, cy, cx + 12, cy, fill=GOLD, width=2)
@@ -264,44 +301,21 @@ def _draw_thumbnail(canvas: tk.Canvas, points, *, dice=False, plus=False):
         canvas.create_text(cx, cy, text="—", fill=MUTED, font=_font(18))
         return
     for i, (fx, fy) in enumerate(points):
-        px = cx + (fy - fx) * half
-        py = cy + (fy + fx - 1.0) * half
+        px = left + max(0.0, min(1.0, fx)) * side
+        py = top + max(0.0, min(1.0, fy)) * side
         r = 5
-        canvas.create_oval(px - r, py - r, px + r, py + r,
-                           fill=GOLD, outline=BG)
+        canvas.create_polygon(px, py - r, px + r, py, px, py + r, px - r, py,
+                              fill=GOLD, outline=BG)
         canvas.create_text(px, py, text=str(i + 1), fill=BG,
                            font=_font(7, True))
 
 
 def preview_points(key: str, count: int = 4) -> list[tuple[float, float]]:
-    """Representative normalized anchors for a built-in template."""
-    import math
-    if key in ("custom", "__new__"):
+    """Representative visual (square) anchors for a built-in template."""
+    if key in ("custom", "__new__", "random"):
         return []
-    if key == "scattered":
-        return [(0.25, 0.20), (0.70, 0.30), (0.35, 0.75), (0.80, 0.70)][:count]
-    if key == "symmetric_random":
-        return [(0.28, 0.30), (0.72, 0.70), (0.72, 0.30), (0.28, 0.70)][:count]
-    c = 0.5
-    radius = 0.5
-    if key in ("corners", "diagonals"):
-        offset = math.pi / 4 if key == "corners" else 0.0
-        ring = radius * 0.78
-    elif key == "plus":
-        offset = math.pi / 4
-        ring = radius * 0.60
-    elif key == "circle":
-        offset = math.pi / 8
-        ring = radius * 0.56
-    else:
-        return []
-    out = []
-    for i in range(count):
-        a = offset + 2 * math.pi * i / count
-        ux, uy = math.cos(a), math.sin(a)
-        scale = ring / max(abs(ux) + abs(uy), 1e-6)
-        out.append((c + ux * scale, c + uy * scale))
-    return out
+    rng = random.Random(sum(ord(ch) for ch in key) * 7919)
+    return visual_anchors(key, count, rng)
 
 
 class TemplateEditor(tk.Toplevel):
@@ -362,41 +376,30 @@ class TemplateEditor(tk.Toplevel):
     # -- geometry ---------------------------------------------------------
     def _geom(self):
         w = h = 440
-        return w / 2, h / 2, min(w, h) / 2 - 16
+        margin = 16
+        return margin, margin, w - 2 * margin, h - 2 * margin
 
-    def _to_canvas(self, fx, fy):
-        cx, cy, half = self._geom()
-        return cx + (fy - fx) * half, cy + (fy + fx - 1.0) * half
+    def _to_canvas(self, u, v):
+        left, top, width, height = self._geom()
+        return left + u * width, top + v * height
 
     def _to_map(self, px, py):
-        cx, cy, half = self._geom()
-        u = (px - cx) / half
-        v = (py - cy) / half
-        fy = (u + v + 1.0) / 2.0
-        fx = (v + 1.0 - u) / 2.0
-        return fx, fy
+        left, top, width, height = self._geom()
+        u = (px - left) / max(width, 1)
+        v = (py - top) / max(height, 1)
+        return u, v
 
     def _redraw(self):
         self.canvas.delete("all")
-        cx, cy, half = self._geom()
-        self.canvas.create_polygon(
-            cx, cy - half, cx + half, cy, cx, cy + half, cx - half, cy,
-            fill="#31452a", outline=GOLD, width=2,
-        )
-        for f in (0.25, 0.5, 0.75):
-            self.canvas.create_line(cx, cy - half * (1 - f), cx + half * f, cy,
-                                    fill="#3f5636")
-            self.canvas.create_line(cx + half * f, cy, cx, cy + half * (1 - f),
-                                    fill="#3f5636")
-            self.canvas.create_line(cx, cy + half * (1 - f), cx - half * f, cy,
-                                    fill="#3f5636")
-            self.canvas.create_line(cx - half * f, cy, cx, cy - half * (1 - f),
-                                    fill="#3f5636")
+        left, top, width, height = self._geom()
+        _draw_map_grid(self.canvas, left, top, width, divisions=8,
+                       outline=GOLD, width=2)
         for i, (fx, fy) in enumerate(self.points):
             px, py = self._to_canvas(fx, fy)
             r = 7
-            self.canvas.create_oval(px - r, py - r, px + r, py + r,
-                                    fill=GOLD, outline=BG, width=2)
+            self.canvas.create_polygon(
+                px, py - r, px + r, py, px, py + r, px - r, py,
+                fill=GOLD, outline=BG, width=2)
             self.canvas.create_text(px, py, text=str(i + 1), fill=BG,
                                     font=_font(8, True))
         self.count_label.configure(
@@ -509,10 +512,10 @@ class App(tk.Tk):
         }
 
     def _init_vars(self):
-        self.map_mode = tk.StringVar(value="normal")
+        self.map_mode = tk.StringVar(value="classic")
         self.size = tk.StringVar(value="random")
         self.underground = tk.StringVar(value="random")
-        self.water = tk.StringVar(value="auto")
+        self.water = tk.StringVar(value="random")
         self.water_percent = tk.StringVar(value="")
         self.template = tk.StringVar(value="random")
         self.difficulty = tk.StringVar(value="auto")
@@ -525,16 +528,18 @@ class App(tk.Tk):
         self.player_count = tk.StringVar(value="random")
         self.faction_mode = tk.StringVar(value="random_town")
         self.town_count = tk.StringVar(value="1")
-        self.single_hero = tk.BooleanVar(value=False)
+        self.hero_level_mode = tk.StringVar(value="fixed")
         self.start_mines = tk.BooleanVar(value=False)
         self.team_mode = tk.StringVar(value="ffa")
         self.team_count = tk.StringVar(value="2")
         self.generator_mode = tk.StringVar(value="balanced")
-        self.monster_strength = tk.StringVar(value="100")
+        self.monster_strength = tk.StringVar(value="normal")
         self.decoration = tk.StringVar(value="normal")
         self.events = tk.BooleanVar(value=True)
-        self.game_dir = tk.StringVar(value=self.settings.get("game_dir", ""))
-        self.output_dir = tk.StringVar(value=self.settings.get("output_dir", ""))
+        self.game_dir = tk.StringVar(
+            value=normalize_path(self.settings.get("game_dir", "")))
+        self.output_dir = tk.StringVar(
+            value=normalize_path(self.settings.get("output_dir", "")))
         self.filename = tk.StringVar(value="")
 
     # -- chrome -----------------------------------------------------------
@@ -609,6 +614,15 @@ class App(tk.Tk):
         x = max(0, (sw - w) // 2)
         y = max(0, (sh - h) // 2)
         self.geometry(f"{w}x{h}+{x}+{y}")
+        self.minsize(1100, 720)
+        # Start maximized (a normal, resizable window), not borderless fullscreen.
+        try:
+            self.state("zoomed")
+        except tk.TclError:
+            try:
+                self.attributes("-zoomed", True)
+            except tk.TclError:
+                pass
 
     # -- layout -----------------------------------------------------------
     def _build_ui(self):
@@ -690,17 +704,17 @@ class App(tk.Tk):
         box = Section(s, tr(self.language, "map_mode"))
         box.pack(fill="x", pady=(0, 10))
         Segmented(box, self.map_mode, [
-            ("normal", tr(self.language, "mode_normal")),
-            ("duel", tr(self.language, "mode_duel")),
+            ("classic", tr(self.language, "mode_classic")),
+            ("single_hero", tr(self.language, "mode_single_hero")),
             ("arena", tr(self.language, "mode_arena")),
         ], command=self._on_mode_change).pack(anchor="w")
         ttk.Label(box, text=tr(self.language, "map_mode_hint"),
                   style="Sub.TLabel", wraplength=680).pack(anchor="w", pady=(6, 0))
 
-        if self.map_mode.get() == "normal":
-            self._build_normal_settings(s)
+        if self.map_mode.get() == "arena":
+            self._build_arena_settings(s)
         else:
-            self._build_duel_settings(s)
+            self._build_normal_settings(s)
 
         self._build_output(s)
 
@@ -709,9 +723,9 @@ class App(tk.Tk):
         box = Section(s, tr(self.language, "map_section"))
         box.pack(fill="x", pady=(0, 10))
         self._seg_field(box, tr(self.language, "map_size"), self.size, [
-            ("random", DICE)] + [(k, self._size_label(k)) for k in SIZES], wrap=5)
+            ("random", RANDOM_GLYPH)] + [(k, self._size_label(k)) for k in SIZES], wrap=5)
         self._seg_field(box, tr(self.language, "underground"), self.underground, [
-            ("random", DICE), ("no", tr(self.language, "no")),
+            ("random", RANDOM_GLYPH), ("no", tr(self.language, "no")),
             ("yes", tr(self.language, "yes"))])
         self._seg_field(box, tr(self.language, "water"), self.water,
                         [(k, self._water_label(k)) for k in WATER_MODES],
@@ -724,25 +738,25 @@ class App(tk.Tk):
             textvariable=self.water_percent)
         self.water_spin.pack(side="left", padx=(8, 4))
         ttk.Label(self.water_row, text="%", style="Sub.TLabel").pack(side="left")
-        ttk.Button(self.water_row, text=DICE, width=3, style="Dice.TButton",
+        ttk.Button(self.water_row, text=RANDOM_GLYPH, width=3, style="Dice.TButton",
                    command=lambda: self.water_percent.set("")).pack(side="left", padx=6)
 
         self.difficulty_row = self._seg_field(box, tr(self.language, "difficulty"),
                                               self.difficulty, [
-            ("auto", DICE)] + [(str(k), self._difficulty_label(k))
+            ("auto", RANDOM_GLYPH)] + [(str(k), self._difficulty_label(k))
                                for k in sorted(DIFFICULTY_LABELS)], wrap=6)
         self._sync_water_state()
         self._entry_field(box, tr(self.language, "title"), self.title_var)
         self._entry_field(box, tr(self.language, "description"), self.description)
         self._entry_field(box, tr(self.language, "notes"), self.notes)
 
-        # Seed with a dice button.
+        # Seed with a shuffle button.
         seed_row = ttk.Frame(box)
         seed_row.pack(fill="x", pady=3)
         ttk.Label(seed_row, text=tr(self.language, "seed")).pack(side="left")
         ttk.Entry(seed_row, textvariable=self.seed_var, width=16).pack(
             side="left", padx=(8, 4))
-        ttk.Button(seed_row, text=DICE, width=3, style="Dice.TButton",
+        ttk.Button(seed_row, text=RANDOM_GLYPH, width=3, style="Dice.TButton",
                    command=self._roll_seed).pack(side="left")
 
         # ---- template gallery -------------------------------------------
@@ -774,11 +788,19 @@ class App(tk.Tk):
             ("random_town", tr(self.language, "faction_random_town")),
             ("concrete", tr(self.language, "faction_concrete")),
         ], wrap=2)
-        self._seg_field(box, tr(self.language, "towns_per_player"), self.town_count, [
-            ("random", DICE)] + [(str(n), str(n)) for n in range(1, 5)],
-            wrap=5)
+        if self.map_mode.get() != "single_hero":
+            self._seg_field(box, tr(self.language, "towns_per_player"),
+                            self.town_count, [
+                                ("random", RANDOM_GLYPH)]
+                            + [(str(n), str(n)) for n in range(1, 5)],
+                            wrap=5)
+        self._seg_field(box, tr(self.language, "hero_level"),
+                        self.hero_level_mode, [
+                            ("fixed", tr(self.language, "hero_level_fixed")),
+                            ("random", tr(self.language, "hero_level_random")),
+                        ], wrap=2)
         self._seg_field(box, tr(self.language, "player_count"), self.player_count, [
-            ("random", DICE)] + [(str(n), str(n)) for n in range(1, 7)],
+            ("random", RANDOM_GLYPH)] + [(str(n), str(n)) for n in range(1, 7)],
             wrap=7, command=self._refresh_players)
         self.players_container = ttk.Frame(box)
         self.players_container.pack(fill="x", pady=(6, 0))
@@ -787,13 +809,13 @@ class App(tk.Tk):
         # ---- content -----------------------------------------------------
         self._build_content(s)
 
-    def _build_duel_settings(self, s):
+    def _build_arena_settings(self, s):
         box = Section(s, tr(self.language, "map_section"))
         box.pack(fill="x", pady=(0, 10))
         self._seg_field(box, tr(self.language, "map_size"), self.size, [
-            ("random", DICE)] + [(k, self._size_label(k)) for k in SIZES], wrap=5)
+            ("random", RANDOM_GLYPH)] + [(k, self._size_label(k)) for k in SIZES], wrap=5)
         self._seg_field(box, tr(self.language, "difficulty"), self.difficulty, [
-            ("auto", DICE)] + [(str(k), self._difficulty_label(k))
+            ("auto", RANDOM_GLYPH)] + [(str(k), self._difficulty_label(k))
                                for k in sorted(DIFFICULTY_LABELS)], wrap=6)
         self._entry_field(box, tr(self.language, "title"), self.title_var)
         self._entry_field(box, tr(self.language, "description"), self.description)
@@ -803,7 +825,7 @@ class App(tk.Tk):
         ttk.Label(seed_row, text=tr(self.language, "seed")).pack(side="left")
         ttk.Entry(seed_row, textvariable=self.seed_var, width=16).pack(
             side="left", padx=(8, 4))
-        ttk.Button(seed_row, text=DICE, width=3, style="Dice.TButton",
+        ttk.Button(seed_row, text=RANDOM_GLYPH, width=3, style="Dice.TButton",
                    command=self._roll_seed).pack(side="left")
         self._build_content(s)
 
@@ -814,15 +836,12 @@ class App(tk.Tk):
                         self.generator_mode, [
                             (k, MODE_LABELS[k][_idx(self.language)])
                             for k in ("balanced", "fun")], wrap=2)
-        strength_row = ttk.Frame(box)
-        strength_row.pack(fill="x", pady=3)
-        ttk.Label(strength_row, text=tr(self.language, "monster_strength")).pack(side="left")
-        ttk.Spinbox(strength_row, from_=40, to=220, increment=10, width=6,
-                    textvariable=self.monster_strength).pack(side="left", padx=(8, 4))
-        ttk.Label(strength_row, text=tr(self.language, "monster_strength_unit"),
-                  style="Sub.TLabel").pack(side="left")
-        ttk.Button(strength_row, text=DICE, width=3, style="Dice.TButton",
-                   command=lambda: self.monster_strength.set("")).pack(side="left", padx=6)
+        self._seg_field(box, tr(self.language, "monster_strength"),
+                        self.monster_strength, [
+                            (key, (RANDOM_GLYPH if label == RANDOM_GLYPH
+                                   else tr(self.language, label)))
+                            for key, label in MONSTER_SCALE
+                        ], wrap=5)
         self._seg_field(box, tr(self.language, "decoration"), self.decoration, [
             ("none", tr(self.language, "deco_none")),
             ("sparse", tr(self.language, "deco_sparse")),
@@ -831,9 +850,7 @@ class App(tk.Tk):
         ], wrap=4)
         ttk.Checkbutton(box, text=tr(self.language, "events"),
                         variable=self.events).pack(anchor="w", pady=2)
-        if self.map_mode.get() == "normal":
-            ttk.Checkbutton(box, text=tr(self.language, "single_hero"),
-                            variable=self.single_hero).pack(anchor="w", pady=2)
+        if not self.map_mode.get() == "arena":
             ttk.Checkbutton(box, text=tr(self.language, "start_mines"),
                             variable=self.start_mines).pack(anchor="w", pady=2)
 
@@ -932,13 +949,14 @@ class App(tk.Tk):
         ttk.Checkbutton(top, text=tr(self.language, "human"), variable=human,
                         command=lambda s=slot, v=human: self._set_player(s, "human", v.get())
                         ).pack(side="left", padx=(10, 16))
-        ttk.Label(top, text=tr(self.language, "towns") + ":").pack(side="left")
-        towns_var = tk.StringVar(value=str(state.get("towns", "1")))
-        Segmented(top, towns_var, [("random", DICE)] +
-                  [(str(n), str(n)) for n in range(1, 5)],
-                  small=True,
-                  command=lambda s=slot, v=towns_var: self._set_player(s, "towns", v.get())
-                  ).pack(side="left", padx=(6, 0))
+        if self.map_mode.get() != "single_hero":
+            ttk.Label(top, text=tr(self.language, "towns") + ":").pack(side="left")
+            towns_var = tk.StringVar(value=str(state.get("towns", "random")))
+            Segmented(top, towns_var, [("random", RANDOM_GLYPH)] +
+                      [(str(n), str(n)) for n in range(1, 5)],
+                      small=True,
+                      command=lambda s=slot, v=towns_var: self._set_player(s, "towns", v.get())
+                      ).pack(side="left", padx=(6, 0))
 
         color_row = ttk.Frame(card)
         color_row.pack(fill="x", pady=2)
@@ -980,7 +998,7 @@ class App(tk.Tk):
                       command=lambda k=key: choose(k)).pack()
             frames[key] = wrap
 
-        add_option("random", DICE, fg=GOLD, font=_symbol_font(11, True))
+        add_option("random", RANDOM_GLYPH, fg=GOLD, font=_symbol_font(11, True))
         for c in range(6):
             add_option(str(c), "", bg=PLAYER_COLORS[c], fg=BG)
         paint()
@@ -990,7 +1008,7 @@ class App(tk.Tk):
         ttk.Label(faction_row, text=tr(self.language, "faction"),
                   width=10).pack(side="left")
         faction_var = tk.StringVar(value=state.get("faction", "random"))
-        Segmented(faction_row, faction_var, [("random", DICE)] + [
+        Segmented(faction_row, faction_var, [("random", RANDOM_GLYPH)] + [
             (f, h4map.FACTION_SHORT[f][_idx(self.language)])
             for f in FACTION_CHOICES if f != "random"
         ], small=True, wrap=4,
@@ -1002,7 +1020,7 @@ class App(tk.Tk):
         ttk.Label(class_row, text=tr(self.language, "hero_class"),
                   width=10).pack(side="left", anchor="n")
         class_var = tk.StringVar(value=state.get("hero_class", "random"))
-        Segmented(class_row, class_var, [("random", DICE)] + [
+        Segmented(class_row, class_var, [("random", RANDOM_GLYPH)] + [
             (k, h4map.HERO_CLASS_NAMES[k][_idx(self.language)])
             for k in HERO_CLASS_CHOICES if k != "random"
         ], small=True, wrap=4,
@@ -1109,7 +1127,7 @@ class App(tk.Tk):
 
     def gallery_label(self, key: str) -> str:
         if key == "random":
-            return DICE
+            return RANDOM_GLYPH
         if key == "__new__":
             return tr(self.language, "new_template")
         if key.startswith("custom:"):
@@ -1302,7 +1320,7 @@ class App(tk.Tk):
     def _apply_default_output(self):
         if not self.output_dir.get().strip() and self.game_dir.get():
             if is_game_dir(self.game_dir.get()):
-                self.output_dir.set(str(Path(maps_dir(self.game_dir.get()))))
+                self.output_dir.set(normalize_path(maps_dir(self.game_dir.get())))
         self._ensure_output(silent=True)
 
     def _browse_game(self):
@@ -1311,6 +1329,7 @@ class App(tk.Tk):
                                        title=tr(self.language, "game_dir"))
         if not path:
             return
+        path = normalize_path(path)
         if is_game_dir(path):
             self.game_dir.set(path)
             self.settings["game_dir"] = path
@@ -1318,7 +1337,7 @@ class App(tk.Tk):
             self.catalog = None
             self.log(f"{tr(self.language, 'game_dir')}: {path}")
             if not self.output_dir.get().strip():
-                self.output_dir.set(str(Path(maps_dir(path))))
+                self.output_dir.set(normalize_path(maps_dir(path)))
             self._ensure_output(silent=True)
         else:
             messagebox.showerror(tr(self.language, "error"),
@@ -1329,6 +1348,7 @@ class App(tk.Tk):
         path = filedialog.askdirectory(initialdir=initial,
                                        title=tr(self.language, "output_dir"))
         if path:
+            path = normalize_path(path)
             self.output_dir.set(path)
             self.settings["output_dir"] = path
             save_json(settings_path(), self.settings)
@@ -1348,12 +1368,12 @@ class App(tk.Tk):
         out = self.output_dir.get().strip()
         if not out:
             if self.game_dir.get() and is_game_dir(self.game_dir.get()):
-                out = str(Path(maps_dir(self.game_dir.get())))
+                out = normalize_path(maps_dir(self.game_dir.get()))
             else:
-                out = str(Path.home() / "Documents" / "H4Gen")
+                out = normalize_path(Path.home() / "Documents" / "H4Gen")
             self.output_dir.set(out)
         if not self._writable(out):
-            fallback = str(Path(app_data_dir()) / "maps")
+            fallback = normalize_path(Path(app_data_dir()) / "maps")
             self._writable(fallback)
             message = tr(self.language, "output_not_writable").format(path=fallback)
             self.log(message.replace("\n", " "))
@@ -1366,15 +1386,13 @@ class App(tk.Tk):
     # -- config -----------------------------------------------------------
     def _collect_config(self) -> GenerationConfig:
         mode = self.map_mode.get()
-        duel = mode == "duel"
-        arena = mode == "arena"
-        normal = mode == "normal"
+        playable = mode != "arena"
 
         players: list[PlayerConfig] = []
         teams = None
         ffa = True
         human_count = None
-        if normal:
+        if playable:
             slots = self._active_slots()
             for slot in slots:
                 state = self.player_state.get(slot, {})
@@ -1403,12 +1421,12 @@ class App(tk.Tk):
 
         template_key = self.template.get()
         custom_positions = None
-        if normal and template_key.startswith("custom"):
+        if playable and template_key.startswith("custom"):
             points = self._selected_points()
             if points:
                 custom_positions = [[float(x), float(y)] for x, y in points]
             template = "custom"
-        elif normal:
+        elif playable:
             template = template_key
         else:
             template = "random"
@@ -1420,8 +1438,11 @@ class App(tk.Tk):
         else:
             water_percent = None
 
-        monster_raw = self.monster_strength.get().strip()
-        monster_strength = "random" if not monster_raw else round(int(monster_raw) / 100.0, 2)
+        strength_key = self.monster_strength.get().strip()
+        if strength_key == "random" or strength_key not in MONSTER_VALUES:
+            monster_strength = "random"
+        else:
+            monster_strength = MONSTER_VALUES[strength_key]
 
         seed_raw = self.seed_var.get().strip()
         seed = int(seed_raw) if seed_raw.isdigit() else None
@@ -1433,7 +1454,7 @@ class App(tk.Tk):
             difficulty="auto" if self.difficulty.get() == "auto" else int(self.difficulty.get()),
             water=water,
             water_percent=water_percent,
-            player_count=None if not normal else (
+            player_count=None if not playable else (
                 int(self.player_count.get()) if self.player_count.get().isdigit() else None),
             human_count=human_count,
             faction_mode=self.faction_mode.get(),
@@ -1444,16 +1465,16 @@ class App(tk.Tk):
             custom_positions_norm=custom_positions,
             town_count=("random" if self.town_count.get() == "random"
                         else int(self.town_count.get())),
-            single_hero=bool(self.single_hero.get()),
+            map_mode=mode,
+            hero_level_mode=self.hero_level_mode.get(),
             start_mines=bool(self.start_mines.get()),
             generator_mode=self.generator_mode.get(),
             events=bool(self.events.get()),
             protect_events=True,
             monster_strength=monster_strength,
             decoration=self.decoration.get(),
-            duel=duel,
-            arena=arena,
             title=self.title_var.get().strip(),
+            filename=self.filename.get().strip(),
             description=self.description.get().strip(),
             notes=self.notes.get().strip(),
         )
@@ -1461,6 +1482,14 @@ class App(tk.Tk):
     # -- generation -------------------------------------------------------
     def start_generation(self):
         if self.worker and self.worker.is_alive():
+            return
+        if not self.title_var.get().strip():
+            messagebox.showerror(tr(self.language, "error"),
+                                 tr(self.language, "title_required"))
+            return
+        if not self.filename.get().strip():
+            messagebox.showerror(tr(self.language, "error"),
+                                 tr(self.language, "filename_required"))
             return
         game = self.game_dir.get().strip()
         if not game or not is_game_dir(game):
@@ -1470,7 +1499,7 @@ class App(tk.Tk):
                                      tr(self.language, "game_not_found"))
                 return
             game = found
-            self.game_dir.set(game)
+            self.game_dir.set(normalize_path(game))
         try:
             cfg = self._collect_config()
             errors = cfg.validate()
@@ -1536,6 +1565,7 @@ class App(tk.Tk):
                 if kind == "game":
                     found = item[1]
                     if found:
+                        found = normalize_path(found)
                         self.game_dir.set(found)
                         self.settings["game_dir"] = found
                         save_json(settings_path(), self.settings)
@@ -1615,12 +1645,9 @@ class App(tk.Tk):
         out_dir = self._ensure_output()
         base = self.filename.get().strip()
         if not base:
-            title = self.title_var.get().strip()
-            if title:
-                base = sanitize_filename(title)
-            else:
-                seed = self.seed_var.get().strip()
-                base = f"h4gen_{seed}" if seed else "h4gen_map"
+            messagebox.showerror(tr(self.language, "error"),
+                                 tr(self.language, "filename_required"))
+            return
         base = sanitize_filename(base)
         if not base.lower().endswith(".h4c"):
             base += ".h4c"
@@ -1731,7 +1758,13 @@ class App(tk.Tk):
                     self.canvas.create_polygon(
                         sx, sy - th / 2, sx + tw / 2, sy,
                         sx, sy + th / 2, sx - tw / 2, sy,
-                        fill=color, outline="")
+                        fill=color, outline=color)
+        # Editor-style square map frame around the isometric tiles.
+        half_w = size * tw / 4.0
+        half_h = size * th / 4.0
+        self.canvas.create_rectangle(
+            cx - half_w, cy - half_h, cx + half_w, cy + half_h,
+            outline=GOLD_DARK, width=2)
         for o in data["objects"]:
             ox, oy, level = o["x"], o["y"], o["level"]
             if level != 0:
@@ -1744,8 +1777,9 @@ class App(tk.Tk):
                          if (o.get("owner") is not None and o.get("owner") < 6)
                          else "#cbb06a")
                 r = max(2.5, tw * 0.45)
-                self.canvas.create_rectangle(sx - r, sy - r, sx + r, sy + r,
-                                             fill=color, outline="#0d0a07")
+                self.canvas.create_polygon(
+                    sx, sy - r, sx + r, sy, sx, sy + r, sx - r, sy,
+                    fill=color, outline="#0d0a07")
             elif t == "__army__":
                 if any(st[0] == "hero" for st in o.get("army", [])):
                     color = (PLAYER_COLORS[o.get("owner") or 0]
@@ -1756,13 +1790,13 @@ class App(tk.Tk):
                                             fill=color, outline="")
             elif t in ("mine", "mine_wood", "mine_ore"):
                 r = max(1.0, tw * 0.2)
-                self.canvas.create_oval(sx - r * 2, sy - r * 2, sx + r * 2, sy + r * 2,
-                                        fill="#8d8d8d", outline="")
+                self.canvas.create_polygon(
+                    sx, sy - r * 2, sx + r * 2, sy, sx, sy + r * 2, sx - r * 2, sy,
+                    fill="#8d8d8d", outline="")
         self.canvas.configure(scrollregion=(0, 0, w, h))
         if self.template.get().startswith("custom"):
             for i, (fx, fy) in enumerate(self._selected_points()):
-                x = fx * (size - 1)
-                y = fy * (size - 1)
+                x, y = visual_to_storage(fx, fy, size)
                 sx = cx + (y - offset) * tw / 2 - (x - offset) * tw / 2
                 sy = cy + (y - offset) * th / 2 + (x - offset) * th / 2
                 r = max(4, tw * 0.6)
@@ -1812,8 +1846,8 @@ class App(tk.Tk):
         if best is None:
             return
         _, px, py = best
-        size = max(1, data["size"] - 1)
-        point = (round(px / size, 4), round(py / size, 4))
+        u, v = storage_to_visual(px, py, data["size"])
+        point = (round(u, 4), round(v, 4))
         points = self._selected_points()
         if point in points:
             return

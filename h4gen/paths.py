@@ -38,6 +38,13 @@ def save_json(path: str, data) -> None:
     p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def normalize_path(path: str | os.PathLike | None) -> str:
+    """Return a platform-native path string (backslashes on Windows)."""
+    if not path:
+        return ""
+    return os.path.normpath(os.fspath(path))
+
+
 def sanitize_filename(name: str, fallback: str = "map") -> str:
     name = (name or "").strip()
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)

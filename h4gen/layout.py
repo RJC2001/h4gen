@@ -1,9 +1,10 @@
 """Start-position templates.
 
-Positions are chosen on the actual land mass, so a template only decides the
-*desired* anchor points; the final tile is snapped to the nearest walkable
-cell.  Distances use the isometric storage plane, which matches how the game
-lays the map out.
+The game displays the map as a square, while the file stores it on a rotated
+isometric grid.  Templates are therefore authored in *visual* square
+coordinates ``(u, v)`` in ``0..1`` and converted to storage coordinates only
+when the map is generated.  This keeps the gallery and the template editor in
+the same orientation as the game.
 """
 
 from __future__ import annotations
@@ -12,6 +13,62 @@ import math
 import random
 
 from .terrain import TerrainMap
+
+
+def storage_to_visual(x: float, y: float, size: int) -> tuple[float, float]:
+    """Map a storage cell to normalized visual square coordinates."""
+    c = (size - 1) / 2.0
+    return ((y - c) - (x - c)) / size + 0.5, ((x - c) + (y - c)) / size + 0.5
+
+
+def visual_to_storage(u: float, v: float, size: int) -> tuple[float, float]:
+    """Map normalized visual square coordinates to storage cell coordinates."""
+    c = (size - 1) / 2.0
+    a = (float(u) - 0.5) * size
+    b = (float(v) - 0.5) * size
+    return c + (b - a) / 2.0, c + (b + a) / 2.0
+
+
+def visual_anchors(template: str, count: int,
+                   rng: random.Random) -> list[tuple[float, float]]:
+    """Return ``count`` desired start positions in visual square coordinates."""
+    if count <= 0:
+        return []
+    if template == "scattered":
+        points: list[tuple[float, float]] = []
+        attempts = 0
+        while len(points) < count and attempts < count * 400:
+            attempts += 1
+            p = (rng.uniform(0.12, 0.88), rng.uniform(0.12, 0.88))
+            if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 >= 0.09 ** 2
+                   for q in points):
+                points.append(p)
+        return points[:count]
+    if template == "symmetric_random":
+        base = max(1, (count + 1) // 2)
+        points = [(rng.uniform(0.18, 0.82), rng.uniform(0.18, 0.82))
+                  for _ in range(base)]
+        for i in range(count - len(points)):
+            x, y = points[i % base]
+            points.append((1.0 - x, 1.0 - y))
+        return points[:count]
+    if template == "corners":
+        offset, ring = math.pi / 4, 0.30
+    elif template == "plus":
+        offset, ring = 0.0, 0.30
+    elif template == "circle":
+        offset, ring = math.pi / 8, 0.25
+    elif template == "diagonals":
+        offset, ring = math.pi / 4, 0.20
+    else:  # random and unknown values
+        offset, ring = math.pi / 4, 0.28
+    points = []
+    for i in range(count):
+        angle = offset + 2.0 * math.pi * i / count
+        ux, uy = math.cos(angle), math.sin(angle)
+        scale = ring / max(abs(ux), abs(uy), 1e-6)
+        points.append((0.5 + ux * scale, 0.5 + uy * scale))
+    return points
 
 
 def _nearest_land(grid: TerrainMap, x: float, y: float,
@@ -24,8 +81,9 @@ def _nearest_land(grid: TerrainMap, x: float, y: float,
         land,
         key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2,
     )
-    for p in candidates[: max(400, len(candidates) // 4)]:
-        if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 >= min_dist ** 2 for q in occupied):
+    for p in candidates[: max(400, len(candidates) // 3)]:
+        if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 >= min_dist ** 2
+               for q in occupied):
             return p
     return None
 
@@ -35,16 +93,15 @@ def _spread_on_land(grid: TerrainMap, count: int, rng: random.Random,
     land = grid.land_cells(level)
     if not land:
         return []
-    # Prefer a few random anchors, then greedily extend for good separation.
     result: list[tuple[int, int]] = []
     attempts = 0
     while len(result) < count and attempts < len(land) * 3:
         attempts += 1
         p = rng.choice(land)
-        if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 >= min_dist ** 2 for q in result):
+        if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 >= min_dist ** 2
+               for q in result):
             result.append(p)
     if len(result) < count:
-        # Relax the constraint rather than failing outright.
         for p in land:
             if p not in result:
                 result.append(p)
@@ -63,75 +120,31 @@ def choose_start_positions(
     min_distance: int | None = None,
     level: int = 0,
 ) -> list[tuple[int, int]]:
+    """Choose storage cells for player starts.
+
+    ``custom`` entries are normalized visual ``(u, v)`` positions.  Anchors are
+    snapped to the nearest land cell with the requested separation.
+    """
     if count <= 0:
         return []
-    if custom:
-        result = []
-        for x, y in custom[:count]:
-            p = _nearest_land(grid, x, y, result,
-                              min_distance or max(6, grid.size // 12), level)
-            if p:
-                result.append(p)
-        while len(result) < count:
-            extra = _spread_on_land(grid, count - len(result), random.Random(seed + len(result)),
-                                    min_distance or max(6, grid.size // 12), level)
-            result.extend(extra)
-        return result[:count]
-
     rng = random.Random(seed ^ 0xA11A7)
-    c = (grid.size - 1) / 2.0
-    radius = (grid.size - 1) / 2.0
     if min_distance is None:
-        # Keep starts at least a couple of turns apart.  On a 76 map this is
-        # roughly 13 tiles; larger maps scale up.
         min_distance = max(10, int(grid.size * 0.17))
     min_distance = int(min_distance)
 
-    if template == "scattered":
-        return _spread_on_land(grid, count, rng, min_distance, level)
-
-    anchors: list[tuple[float, float]] = []
-    if template in ("corners", "diagonals"):
-        # corners = diamond vertices; diagonals = the other 45-degree axes.
-        offset = math.pi / 4 if template == "corners" else 0.0
-        ring = radius * 0.78
-        for i in range(count):
-            a = offset + (2 * math.pi * i / count)
-            # The diamond is an L1 ball; convert a direction to its edge.
-            ux, uy = math.cos(a), math.sin(a)
-            scale = ring / max(abs(ux) + abs(uy), 1e-6)
-            anchors.append((c + ux * scale, c + uy * scale))
-    elif template == "plus":
-        # Four side positions, or evenly spaced points for other counts.
-        ring = radius * 0.60
-        for i in range(count):
-            a = (2 * math.pi * i / count) + math.pi / 4
-            ux, uy = math.cos(a), math.sin(a)
-            scale = ring / max(abs(ux) + abs(uy), 1e-6)
-            anchors.append((c + ux * scale, c + uy * scale))
-    elif template == "circle":
-        ring = radius * 0.56
-        for i in range(count):
-            a = (2 * math.pi * i / count) + math.pi / 8
-            anchors.append((c + math.cos(a) * ring, c + math.sin(a) * ring))
-    else:  # symmetric_random and any unknown value
-        base = max(1, (count + 1) // 2)
-        for i in range(base):
-            a = rng.uniform(0, 2 * math.pi)
-            r = rng.uniform(radius * 0.35, radius * 0.80)
-            anchors.append((c + math.cos(a) * r, c + math.sin(a) * r))
-        # Mirror the base points through the centre.
-        while len(anchors) < count:
-            x, y = anchors[len(anchors) - base]
-            anchors.append((2 * c - x, 2 * c - y))
+    if custom:
+        anchors = [(float(u), float(v)) for u, v in custom[:count]]
+    else:
+        anchors = visual_anchors(template, count, rng)
 
     occupied: list[tuple[int, int]] = []
-    for ax, ay in anchors[:count]:
-        p = _nearest_land(grid, ax, ay, occupied, min_distance, level)
+    for u, v in anchors[:count]:
+        sx, sy = visual_to_storage(u, v, grid.size)
+        p = _nearest_land(grid, sx, sy, occupied, min_distance, level)
         if p is None:
-            p = _nearest_land(grid, ax, ay, occupied, min_distance * 0.5, level)
+            p = _nearest_land(grid, sx, sy, occupied, min_distance * 0.5, level)
         if p is None:
-            p = _nearest_land(grid, ax, ay, occupied, 0, level)
+            p = _nearest_land(grid, sx, sy, occupied, 0, level)
         if p is not None:
             occupied.append(p)
     if len(occupied) < count:

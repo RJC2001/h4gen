@@ -38,6 +38,37 @@ FACTION_CLASSES = {
     "might": ("barbarian",),
 }
 
+# Objects that must stand on the shoreline rather than in open water or deep
+# inland.  Their catalog terrain is the land tile they were found on.
+COAST_OBJECT_TYPES = {"shipyard", "lighthouse", "ferry"}
+
+# Objects that only make sense on water.  A catalog record's stored terrain is
+# not a reliable test on its own: some land objects were sampled on a water
+# tile by the scanner, and routing those to water put treasures mid-ocean.
+WATER_OBJECT_TYPES = {
+    "buoy", "dolphin_school", "kelp_beds", "oyster", "ship", "whirlpool",
+    "flotsam", "ocean_bottle", "sea_monster", "shipwreck_survivor",
+}
+
+# Catalog "random monster" records are the editor's level-tagged guards.  They
+# make the game roll a random creature of that tier instead of baking a
+# concrete army into the map.
+GUARD_LEVELS = ("level_1", "level_2", "level_3", "level_4")
+
+
+def is_water_template(tmpl: Template) -> bool:
+    return tmpl.type in WATER_OBJECT_TYPES or (
+        tmpl.type == "decorative" and tmpl.terrain == h4map.WATER_TERRAIN)
+
+
+def is_coast_template(tmpl: Template) -> bool:
+    return tmpl.type in COAST_OBJECT_TYPES
+
+
+def coast_ok(grid: TerrainMap, x: int, y: int, level: int) -> bool:
+    return any(grid.get(nx, ny, level) == h4map.WATER_TERRAIN
+               for nx, ny in grid.neighbours(x, y))
+
 
 # ---------------------------------------------------------------------------
 # low-level patching / construction
@@ -193,6 +224,115 @@ def make_sign(x: int, y: int, level: int, text: str) -> bytes:
 
 
 # ---------------------------------------------------------------------------
+# quest / mission construction
+#
+# The format is the inverse of ``h4map.read_quest_site``.  A Seer's Hut is a
+# one-time mission: its condition names a variable that the guard army sets
+# when it is defeated, and the reward script fires exactly once.
+# ---------------------------------------------------------------------------
+def _script_seq(actions: list[bytes]) -> bytes:
+    return p16(2) + ps16("seq") + p16(len(actions)) + b"".join(actions)
+
+
+def _action_text(text: str) -> bytes:
+    return ps16("text") + ps16(text) + p16(0)
+
+
+def _action_give_material(player: int, amounts: list[int]) -> bytes:
+    out = ps16("give_material") + p8(player & 0xFF)
+    for value in (amounts + [0] * 7)[:7]:
+        out += pi32(int(value))
+    return out
+
+
+def _action_give_creature(player: int, kind: int, count: int) -> bytes:
+    return (ps16("give_creature") + p8(player & 0xFF)
+            + p16(kind & 0xFFFF) + p16(max(1, count) & 0xFFFF))
+
+
+def _quest_condition(var_name: str) -> bytes:
+    # The editor writes ``player == var(name)``; the guard's death event sets
+    # that variable to the player who won the fight.
+    return (p16(2) + ps16("==") + ps16("player") + p8(1)
+            + ps16("var") + ps16(var_name))
+
+
+def _builtin_event(action: bytes, text: str = "",
+                   chance: int = 127, flag: int = 3) -> bytes:
+    out = p16(0) + p16(2) + action + ps16(text)
+    out += pi32(0) * 7
+    out += p8(chance) + p8(flag)
+    return out
+
+
+def _quest_header(model: str, type_: str, major: str, minor: str,
+                  x: int, y: int, level: int) -> bytes:
+    out = pi32(x) + pi32(y) + pi32(level) + p8(0)
+    out += ps16(model) + p16(0) + p16(0) + ps16(type_) + p16(0)
+    out += ps16(major) + p16(0) + ps16(minor)
+    return out
+
+
+def make_mission_guard(x: int, y: int, level: int,
+                       stacks: list[tuple[int, int]],
+                       var_name: str, intro_text: str = "") -> bytes:
+    """A neutral army whose defeat sets ``var_name`` (one-time quest flag)."""
+    out = bytearray()
+    out += pi32(x) + pi32(y) + pi32(level) + p8(1)
+    out += p16(9)                 # map army version
+    out += p8(6)                  # neutral owner
+    out += p16(0)                 # army data version
+    slots = list(stacks)[:7]
+    for kind, count in slots:
+        out += p8(0) + p16(1) + pi16(kind) + pi16(count) + p16(0)
+    while len(slots) < 7:
+        out += p8(0xFF)
+        slots.append((0, 0))
+    out += p8(0)                  # no optional pair
+    out += _builtin_event(ps16("rem_event"), intro_text)
+    out += _builtin_event(ps16("set_num") + ps16(var_name)
+                          + ps16("player") + p8(2))
+    out += _builtin_event(ps16("seq") + p16(0))
+    out += p16(0) * 3             # timed / triggerable / continuous
+    out += p8(0xFF) + p8(0) + p8(0)  # map-army v7..9 tails
+    return bytes(out)
+
+
+def make_seer_hut(x: int, y: int, level: int, *, model: str,
+                  major: str, minor: str, title: str, quest_text: str,
+                  intro_text: str, waiting_text: str, var_name: str,
+                  reward_actions: list[bytes], final_text: str) -> bytes:
+    out = bytearray(_quest_header(model, "seers_hut", major, minor, x, y, level))
+    out += p16(2)
+    for text in (title, quest_text, intro_text, waiting_text):
+        out += ps16(text)
+    out += _script_seq([])
+    out += _quest_condition(var_name)
+    out += ps16("")
+    out += _script_seq(reward_actions)
+    out += ps16(final_text)
+    return bytes(out)
+
+
+def mission_reward(stacks: list[tuple[int, int]], faction: str,
+                   rng: random.Random, reward_text: str = "") -> list[bytes]:
+    """Build a reward that is deliberately weaker than the guard army."""
+    total = sum(max(1, int(count)) for _, count in stacks)
+    levels = CREATURES_BY_FACTION_LEVEL.get(faction, CREATURES_BY_FACTION_LEVEL["life"])
+    low_pool = levels[0] if levels else [24]
+    kind = rng.choice(low_pool)
+    creatures = max(1, min(12, total // 3))
+    gold = max(250, min(4000, total * 60))
+    text = reward_text or "Guardians are gone. The reward is handed over."
+    return [
+        _action_text(text),
+        _action_give_material(1, [gold]),
+        _action_give_creature(1, kind, creatures),
+    ]
+
+
+
+# ---------------------------------------------------------------------------
 # choosing templates
 # ---------------------------------------------------------------------------
 def choose_town_template(cat: Catalog, faction: str, *, random_town: bool,
@@ -252,6 +392,26 @@ def choose_any(cat: Catalog, *types: str, rng: random.Random) -> Template | None
     return rng.choice(candidates) if candidates else None
 
 
+def group_guards(cat: Catalog) -> dict[str, list[Template]]:
+    """Return the editor's level-tagged random monster records by tier."""
+    groups: dict[str, list[Template]] = {}
+    for tmpl in cat.of_type("random_monster"):
+        groups.setdefault(tmpl.major or "", []).append(tmpl)
+    return groups
+
+
+def choose_guard(groups: dict[str, list[Template]], tier: int,
+                 rng: random.Random) -> Template | None:
+    tier = max(0, min(3, int(tier)))
+    exact = groups.get(GUARD_LEVELS[tier])
+    if exact:
+        return rng.choice(exact)
+    for fallback in GUARD_LEVELS:
+        if groups.get(fallback):
+            return rng.choice(groups[fallback])
+    return None
+
+
 # ---------------------------------------------------------------------------
 # placement
 # ---------------------------------------------------------------------------
@@ -271,6 +431,11 @@ class Placer:
         self.occupied: set[tuple[int, int, int]] = set()
         self.objects: list[PlacedObject] = []
         self.land = {lvl: grid.land_cells(lvl) for lvl in range(grid.levels)}
+        self.water = {
+            lvl: [p for p in grid.iter_cells(lvl)
+                  if grid.get(p[0], p[1], lvl) == h4map.WATER_TERRAIN]
+            for lvl in range(grid.levels)
+        }
 
     # -- space management --------------------------------------------------
     def reserve(self, x: int, y: int, level: int, radius: int) -> None:
@@ -282,16 +447,21 @@ class Placer:
                 if self.grid.in_bounds(nx, ny):
                     self.occupied.add((nx, ny, level))
 
-    def is_free(self, x: int, y: int, level: int, radius: int) -> bool:
+    def is_free(self, x: int, y: int, level: int, radius: int,
+                water: bool = False) -> bool:
         # The reserved square must be free.  For the terrain check use a small
         # margin around the centre: the reservation radius is padding, not the
         # real footprint, and demanding a full 7x7 of land makes small maps
         # impossible to populate.
-        land_radius = 1 if radius > 0 else 0
-        for dx in range(-land_radius, land_radius + 1):
-            for dy in range(-land_radius, land_radius + 1):
-                if not self.grid.is_land(x + dx, y + dy, level):
-                    return False
+        if water:
+            if self.grid.get(x, y, level) != h4map.WATER_TERRAIN:
+                return False
+        else:
+            land_radius = 1 if radius > 0 else 0
+            for dx in range(-land_radius, land_radius + 1):
+                for dy in range(-land_radius, land_radius + 1):
+                    if not self.grid.is_land(x + dx, y + dy, level):
+                        return False
         for dx in range(-radius, radius + 1):
             for dy in range(-radius, radius + 1):
                 if (x + dx, y + dy, level) in self.occupied:
@@ -301,31 +471,50 @@ class Placer:
     def find_spot(self, level: int, radius: int,
                   near: tuple[int, int] | None = None,
                   max_radius: int | None = None,
-                  predicate=None) -> tuple[int, int] | None:
+                  predicate=None, *, water: bool = False
+                  ) -> tuple[int, int] | None:
         if near is None:
-            pool = self.land.get(level) or []
+            pool = self.water.get(level) if water else self.land.get(level)
+            pool = pool or []
             for _ in range(max(60, min(600, len(pool)))):
                 x, y = self.rng.choice(pool)
                 if predicate and not predicate(x, y):
                     continue
-                if self.is_free(x, y, level, radius):
+                if self.is_free(x, y, level, radius, water=water):
                     return x, y
             return None
-        else:
-            nx, ny = near
-            mr = max_radius if max_radius is not None else max(8, self.grid.size // 8)
-            candidates = []
-            for dx in range(-mr, mr + 1):
-                for dy in range(-mr, mr + 1):
-                    x, y = nx + dx, ny + dy
-                    if self.grid.in_bounds(x, y):
-                        candidates.append((x, y))
-            candidates.sort(key=lambda p: (p[0] - nx) ** 2 + (p[1] - ny) ** 2)
+        nx, ny = near
+        mr = max_radius if max_radius is not None else max(8, self.grid.size // 8)
+        candidates = []
+        for dx in range(-mr, mr + 1):
+            for dy in range(-mr, mr + 1):
+                x, y = nx + dx, ny + dy
+                if self.grid.in_bounds(x, y):
+                    candidates.append((x, y))
+        candidates.sort(key=lambda p: (p[0] - nx) ** 2 + (p[1] - ny) ** 2)
         for x, y in candidates:
             if predicate and not predicate(x, y):
                 continue
-            if self.is_free(x, y, level, radius):
+            if self.is_free(x, y, level, radius, water=water):
                 return x, y
+        return None
+
+    def find_adjacent(self, x: int, y: int, level: int,
+                      footprint: int = 1) -> tuple[int, int] | None:
+        """Find a free land cell just outside an object's footprint."""
+        ring = footprint + 1
+        for distance in (ring, ring + 1):
+            options = []
+            for dx in range(-distance, distance + 1):
+                for dy in range(-distance, distance + 1):
+                    if max(abs(dx), abs(dy)) != distance:
+                        continue
+                    nx, ny = x + dx, y + dy
+                    if self.grid.in_bounds(nx, ny) and self.is_free(nx, ny, level, 0):
+                        options.append((dx * dx + dy * dy, nx, ny))
+            if options:
+                options.sort()
+                return options[0][1], options[0][2]
         return None
 
     def add(self, raw: bytes, type_: str, x: int, y: int, level: int,
@@ -371,8 +560,8 @@ def starting_army(faction: str, town_level: int, rng: random.Random) -> list[tup
     return result
 
 
-def duel_starting_army(faction: str, rng: random.Random) -> list[tuple[int, int]]:
-    """One stack from each of the four creature levels, as duel maps expect."""
+def arena_starting_army(faction: str, rng: random.Random) -> list[tuple[int, int]]:
+    """One stack from each of the four creature levels, as arena maps expect."""
     levels = CREATURES_BY_FACTION_LEVEL.get(faction, CREATURES_BY_FACTION_LEVEL["life"])
     counts = {0: 18, 1: 10, 2: 5, 3: 2}
     out = []
