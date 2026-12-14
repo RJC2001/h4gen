@@ -364,7 +364,10 @@ def generate(
     def place_town(spec: dict, *, near=None, max_radius=None,
                    owner: int | None = None) -> tuple[int, int] | None:
         faction = spec["faction"]
-        random_town = (cfg.faction_mode == "random_town"
+        # Player towns are always a concrete faction town so the defending hero
+        # (and its class) matches what the player actually starts with.  Only
+        # neutral wilderness towns may stay as the editor's random-town object.
+        random_town = (owner == 6 and cfg.faction_mode == "random_town"
                        and spec.get("faction_random", False))
         tmpl = choose_town_template(catalog, faction, random_town=random_town, rng=rng)
         if tmpl is None:

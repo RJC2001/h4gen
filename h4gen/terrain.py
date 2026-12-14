@@ -322,6 +322,54 @@ def _prune_components(grid: TerrainMap, level: int,
                 grid.cells[level][p] = WATER_TERRAIN
 
 
+def _clean_water(grid: TerrainMap, level: int, min_lake: int) -> None:
+    """Fill tiny inland water puddles with the surrounding land terrain.
+
+    Ocean water touches the diamond edge and is kept; only lakes smaller than
+    ``min_lake`` that sit completely inside the land are removed.  One- and
+    two-cell specks are always removed, even against the coast.
+    """
+    cells = grid.cells[level]
+    water = {p for p, t in cells.items() if t == WATER_TERRAIN}
+    if not water:
+        return
+    offsets = ((-1, -1), (-1, 0), (-1, 1), (0, -1),
+               (0, 1), (1, -1), (1, 0), (1, 1))
+    seen: set[tuple[int, int]] = set()
+    components: list[tuple[list[tuple[int, int]], bool]] = []
+    for start in water:
+        if start in seen:
+            continue
+        stack = [start]
+        seen.add(start)
+        comp = []
+        touches_edge = False
+        while stack:
+            x, y = stack.pop()
+            comp.append((x, y))
+            for dx, dy in offsets:
+                if not grid.in_bounds(x + dx, y + dy):
+                    touches_edge = True
+                q = (x + dx, y + dy)
+                if q in water and q not in seen:
+                    seen.add(q)
+                    stack.append(q)
+        components.append((comp, touches_edge))
+
+    for comp, touches_edge in components:
+        if len(comp) <= 2 or (not touches_edge and len(comp) < min_lake):
+            counts: dict[int, int] = {}
+            for x, y in comp:
+                for dx, dy in offsets:
+                    nx, ny = x + dx, y + dy
+                    t = grid.get(nx, ny, level)
+                    if t is not None and t != WATER_TERRAIN:
+                        counts[t] = counts.get(t, 0) + 1
+            fill = max(counts, key=counts.get) if counts else 1
+            for p in comp:
+                cells[p] = fill
+
+
 def generate_terrain(
     *,
     size: int,
@@ -345,55 +393,66 @@ def generate_terrain(
     islands = water_mode == "islands"
     if water_mode == "none":
         water_percent = 0
+    elif islands:
+        # An archipelago needs enough water to separate its lobes; a 10 %
+        # setting would just be one continent with a bay.
+        water_percent = max(32, water_percent)
 
     for level in range(levels):
         cells = grid.cells[level]
         if level == 0:
-            base_step = max(4, size // (7 if not islands else 9))
+            # Water is decided by low-frequency fields only.  A fine-grained
+            # field here produces isolated water specks inland, which look like
+            # a chequerboard once the terrain is rendered.
+            base_step = max(7, size // (6 if not islands else 7))
             noise = ValueNoise(rng, size, base_step)
-            noise2 = ValueNoise(rng, size, max(2, size // 32))
+            noise2 = ValueNoise(rng, size, max(5, size // 12))
             values = []
             # Archipelago centres: four lobes towards the visible map corners
             # and, on wetter maps, an extra one in the middle.  Cells close to
             # a centre become land, which leaves real channels between islands
             # instead of one continent with a few lakes.
             spread = size * 0.30
-            centers = [(c - spread, c), (c + spread, c),
-                       (c, c - spread), (c, c + spread)]
-            if water_percent <= 30:
-                centers.append((c, c))
+            centers = []
+            for base in ((c - spread, c), (c + spread, c),
+                         (c, c - spread), (c, c + spread)):
+                centers.append((base[0] + rng.uniform(-0.07, 0.07) * size,
+                                base[1] + rng.uniform(-0.07, 0.07) * size))
+            island_radius = size * rng.uniform(0.15, 0.19)
             for x, y in grid.iter_cells(level):
                 a = (x - c) / radius
                 b = (y - c) / radius
                 edge = abs(a) + abs(b)
                 if islands:
-                    dist = min(math.hypot(x - cx, y - cy)
-                               for cx, cy in centers)
-                    jitter = 0.16 * size * (noise(x, y) - 0.5)
-                    grain = 0.06 * size * abs(noise2(x, y) - 0.5)
-                    edge_pen = 0.08 * size * max(0.0, edge - 0.72)
-                    v = -(dist + jitter + grain + edge_pen)
+                    dists = sorted(math.hypot(x - cx, y - cy)
+                                   for cx, cy in centers)
+                    d1 = dists[0]
+                    d2 = dists[1] if len(dists) > 1 else d1 + size
+                    wobble = 0.16 * size * (noise(x, y) - 0.5)
+                    channel = size * 0.10 * (0.65 + 0.6 * noise2(x, y))
+                    # Land needs to be inside an island lobe and clear of the
+                    # Voronoi seam between two lobes.  The seam becomes a
+                    # winding channel instead of a straight cut.
+                    v = min(island_radius - (d1 + wobble),
+                            (d2 - d1) - channel)
+                    v -= 0.10 * size * max(0.0, edge - 0.72)
                 else:
-                    n = 0.72 * noise(x, y) + 0.28 * noise2(x, y)
-                    # Lower near the diamond edge, but let some land reach it.
-                    v = n - 0.45 * (edge ** 2)
+                    n = 0.75 * noise(x, y) + 0.25 * noise2(x, y)
+                    # Water gathers along the diamond coast.  The exponent is
+                    # soft enough to keep broad bays instead of a thin border.
+                    v = n - 0.55 * (edge ** 2)
                 values.append((v, x, y))
             values.sort(key=lambda item: item[0])
             water_count = int(round(len(values) * max(0, min(100, water_percent)) / 100.0))
             water: set[tuple[int, int]] = set()
-            if islands and water_percent > 10:
-                # Two meandering channels through the middle keep the lobes
-                # apart even when the water percentage is modest.
-                for x, y in grid.iter_cells(level):
-                    gap = size * 0.028 * (0.6 + 0.9 * noise2(x, y))
-                    if abs(x - c) < gap or abs(y - c) < gap:
-                        water.add((x, y))
             for _, x, y in values:
                 if len(water) >= water_count:
                     break
                 water.add((x, y))
             for x, y in grid.iter_cells(level):
                 cells[(x, y)] = WATER_TERRAIN if (x, y) in water else 1
+            # Fill tiny inland puddles so the land stays one readable surface.
+            _clean_water(grid, level, min_lake=max(8, size // 10))
             if islands:
                 _prune_components(grid, level, min_size=12, keep_ratio=0.0)
             else:
@@ -442,7 +501,12 @@ def _biome_neighbours(grid: TerrainMap, x: int, y: int, level: int) -> list[int]
 
 
 def _smooth_biomes(grid: TerrainMap, level: int = 0, passes: int = 2) -> None:
-    """Remove single-tile biome specks with a majority filter."""
+    """Trim thin biome fringes with a majority filter.
+
+    A border cell normally has three or four neighbours of its own kind, so a
+    threshold of two removes one-tile tongues and specks without eroding the
+    body of a region.
+    """
     cells = grid.cells[level]
     for _ in range(passes):
         changes = {}
@@ -453,13 +517,15 @@ def _smooth_biomes(grid: TerrainMap, level: int = 0, passes: int = 2) -> None:
             if len(neighbours) < 2:
                 continue
             same = sum(1 for t in neighbours if t == terrain)
-            if same <= 1:
+            if same <= 2:
                 counts = {}
                 for t in neighbours:
                     counts[t] = counts.get(t, 0) + 1
                 best = max(counts, key=lambda t: (counts[t], -t))
                 if best != terrain:
                     changes[(x, y)] = best
+        if not changes:
+            break
         cells.update(changes)
 
 
@@ -548,32 +614,6 @@ def _compatible_terrain(terrain: int, value: float) -> int:
     return options[index]
 
 
-def _blend_biome_edges(grid: TerrainMap, level: int, mix: ValueNoise,
-                       passes: int = 2) -> None:
-    """Mix compatible terrains across region borders."""
-    cells = grid.cells[level]
-    for _ in range(passes):
-        changes = {}
-        for (x, y), terrain in list(cells.items()):
-            if terrain == WATER_TERRAIN:
-                continue
-            partners = set(BIOME_COMPATIBLE.get(terrain, (terrain,))) - {terrain}
-            if not partners:
-                continue
-            neighbour_counts: dict[int, int] = {}
-            for t in _biome_neighbours(grid, x, y, level):
-                if t in partners:
-                    neighbour_counts[t] = neighbour_counts.get(t, 0) + 1
-            if not neighbour_counts or mix(x, y) < 0.58:
-                continue
-            best = max(neighbour_counts, key=lambda t: neighbour_counts[t])
-            if neighbour_counts[best] >= 2:
-                changes[(x, y)] = best
-        if not changes:
-            break
-        cells.update(changes)
-
-
 def paint_biomes(
     grid: TerrainMap,
     *,
@@ -586,9 +626,9 @@ def paint_biomes(
 
     Every terrain type owns one low-frequency field; the strongest field wins
     each cell.  Because each field is smooth, regions are organic blobs with
-    interlocking edges rather than straight sectors.  Compatible neighbours
-    are then mixed along the borders, and a player's faction terrain is
-    blended around its start with a noise-warped radius.
+    interlocking edges rather than straight sectors.  A majority filter then
+    removes thin fringes, and a player's faction terrain is blended around its
+    start with a noise-warped radius.
     """
     rng = random.Random(seed ^ 0xB10E5)
     cells = grid.cells[level]
@@ -604,10 +644,12 @@ def paint_biomes(
                               rng.randint(5, len(BIOME_TYPES) - 1))
     biases = {t: rng.uniform(-0.16, 0.16) for t in BIOME_TYPES}
     biases[1] = biases.get(1, 0.0) + 0.18
-    step = max(5, size // rng.randint(7, 11))
+    # Big, calm fields.  Fine steps give many tiny border lobes, which read as
+    # a chequerboard once the map is rendered; hand-made maps use broad regions.
+    step = max(9, size // rng.randint(4, 6))
     fields = {t: ValueNoise(rng, size, step) for t in active}
-    detail = ValueNoise(rng, size, max(3, size // 20))
-    mix = ValueNoise(rng, size, max(3, size // 18))
+    detail = ValueNoise(rng, size, max(5, size // 14))
+    variant = ValueNoise(rng, size, max(7, size // 6))
     warp = ValueNoise(rng, size, max(8, size // 6))
 
     for x, y in land:
@@ -615,13 +657,15 @@ def paint_biomes(
         best_score = -1e9
         for terrain in active:
             score = fields[terrain](x, y) + biases.get(terrain, 0.0)
-            score += 0.06 * detail(x + terrain * 17, y - terrain * 11)
+            score += 0.05 * detail(x + terrain * 17, y - terrain * 11)
             if score > best_score:
                 best_score = score
                 best_terrain = terrain
         cells[(x, y)] = best_terrain
 
-    # Player faction terrain: a soft, warped patch around each start.
+    # Player faction terrain: one solid, warped patch around each start.  Near
+    # the rim a single compatible terrain may take over in broad lobes, so the
+    # border blends without turning into per-cell noise.
     for color, terrain in player_terrains.items():
         pos = start_positions.get(color)
         if not pos:
@@ -632,11 +676,13 @@ def paint_biomes(
             d = math.hypot(x - sx, y - sy)
             local = radius * (0.70 + 0.60 * warp(x, y))
             if d < local:
-                variant = _compatible_terrain(terrain, mix(x, y))
-                cells[(x, y)] = variant if d > local * 0.62 else terrain
+                if d > local * 0.62:
+                    variant_terrain = _compatible_terrain(terrain, variant(x, y))
+                    cells[(x, y)] = variant_terrain
+                else:
+                    cells[(x, y)] = terrain
 
-    _blend_biome_edges(grid, level, mix, passes=2)
+    _smooth_biomes(grid, level, passes=4)
+    _merge_small_biomes(grid, level, min_size=max(20, len(land) // 150))
     _smooth_biomes(grid, level, passes=3)
-    _merge_small_biomes(grid, level, min_size=max(12, len(land) // 300))
-    _smooth_biomes(grid, level, passes=2)
     _remove_isolated(grid, level, passes=6)

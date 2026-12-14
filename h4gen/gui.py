@@ -227,6 +227,7 @@ class TemplateGallery(ttk.Frame):
             child.destroy()
         self.tiles.clear()
         keys = self.app.gallery_keys()
+        players, towns = self.app.gallery_counts()
         for i, key in enumerate(keys):
             row, col = divmod(i, self.columns)
             tile = tk.Frame(self, bg=BG, highlightthickness=2,
@@ -240,9 +241,9 @@ class TemplateGallery(ttk.Frame):
                                  self.app.gallery_label(key), 9),
                              wraplength=92, cursor="hand2")
             label.pack(pady=(2, 0))
-            points = self.app.gallery_points(key)
+            points = self.app.gallery_points(key, players)
             _draw_thumbnail(canvas, points, dice=(key == "random"),
-                            plus=(key == "__new__"))
+                            plus=(key == "__new__"), towns=towns)
             for widget in (tile, canvas, label):
                 widget.bind("<Button-1>", lambda e, k=key: self.app.select_template(k))
             self.tiles[key] = tile
@@ -286,7 +287,8 @@ def _draw_map_grid(canvas: tk.Canvas, left: float, top: float, side: float,
                                left + x1, top + d - x1, fill=grid_color)
 
 
-def _draw_thumbnail(canvas: tk.Canvas, points, *, dice=False, plus=False):
+def _draw_thumbnail(canvas: tk.Canvas, points, *, dice=False, plus=False,
+                    towns: int = 1):
     canvas.delete("all")
     cx = cy = 44
     half = 33
@@ -304,9 +306,21 @@ def _draw_thumbnail(canvas: tk.Canvas, points, *, dice=False, plus=False):
     if not points:
         canvas.create_text(cx, cy, text="—", fill=MUTED, font=_font(18))
         return
+    # Extra towns sit on a small ring around their owner's start marker, so a
+    # 2-player/2-town setup differs at a glance from a 4-player/1-town one.
+    ring = ((13, 0), (0, -13), (-13, 0), (0, 13))
     for i, (fx, fy) in enumerate(points):
         px = left + max(0.0, min(1.0, fx)) * side
         py = top + max(0.0, min(1.0, fy)) * side
+        for k in range(1, max(1, towns)):
+            ox, oy = ring[(k - 1) % len(ring)]
+            tx, ty = px + ox, py + oy
+            if not (left <= tx <= left + side and top <= ty <= top + side):
+                continue
+            tr_ = 3
+            canvas.create_polygon(tx, ty - tr_, tx + tr_, ty,
+                                  tx, ty + tr_, tx - tr_, ty,
+                                  fill=PANEL_LIGHT, outline=GOLD_DARK)
         r = 5
         canvas.create_polygon(px, py - r, px + r, py, px, py + r, px - r, py,
                               fill=GOLD, outline=BG)
@@ -344,6 +358,7 @@ class App(tk.Tk):
         self.log_lines: list[str] = []
         self._preview_counter = 0
         self._output_checked = False
+        self._gallery_signature: tuple[int, int] | None = None
 
         self._init_vars()
         self.title(tr(self.language, "app_title"))
@@ -620,13 +635,17 @@ class App(tk.Tk):
         columns = max(1, (len(keys) + 1) // 2)
         self.gallery = TemplateGallery(self.gallery_holder, self, columns=columns)
         self.gallery.pack(anchor="w")
+        self.gallery_caption = ttk.Label(box, text="", style="Sub.TLabel")
+        self.gallery_caption.pack(anchor="w", pady=(4, 0))
+        self._gallery_signature = self.gallery_counts()
+        self._update_gallery_caption()
 
         # ---- players -----------------------------------------------------
         box = Section(s, tr(self.language, "players_section"))
         box.pack(fill="x", pady=(0, 10))
         ttk.Checkbutton(box, text=tr(self.language, "mode_single_hero"),
                         variable=self.single_hero,
-                        command=self._refresh_players).pack(anchor="w", pady=2)
+                        command=self._on_player_change).pack(anchor="w", pady=2)
         self._seg_field(box, tr(self.language, "faction_mode"), self.faction_mode, [
             ("random_town", tr(self.language, "faction_random_town")),
             ("concrete", tr(self.language, "faction_concrete")),
@@ -636,7 +655,7 @@ class App(tk.Tk):
                             self.town_count, [
                                 ("random", RANDOM_GLYPH)]
                             + [(str(n), str(n)) for n in range(1, 5)],
-                            wrap=5)
+                            wrap=5, command=self._sync_gallery)
         self._seg_field(box, tr(self.language, "hero_level"),
                         self.hero_level_mode, [
                             ("fixed", tr(self.language, "hero_level_fixed")),
@@ -644,7 +663,7 @@ class App(tk.Tk):
                         ], wrap=2)
         self._seg_field(box, tr(self.language, "player_count"), self.player_count, [
             ("random", RANDOM_GLYPH)] + [(str(n), str(n)) for n in range(1, 7)],
-            wrap=7, command=self._refresh_players)
+            wrap=7, command=self._on_player_change)
         self.players_container = ttk.Frame(box)
         self.players_container.pack(fill="x", pady=(6, 0))
         self._refresh_players()
@@ -963,13 +982,40 @@ class App(tk.Tk):
     def gallery_keys(self) -> list[str]:
         return list(TEMPLATE_LABELS)
 
+    def gallery_counts(self) -> tuple[int, int]:
+        """Numeric players and towns used to draw the template thumbnails.
+
+        ``random`` has no concrete count, so a representative 4 players and 2
+        towns are drawn; the caption spells out that the value is random.
+        """
+        raw_players = str(self.player_count.get())
+        players = int(raw_players) if raw_players.isdigit() else 4
+        players = max(1, min(6, players))
+        if self.single_hero.get():
+            return players, 1
+        raw_towns = str(self.town_count.get())
+        towns = int(raw_towns) if raw_towns.isdigit() else 2
+        return players, max(1, min(4, towns))
+
+    def gallery_display_counts(self) -> tuple[str, str]:
+        """Player/town counts as shown in the caption (numbers or ``random``)."""
+        raw_players = str(self.player_count.get())
+        players = raw_players if raw_players.isdigit() else tr(
+            self.language, "random")
+        if self.single_hero.get():
+            return players, "1"
+        raw_towns = str(self.town_count.get())
+        towns = raw_towns if raw_towns.isdigit() else tr(
+            self.language, "random")
+        return players, towns
+
     def gallery_label(self, key: str) -> str:
         if key == "random":
             return RANDOM_GLYPH
         return TEMPLATE_LABELS.get(key, (key, key))[_idx(self.language)]
 
-    def gallery_points(self, key: str) -> list[tuple[float, float]]:
-        return preview_points(key, 4)
+    def gallery_points(self, key: str, players: int = 0) -> list[tuple[float, float]]:
+        return preview_points(key, players or self.gallery_counts()[0])
 
     def select_template(self, key: str):
         self.template.set(key)
@@ -986,6 +1032,30 @@ class App(tk.Tk):
         columns = max(1, (len(keys) + 1) // 2)
         self.gallery = TemplateGallery(self.gallery_holder, self, columns=columns)
         self.gallery.pack(anchor="w")
+        self._update_gallery_caption()
+
+    def _update_gallery_caption(self):
+        if not getattr(self, "gallery_caption", None):
+            return
+        players, towns = self.gallery_display_counts()
+        self.gallery_caption.configure(
+            text=tr(self.language, "gallery_counts").format(
+                players=players, towns=towns))
+
+    def _sync_gallery(self):
+        """Rebuild the thumbnails when the player/town selection changes."""
+        if not getattr(self, "gallery_holder", None):
+            return
+        signature = self.gallery_counts()
+        if signature != self._gallery_signature:
+            self._gallery_signature = signature
+            self._refresh_gallery()
+        else:
+            self._update_gallery_caption()
+
+    def _on_player_change(self):
+        self._refresh_players()
+        self._sync_gallery()
 
     # -- labels -----------------------------------------------------------
     def _size_label(self, key):

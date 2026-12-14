@@ -746,7 +746,9 @@ class Placer:
 
         if near is None:
             pool = self.water.get(level) if water else self.land.get(level)
-            pool = pool or []
+            pool = list(pool or [])
+            if not pool:
+                return None
             for _ in range(max(60, min(600, len(pool)))):
                 x, y = self.rng.choice(pool)
                 if predicate and not predicate(x, y):
