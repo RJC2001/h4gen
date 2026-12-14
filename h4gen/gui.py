@@ -33,11 +33,12 @@ from .config import (
     WATER_LABELS,
     WATER_MODES,
     GenerationConfig,
+    filename_errors,
 )
 from .data import find_game_dir, is_game_dir, load_or_scan_catalog, maps_dir
 from .generator import generate
 from .i18n import LANGUAGE_NAMES, tr
-from .layout import storage_to_visual, visual_anchors, visual_to_storage
+from .layout import visual_anchors
 from .paths import (
     app_data_dir,
     load_json,
@@ -85,8 +86,11 @@ TERRAIN_COLORS = {
     4: "#794237",   # volcanic
     5: "#c3ced4",   # snow
     6: "#c9b579",   # sand
-    7: "#454252",   # subterranean
-    8: "#6d5a42",   # dirt
+    7: "#6d5a42",   # dirt
+    8: "#454252",   # subterranean
+    9: "#4a7f9e",   # river
+    10: "#a2442f",  # lava
+    11: "#a9c6cf",  # ice
 }
 PLAYER_COLORS = ("#d24b3f", "#3f76c9", "#4f9c4a", "#d08a35", "#8b5bb5", "#3fa3a3")
 
@@ -209,7 +213,7 @@ class Segmented(ttk.Frame):
 
 
 class TemplateGallery(ttk.Frame):
-    """Square thumbnails for every built-in and saved custom layout."""
+    """Square thumbnails for every built-in start layout."""
 
     def __init__(self, master, app: "App", columns: int = 5):
         super().__init__(master)
@@ -312,142 +316,10 @@ def _draw_thumbnail(canvas: tk.Canvas, points, *, dice=False, plus=False):
 
 def preview_points(key: str, count: int = 4) -> list[tuple[float, float]]:
     """Representative visual (square) anchors for a built-in template."""
-    if key in ("custom", "__new__", "random"):
+    if key in ("__new__", "random"):
         return []
     rng = random.Random(sum(ord(ch) for ch in key) * 7919)
     return visual_anchors(key, count, rng)
-
-
-class TemplateEditor(tk.Toplevel):
-    """Graphical editor for a reusable custom start layout."""
-
-    def __init__(self, master, app: "App", index: int | None = None):
-        super().__init__(master)
-        self.app = app
-        self.index = index
-        self.lang = app.language
-        self.title(tr(self.lang, "custom_template_editor"))
-        self.configure(bg=BG)
-        self.transient(master)
-        self.resizable(False, False)
-        if index is not None:
-            self.points = [tuple(p) for p in app.custom_templates[index]["points"]]
-            name = app.custom_templates[index].get("name", "")
-        else:
-            self.points = [tuple(p) for p in app.custom_points]
-            name = ""
-
-        wrapper = ttk.Frame(self, padding=12)
-        wrapper.pack(fill="both", expand=True)
-        ttk.Label(wrapper, text=tr(self.lang, "template_hint"),
-                  style="Sub.TLabel", wraplength=420).pack(anchor="w", pady=(0, 8))
-
-        self.canvas = tk.Canvas(wrapper, width=440, height=440, bg=FIELD,
-                                highlightthickness=1, highlightbackground=GOLD_DARK)
-        self.canvas.pack()
-        self.canvas.bind("<Button-1>", self._on_click)
-        self.canvas.bind("<Button-3>", self._on_right)
-        self.count_label = ttk.Label(wrapper, text="", style="Sub.TLabel")
-        self.count_label.pack(anchor="w", pady=(6, 0))
-
-        form = ttk.Frame(wrapper)
-        form.pack(fill="x", pady=(8, 0))
-        ttk.Label(form, text=tr(self.lang, "template_name")).pack(side="left")
-        self.name_var = tk.StringVar(value=name)
-        ttk.Entry(form, textvariable=self.name_var, width=28).pack(
-            side="left", padx=(8, 0), fill="x", expand=True)
-
-        buttons = ttk.Frame(wrapper)
-        buttons.pack(fill="x", pady=(12, 0))
-        ttk.Button(buttons, text=tr(self.lang, "cancel"),
-                   command=self.destroy).pack(side="right", padx=4)
-        ttk.Button(buttons, text=tr(self.lang, "save_template"),
-                   style="Gold.TButton", command=self.save).pack(side="right", padx=4)
-        if index is not None:
-            ttk.Button(buttons, text=tr(self.lang, "delete_template"),
-                       command=self.delete).pack(side="left", padx=4)
-
-        self._redraw()
-        self.grab_set()
-        self.bind("<Escape>", lambda e: self.destroy())
-        self.update_idletasks()
-        self.geometry(f"+{master.winfo_rootx() + 120}+{master.winfo_rooty() + 60}")
-
-    # -- geometry ---------------------------------------------------------
-    def _geom(self):
-        w = h = 440
-        margin = 16
-        return margin, margin, w - 2 * margin, h - 2 * margin
-
-    def _to_canvas(self, u, v):
-        left, top, width, height = self._geom()
-        return left + u * width, top + v * height
-
-    def _to_map(self, px, py):
-        left, top, width, height = self._geom()
-        u = (px - left) / max(width, 1)
-        v = (py - top) / max(height, 1)
-        return u, v
-
-    def _redraw(self):
-        self.canvas.delete("all")
-        left, top, width, height = self._geom()
-        _draw_map_grid(self.canvas, left, top, width, divisions=8,
-                       outline=GOLD, width=2)
-        for i, (fx, fy) in enumerate(self.points):
-            px, py = self._to_canvas(fx, fy)
-            r = 7
-            self.canvas.create_polygon(
-                px, py - r, px + r, py, px, py + r, px - r, py,
-                fill=GOLD, outline=BG, width=2)
-            self.canvas.create_text(px, py, text=str(i + 1), fill=BG,
-                                    font=_font(8, True))
-        self.count_label.configure(
-            text=tr(self.lang, "points_count").format(count=len(self.points)))
-
-    def _on_click(self, event):
-        fx, fy = self._to_map(event.x, event.y)
-        if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
-            return
-        if len(self.points) >= 6:
-            self.points.pop(0)
-        self.points.append((round(fx, 4), round(fy, 4)))
-        self._redraw()
-
-    def _on_right(self, event):
-        if not self.points:
-            return
-        best = None
-        for i, (fx, fy) in enumerate(self.points):
-            px, py = self._to_canvas(fx, fy)
-            d = (px - event.x) ** 2 + (py - event.y) ** 2
-            if best is None or d < best[0]:
-                best = (d, i)
-        if best and best[0] <= 18 ** 2:
-            self.points.pop(best[1])
-            self._redraw()
-
-    def save(self):
-        name = self.name_var.get().strip()
-        if not name:
-            messagebox.showerror(tr(self.lang, "error"),
-                                 tr(self.lang, "template_name_required"))
-            return
-        if not self.points:
-            messagebox.showerror(tr(self.lang, "error"),
-                                 tr(self.lang, "template_hint"))
-            return
-        self.app.save_custom_template(self.index, name, list(self.points))
-        self.destroy()
-
-    def delete(self):
-        name = self.app.custom_templates[self.index].get("name", "")
-        if not messagebox.askyesno(
-                tr(self.lang, "delete_template"),
-                tr(self.lang, "template_delete_confirm").format(name=name)):
-            return
-        self.app.delete_custom_template(self.index)
-        self.destroy()
 
 
 # ---------------------------------------------------------------------------
@@ -461,8 +333,6 @@ class App(tk.Tk):
         if self.language not in LANGUAGE_NAMES:
             self.language = "pl"
         self.catalog = None
-        self.custom_templates = self._load_custom_templates()
-        self.custom_points: list[tuple[float, float]] = []
         self.player_state = self._default_player_state()
         self.team_assignment: dict[int, int] = {}
         self.team_vars: dict[int, tk.IntVar] = {}
@@ -490,20 +360,6 @@ class App(tk.Tk):
         self.log(tr(self.language, "ready"))
 
     # -- state ------------------------------------------------------------
-    def _load_custom_templates(self) -> list[dict]:
-        raw = self.settings.get("custom_templates", [])
-        out = []
-        if isinstance(raw, list):
-            for item in raw:
-                try:
-                    name = str(item.get("name", "")).strip()
-                    pts = [(float(x), float(y)) for x, y in item.get("points", [])]
-                    if name and pts:
-                        out.append({"name": name, "points": pts[:6]})
-                except Exception:
-                    continue
-        return out
-
     def _default_player_state(self) -> dict[int, dict]:
         return {
             slot: {"color": "random", "human": slot == 0, "faction": "random",
@@ -513,6 +369,7 @@ class App(tk.Tk):
 
     def _init_vars(self):
         self.map_mode = tk.StringVar(value="classic")
+        self.single_hero = tk.BooleanVar(value=False)
         self.size = tk.StringVar(value="random")
         self.underground = tk.StringVar(value="random")
         self.water = tk.StringVar(value="random")
@@ -632,8 +489,6 @@ class App(tk.Tk):
         self.gallery_holder = None
         self.players_container = None
         self.water_spin = None
-        self.edit_template_button = None
-        self.delete_template_button = None
 
         root = ttk.Frame(self, padding=(16, 10))
         root.pack(fill="both", expand=True)
@@ -705,7 +560,6 @@ class App(tk.Tk):
         box.pack(fill="x", pady=(0, 10))
         Segmented(box, self.map_mode, [
             ("classic", tr(self.language, "mode_classic")),
-            ("single_hero", tr(self.language, "mode_single_hero")),
             ("arena", tr(self.language, "mode_arena")),
         ], command=self._on_mode_change).pack(anchor="w")
         ttk.Label(box, text=tr(self.language, "map_mode_hint"),
@@ -738,8 +592,6 @@ class App(tk.Tk):
             textvariable=self.water_percent)
         self.water_spin.pack(side="left", padx=(8, 4))
         ttk.Label(self.water_row, text="%", style="Sub.TLabel").pack(side="left")
-        ttk.Button(self.water_row, text=RANDOM_GLYPH, width=3, style="Dice.TButton",
-                   command=lambda: self.water_percent.set("")).pack(side="left", padx=6)
 
         self.difficulty_row = self._seg_field(box, tr(self.language, "difficulty"),
                                               self.difficulty, [
@@ -764,31 +616,22 @@ class App(tk.Tk):
         box.pack(fill="x", pady=(0, 10))
         self.gallery_holder = ttk.Frame(box)
         self.gallery_holder.pack(anchor="w")
-        self.gallery = TemplateGallery(self.gallery_holder, self)
+        keys = self.gallery_keys()
+        columns = max(1, (len(keys) + 1) // 2)
+        self.gallery = TemplateGallery(self.gallery_holder, self, columns=columns)
         self.gallery.pack(anchor="w")
-        buttons = ttk.Frame(box)
-        buttons.pack(fill="x", pady=(6, 0))
-        ttk.Button(buttons, text=f"{PENCIL} {tr(self.language, 'new_template')}",
-                   style="Symbol.TButton",
-                   command=lambda: TemplateEditor(self, self)).pack(side="left")
-        self.edit_template_button = ttk.Button(
-            buttons, text=tr(self.language, "edit_template"),
-            command=self.edit_selected_template)
-        self.edit_template_button.pack(side="left", padx=8)
-        self.delete_template_button = ttk.Button(
-            buttons, text=tr(self.language, "delete_template"),
-            command=self.delete_selected_template)
-        self.delete_template_button.pack(side="left")
-        self._sync_template_buttons()
 
         # ---- players -----------------------------------------------------
         box = Section(s, tr(self.language, "players_section"))
         box.pack(fill="x", pady=(0, 10))
+        ttk.Checkbutton(box, text=tr(self.language, "mode_single_hero"),
+                        variable=self.single_hero,
+                        command=self._refresh_players).pack(anchor="w", pady=2)
         self._seg_field(box, tr(self.language, "faction_mode"), self.faction_mode, [
             ("random_town", tr(self.language, "faction_random_town")),
             ("concrete", tr(self.language, "faction_concrete")),
         ], wrap=2)
-        if self.map_mode.get() != "single_hero":
+        if not self.single_hero.get():
             self._seg_field(box, tr(self.language, "towns_per_player"),
                             self.town_count, [
                                 ("random", RANDOM_GLYPH)]
@@ -949,7 +792,7 @@ class App(tk.Tk):
         ttk.Checkbutton(top, text=tr(self.language, "human"), variable=human,
                         command=lambda s=slot, v=human: self._set_player(s, "human", v.get())
                         ).pack(side="left", padx=(10, 16))
-        if self.map_mode.get() != "single_hero":
+        if not self.single_hero.get():
             ttk.Label(top, text=tr(self.language, "towns") + ":").pack(side="left")
             towns_var = tk.StringVar(value=str(state.get("towns", "random")))
             Segmented(top, towns_var, [("random", RANDOM_GLYPH)] +
@@ -1099,8 +942,6 @@ class App(tk.Tk):
         self.canvas = tk.Canvas(box, bg=FIELD, highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda e: self._redraw_preview())
-        self.canvas.bind("<Button-1>", self._on_preview_click)
-        self.canvas.bind("<Button-3>", self._on_preview_right_click)
 
         log_box = Section(parent, tr(self.language, "log"))
         log_box.pack(fill="both", expand=False, pady=(10, 0))
@@ -1120,39 +961,20 @@ class App(tk.Tk):
 
     # -- gallery ----------------------------------------------------------
     def gallery_keys(self) -> list[str]:
-        keys = [k for k in TEMPLATE_LABELS if k != "custom"]
-        keys += [f"custom:{i}" for i in range(len(self.custom_templates))]
-        keys.append("__new__")
-        return keys
+        return list(TEMPLATE_LABELS)
 
     def gallery_label(self, key: str) -> str:
         if key == "random":
             return RANDOM_GLYPH
-        if key == "__new__":
-            return tr(self.language, "new_template")
-        if key.startswith("custom:"):
-            idx = int(key.split(":")[1])
-            return self.custom_templates[idx].get("name", "?")
         return TEMPLATE_LABELS.get(key, (key, key))[_idx(self.language)]
 
     def gallery_points(self, key: str) -> list[tuple[float, float]]:
-        if key == "__new__":
-            return []
-        if key == "custom":
-            return list(self.custom_points)
-        if key.startswith("custom:"):
-            idx = int(key.split(":")[1])
-            return [tuple(p) for p in self.custom_templates[idx]["points"]]
         return preview_points(key, 4)
 
     def select_template(self, key: str):
-        if key == "__new__":
-            TemplateEditor(self, self)
-            return
         self.template.set(key)
         if getattr(self, "gallery", None):
             self.gallery.refresh()
-        self._sync_template_buttons()
         self._redraw_preview()
 
     def _refresh_gallery(self):
@@ -1160,94 +982,10 @@ class App(tk.Tk):
             return
         if getattr(self, "gallery", None):
             self.gallery.destroy()
-        self.gallery = TemplateGallery(self.gallery_holder, self)
+        keys = self.gallery_keys()
+        columns = max(1, (len(keys) + 1) // 2)
+        self.gallery = TemplateGallery(self.gallery_holder, self, columns=columns)
         self.gallery.pack(anchor="w")
-        self._sync_template_buttons()
-
-    def _selected_points(self) -> list[tuple[float, float]]:
-        key = self.template.get()
-        if key == "custom":
-            return list(self.custom_points)
-        if key.startswith("custom:"):
-            try:
-                idx = int(key.split(":")[1])
-                return [tuple(p) for p in self.custom_templates[idx]["points"]]
-            except Exception:
-                return []
-        return []
-
-    def _set_selected_points(self, points: list[tuple[float, float]]):
-        key = self.template.get()
-        points = points[:6]
-        if key == "custom":
-            self.custom_points = points
-        elif key.startswith("custom:"):
-            try:
-                idx = int(key.split(":")[1])
-                self.custom_templates[idx]["points"] = points
-                self._save_custom_templates()
-            except Exception:
-                pass
-        if getattr(self, "gallery", None):
-            self.gallery.refresh()
-        self._redraw_preview()
-
-    def _sync_template_buttons(self):
-        if not getattr(self, "edit_template_button", None):
-            return
-        key = self.template.get()
-        is_custom = key.startswith("custom:")
-        state = "normal" if is_custom else "disabled"
-        self.edit_template_button.configure(state=state)
-        self.delete_template_button.configure(state=state)
-
-    def edit_selected_template(self):
-        key = self.template.get()
-        if key.startswith("custom:"):
-            TemplateEditor(self, self, int(key.split(":")[1]))
-
-    def delete_selected_template(self):
-        key = self.template.get()
-        if not key.startswith("custom:"):
-            return
-        idx = int(key.split(":")[1])
-        name = self.custom_templates[idx].get("name", "")
-        if not messagebox.askyesno(
-                tr(self.language, "delete_template"),
-                tr(self.language, "template_delete_confirm").format(name=name)):
-            return
-        self.delete_custom_template(idx)
-
-    def save_custom_template(self, index, name, points):
-        item = {"name": name, "points": [[float(x), float(y)] for x, y in points]}
-        if index is None:
-            self.custom_templates.append(item)
-            index = len(self.custom_templates) - 1
-        else:
-            self.custom_templates[index] = item
-        self._save_custom_templates()
-        self.template.set(f"custom:{index}")
-        self.log(tr(self.language, "template_saved"))
-        self._refresh_gallery()
-        self._redraw_preview()
-
-    def delete_custom_template(self, index):
-        if 0 <= index < len(self.custom_templates):
-            self.custom_templates.pop(index)
-            self._save_custom_templates()
-        self.template.set("random")
-        self._refresh_gallery()
-        self._redraw_preview()
-
-    def _save_custom_templates(self):
-        self.settings["custom_templates"] = [
-            {"name": t["name"], "points": [[float(x), float(y)] for x, y in t["points"]]}
-            for t in self.custom_templates
-        ]
-        try:
-            save_json(settings_path(), self.settings)
-        except Exception:
-            pass
 
     # -- labels -----------------------------------------------------------
     def _size_label(self, key):
@@ -1420,16 +1158,7 @@ class App(tk.Tk):
                 ffa = False
 
         template_key = self.template.get()
-        custom_positions = None
-        if playable and template_key.startswith("custom"):
-            points = self._selected_points()
-            if points:
-                custom_positions = [[float(x), float(y)] for x, y in points]
-            template = "custom"
-        elif playable:
-            template = template_key
-        else:
-            template = "random"
+        template = template_key if playable else "random"
 
         water = self.water.get()
         if water == "percent":
@@ -1462,10 +1191,10 @@ class App(tk.Tk):
             teams=teams,
             players=players,
             template=template,
-            custom_positions_norm=custom_positions,
             town_count=("random" if self.town_count.get() == "random"
                         else int(self.town_count.get())),
             map_mode=mode,
+            single_hero=bool(self.single_hero.get()),
             hero_level_mode=self.hero_level_mode.get(),
             start_mines=bool(self.start_mines.get()),
             generator_mode=self.generator_mode.get(),
@@ -1487,9 +1216,12 @@ class App(tk.Tk):
             messagebox.showerror(tr(self.language, "error"),
                                  tr(self.language, "title_required"))
             return
-        if not self.filename.get().strip():
+        name_errors = filename_errors(self.filename.get())
+        if name_errors:
+            key = "filename_required" if name_errors == ["required"] \
+                else f"filename_{name_errors[0]}"
             messagebox.showerror(tr(self.language, "error"),
-                                 tr(self.language, "filename_required"))
+                                 tr(self.language, key))
             return
         game = self.game_dir.get().strip()
         if not game or not is_game_dir(game):
@@ -1794,75 +1526,6 @@ class App(tk.Tk):
                     sx, sy - r * 2, sx + r * 2, sy, sx, sy + r * 2, sx - r * 2, sy,
                     fill="#8d8d8d", outline="")
         self.canvas.configure(scrollregion=(0, 0, w, h))
-        if self.template.get().startswith("custom"):
-            for i, (fx, fy) in enumerate(self._selected_points()):
-                x, y = visual_to_storage(fx, fy, size)
-                sx = cx + (y - offset) * tw / 2 - (x - offset) * tw / 2
-                sy = cy + (y - offset) * th / 2 + (x - offset) * th / 2
-                r = max(4, tw * 0.6)
-                self.canvas.create_line(sx - r, sy, sx + r, sy,
-                                        fill="#ffffff", width=2)
-                self.canvas.create_line(sx, sy - r, sx, sy + r,
-                                        fill="#ffffff", width=2)
-                self.canvas.create_text(sx, sy - r - 6, text=str(i + 1),
-                                        fill="#ffffff", font=_font(9, True))
-
-    def _preview_geometry(self, data):
-        w = max(200, self.canvas.winfo_width())
-        h = max(150, self.canvas.winfo_height())
-        size = data["size"]
-        tw = 2.0 * max(1.0, w - 16) / size
-        th = 2.0 * max(1.0, h - 16) / size
-        side = max(2.0, min(tw, th))
-        return w, h, side, side, size / 2 - 0.5, w / 2, h / 2
-
-    def _tile_at(self, data, x, y, level=0):
-        if not (0 <= x < data["size"] and 0 <= y < data["size"]):
-            return None
-        rows = h4map.row_ranges(data["size"])
-        start, end = rows[x]
-        if not (start <= y < end):
-            return None
-        per = sum(e - s for s, e in rows)
-        offset = sum(rows[i][1] - rows[i][0] for i in range(x)) + (y - start)
-        return data["tiles"][level * per + offset]
-
-    def _on_preview_click(self, event):
-        data = self.map_data
-        if data is None or not self.template.get().startswith("custom"):
-            return
-        w, h, tw, th, off, cx, cy = self._preview_geometry(data)
-        u = (event.x - cx) / max(tw, 1e-6) + (event.y - cy) / max(th, 1e-6)
-        v = (event.y - cy) / max(th, 1e-6) - (event.x - cx) / max(tw, 1e-6)
-        x, y = int(round(v + off)), int(round(u + off))
-        best = None
-        for dx in range(-3, 4):
-            for dy in range(-3, 4):
-                tile = self._tile_at(data, x + dx, y + dy)
-                if tile and tile["terrain"] != h4map.WATER_TERRAIN:
-                    d = dx * dx + dy * dy
-                    if best is None or d < best[0]:
-                        best = (d, x + dx, y + dy)
-        if best is None:
-            return
-        _, px, py = best
-        u, v = storage_to_visual(px, py, data["size"])
-        point = (round(u, 4), round(v, 4))
-        points = self._selected_points()
-        if point in points:
-            return
-        if len(points) >= 6:
-            points.pop(0)
-        points.append(point)
-        self._set_selected_points(points)
-
-    def _on_preview_right_click(self, _event):
-        if not self.template.get().startswith("custom"):
-            return
-        points = self._selected_points()
-        if points:
-            points.pop()
-            self._set_selected_points(points)
 
     # -- misc -------------------------------------------------------------
     def log(self, text: str):

@@ -78,8 +78,11 @@ TERRAIN_NAMES = {
     4: ("volcanic", "Wulkan"),
     5: ("snow", "Śnieg"),
     6: ("sand", "Piasek"),
-    7: ("subterranean", "Podziemia"),
-    8: ("dirt", "Ziemia"),
+    7: ("dirt", "Ziemia"),
+    8: ("subterranean", "Podziemia"),
+    9: ("river", "Rzeka"),
+    10: ("lava", "Lawa"),
+    11: ("ice", "Lód"),
 }
 
 WATER_TERRAIN = 0

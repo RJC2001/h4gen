@@ -52,23 +52,66 @@ def visual_anchors(template: str, count: int,
             x, y = points[i % base]
             points.append((1.0 - x, 1.0 - y))
         return points[:count]
+    def ring_points(offset: float, ring: float) -> list[tuple[float, float]]:
+        out = []
+        for i in range(count):
+            angle = offset + 2.0 * math.pi * i / count
+            ux, uy = math.cos(angle), math.sin(angle)
+            scale = ring / max(abs(ux), abs(uy), 1e-6)
+            out.append((0.5 + ux * scale, 0.5 + uy * scale))
+        return out
+
     if template == "corners":
-        offset, ring = math.pi / 4, 0.30
-    elif template == "plus":
-        offset, ring = 0.0, 0.30
-    elif template == "circle":
-        offset, ring = math.pi / 8, 0.25
-    elif template == "diagonals":
-        offset, ring = math.pi / 4, 0.20
-    else:  # random and unknown values
-        offset, ring = math.pi / 4, 0.28
-    points = []
-    for i in range(count):
-        angle = offset + 2.0 * math.pi * i / count
-        ux, uy = math.cos(angle), math.sin(angle)
-        scale = ring / max(abs(ux), abs(uy), 1e-6)
-        points.append((0.5 + ux * scale, 0.5 + uy * scale))
-    return points
+        return ring_points(math.pi / 4, 0.33)
+    if template == "plus":
+        return ring_points(0.0, 0.30)
+    if template == "circle":
+        return ring_points(math.pi / 8, 0.26)
+    if template == "diamond":
+        return ring_points(0.0, 0.19)
+    if template == "diagonals":
+        # A narrow X: two diagonal lanes crossing near the middle.
+        return ring_points(math.pi / 4, 0.19)
+    if template == "cross":
+        # A broad X reaching towards the corners.
+        return ring_points(math.pi / 4, 0.41)
+    if template == "edges":
+        return ring_points(0.0, 0.43)
+    if template == "ring":
+        return ring_points(math.pi / 8, 0.42)
+    if template == "star":
+        points = []
+        for i in range(count):
+            angle = -math.pi / 2 + 2.0 * math.pi * i / max(count, 1)
+            radius = 0.42 if i % 2 == 0 else 0.16
+            ux, uy = math.cos(angle), math.sin(angle)
+            scale = radius / max(abs(ux), abs(uy), 1e-6)
+            points.append((0.5 + ux * scale, 0.5 + uy * scale))
+        return points
+    if template == "square":
+        points = []
+        for i in range(count):
+            t = (i / max(count, 1)) * 4.0
+            side = int(t) % 4
+            f = t - int(t)
+            a, b = 0.24, 0.76
+            if side == 0:
+                points.append((a + (b - a) * f, a))
+            elif side == 1:
+                points.append((b, a + (b - a) * f))
+            elif side == 2:
+                points.append((b - (b - a) * f, b))
+            else:
+                points.append((a, b - (b - a) * f))
+        return points
+    if template == "clock":
+        # Six clock positions, starting at noon and going clockwise.
+        positions = [(0.5, 0.12), (0.83, 0.31), (0.83, 0.69),
+                     (0.5, 0.88), (0.17, 0.69), (0.17, 0.31)]
+        step = max(1, 6 // max(count, 1))
+        return [positions[(i * step) % 6] for i in range(count)]
+    # random and unknown values
+    return ring_points(math.pi / 4, 0.28)
 
 
 def _nearest_land(grid: TerrainMap, x: float, y: float,

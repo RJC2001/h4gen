@@ -16,6 +16,39 @@ from .h4map import WATER_TERRAIN, default_tile, row_ranges, tile_count, vertex_c
 
 LAND_TERRAINS = (1, 2, 3, 4, 5, 6, 7, 8)
 
+# The map editor stores one mask per terrain edge in a tile.  The masks live
+# in ``transition.Transitions.h4d``; every mask set has the same 93 codes in
+# the same order, so the position of a code is the id written to the map.
+# Verified against the file in the retail game data.
+TRANSITION_CODES = (
+    33, 201, 30, 3333, 1233, 300, 3000, 1010, 212, 103, 1203, 1030, 3300,
+    3102, 3023, 2310, 3, 312, 1003, 2, 2000, 21, 330, 3003, 20, 200, 121,
+    3103, 3123, 2020, 31, 210, 2101, 2121, 1000, 2010, 2021, 230, 1002, 1,
+    310, 302, 1200, 120, 12, 2301, 3330, 233, 1210, 3020, 23, 1012, 10,
+    3303, 3310, 1202, 1230, 2031, 1212, 3120, 3012, 3033, 2001, 1033, 102,
+    333, 3030, 2100, 100, 3302, 2300, 2030, 202, 3100, 3002, 123, 301, 203,
+    2120, 1020, 101, 2331, 331, 303, 1023, 2330, 231, 3010, 3312, 400, 4000,
+    40, 4,
+)
+TRANSITION_INDEX = {code: i for i, code in enumerate(TRANSITION_CODES)}
+
+# Mask set numbers stored in maps, grouped by the kind of border:
+# ``water_to_land`` (water painted over a land tile), ``land_to_water``
+# (land painted over water) and ``land`` (one land terrain over another).
+# Swamp, river and ice tiles use the land_to_water families even when they are
+# the base, matching the installed maps.
+WATER_OVER_LAND_SETS = (0, 1, 2, 3, 4)
+LAND_OVER_WATER_SETS = (5, 6, 7, 8, 9)
+LAND_OVER_LAND_SETS = (15, 16, 17, 18, 19)
+WET_BASE_TERRAINS = (3, 9, 11)  # swamp, river, ice
+
+# Storage-grid neighbours of a tile in screen order north, north-east, east,
+# south-east, south, south-west, west, north-west.
+_NEIGHBOUR_OFFSETS = (
+    (-1, -1), (-1, 0), (-1, 1), (0, 1),
+    (1, 1), (1, 0), (1, -1), (0, -1),
+)
+
 # Which surface terrain looks natural for each faction.  Derived from the
 # town/terrain co-occurrence statistics of the 110 installed maps.
 FACTION_TERRAIN = {
@@ -57,6 +90,102 @@ class ValueNoise:
         c = self._at(ix, iy + 1)
         d = self._at(ix + 1, iy + 1)
         return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
+
+
+def _corner_code(nb: dict[str, bool]) -> int:
+    """Corner code of a transition mask (east, south, west, north digits)."""
+    def digit(before: bool, after: bool, diagonal: bool) -> int:
+        if before and after:
+            return 3
+        if before:
+            return 1
+        if after:
+            return 2
+        return 4 if diagonal else 0
+
+    east = digit(nb["ne"], nb["se"], nb["e"])
+    south = digit(nb["se"], nb["sw"], nb["s"])
+    west = digit(nb["sw"], nb["nw"], nb["w"])
+    north = digit(nb["nw"], nb["ne"], nb["n"])
+    return east * 1000 + south * 100 + west * 10 + north
+
+
+def _mask_ids(code: int) -> list[int]:
+    """Mask ids that together paint ``code``.
+
+    A single mask exists for most corner patterns.  The editor falls back to
+    one mask per covered corner when a pattern is missing; do the same so a
+    diagonal-only corner (digit 4) does not drop the whole border.
+    """
+    reduced = code
+    for place in (1000, 100, 10, 1):
+        value = code // place % 10
+        reduced += (0 if value == 4 else value) * place
+    index = TRANSITION_INDEX.get(reduced)
+    if index is not None:
+        return [index]
+    ids = []
+    for place in (1000, 100, 10, 1):
+        digit = reduced // place % 10
+        if not digit:
+            continue
+        corner = TRANSITION_INDEX.get(digit * place)
+        if corner is not None:
+            ids.append(corner)
+    return ids
+
+
+def _tile_hash(x: int, y: int, terrain: int) -> int:
+    return (x * 73856093 ^ y * 19349663 ^ terrain * 83492791) & 0xFFFFFFFF
+
+
+def _tile_transitions(grid: "TerrainMap", x: int, y: int, level: int) -> list[tuple[int, int, int, int]]:
+    """Transitions the editor would store for one tile.
+
+    Every neighbouring terrain that differs from this tile is painted over the
+    tile's edge through a mask.  At a coastline both sides are stored: the land
+    spills onto the water tile and the water spills onto the land tile, which
+    gives the soft two-sided shore of the hand-made maps.
+    """
+    base = grid.get(x, y, level)
+    if base is None:
+        return []
+    covers: set[int] = set()
+    for (dx, dy) in _NEIGHBOUR_OFFSETS:
+        if not grid.in_bounds(x + dx, y + dy):
+            continue
+        other = grid.get(x + dx, y + dy, level)
+        if other is not None and other != base:
+            covers.add(other)
+    if not covers:
+        return []
+
+    neighbours = {}
+    for (dx, dy), key in zip(_NEIGHBOUR_OFFSETS, (
+            "n", "ne", "e", "se", "s", "sw", "w", "nw")):
+        neighbours[key] = (
+            grid.get(x + dx, y + dy, level)
+            if grid.in_bounds(x + dx, y + dy) else None)
+
+    result: list[tuple[int, int, int, int]] = []
+    # Water first, then land terrains in priority order, so land edges paint
+    # over the water and never the other way round.
+    for cover in sorted(covers, key=lambda t: (t != WATER_TERRAIN, t)):
+        nb = {key: value == cover for key, value in neighbours.items()}
+        code = _corner_code(nb)
+        if code == 0:
+            continue
+        if base == WATER_TERRAIN:
+            group = LAND_OVER_WATER_SETS
+        elif cover == WATER_TERRAIN:
+            group = (LAND_OVER_WATER_SETS if base in WET_BASE_TERRAINS
+                     else WATER_OVER_LAND_SETS)
+        else:
+            group = LAND_OVER_LAND_SETS
+        for mask in _mask_ids(code):
+            mask_set = group[_tile_hash(x, y, cover) % len(group)]
+            result.append((cover, 0, mask, mask_set))
+    return result
 
 
 @dataclass
@@ -109,7 +238,9 @@ class TerrainMap:
             for x, (s, e) in enumerate(self.rows):
                 for y in range(s, e):
                     terrain = self.cells[level].get((x, y), WATER_TERRAIN)
-                    out.append(default_tile(terrain))
+                    tile = default_tile(terrain)
+                    tile["transitions"] = _tile_transitions(self, x, y, level)
+                    out.append(tile)
         return out
 
     def flat_heights(self) -> bytes:
@@ -159,44 +290,114 @@ def _keep_largest_component(grid: TerrainMap, level: int, rng: random.Random,
                 grid.cells[level][p] = WATER_TERRAIN
 
 
+def _prune_components(grid: TerrainMap, level: int,
+                      min_size: int, keep_ratio: float) -> None:
+    """Turn detached land components below a threshold into water."""
+    land = set(grid.land_cells(level))
+    if not land:
+        return
+    seen: set[tuple[int, int]] = set()
+    components: list[list[tuple[int, int]]] = []
+    for start in land:
+        if start in seen:
+            continue
+        stack = [start]
+        seen.add(start)
+        comp = []
+        while stack:
+            x, y = stack.pop()
+            comp.append((x, y))
+            for nx, ny in grid.neighbours(x, y):
+                if (nx, ny) in land and (nx, ny) not in seen:
+                    seen.add((nx, ny))
+                    stack.append((nx, ny))
+        components.append(comp)
+    components.sort(key=len, reverse=True)
+    if not components:
+        return
+    largest = len(components[0])
+    for comp in components[1:]:
+        if len(comp) < max(min_size, largest * keep_ratio):
+            for p in comp:
+                grid.cells[level][p] = WATER_TERRAIN
+
+
 def generate_terrain(
     *,
     size: int,
     levels: int,
     water_percent: int,
     seed: int,
+    water_mode: str = "normal",
     caves: bool = True,
 ) -> TerrainMap:
-    """Create a connected land mass (surface) and optional cave levels."""
+    """Create a connected land mass (surface) and optional cave levels.
+
+    ``normal`` keeps one main continent; ``islands`` deliberately keeps
+    several sizeable archipelagos; ``none`` forces a full land map.
+    """
     rng = random.Random(seed ^ 0x5A17C3)
     rows = row_ranges(size)
     grid = TerrainMap(size=size, levels=levels, rows=rows)
 
     c = (size - 1) / 2.0
     radius = max(1.0, (size - 1) / 2.0)
+    islands = water_mode == "islands"
+    if water_mode == "none":
+        water_percent = 0
 
     for level in range(levels):
         cells = grid.cells[level]
         if level == 0:
-            noise = ValueNoise(rng, size, max(4, size // 12))
+            base_step = max(4, size // (7 if not islands else 9))
+            noise = ValueNoise(rng, size, base_step)
             noise2 = ValueNoise(rng, size, max(2, size // 32))
             values = []
+            # Archipelago centres: four lobes towards the visible map corners
+            # and, on wetter maps, an extra one in the middle.  Cells close to
+            # a centre become land, which leaves real channels between islands
+            # instead of one continent with a few lakes.
+            spread = size * 0.30
+            centers = [(c - spread, c), (c + spread, c),
+                       (c, c - spread), (c, c + spread)]
+            if water_percent <= 30:
+                centers.append((c, c))
             for x, y in grid.iter_cells(level):
                 a = (x - c) / radius
                 b = (y - c) / radius
                 edge = abs(a) + abs(b)
-                n = 0.72 * noise(x, y) + 0.28 * noise2(x, y)
-                # Lower near the diamond edge, but let some land reach it.
-                v = n - 0.45 * (edge ** 2)
+                if islands:
+                    dist = min(math.hypot(x - cx, y - cy)
+                               for cx, cy in centers)
+                    jitter = 0.16 * size * (noise(x, y) - 0.5)
+                    grain = 0.06 * size * abs(noise2(x, y) - 0.5)
+                    edge_pen = 0.08 * size * max(0.0, edge - 0.72)
+                    v = -(dist + jitter + grain + edge_pen)
+                else:
+                    n = 0.72 * noise(x, y) + 0.28 * noise2(x, y)
+                    # Lower near the diamond edge, but let some land reach it.
+                    v = n - 0.45 * (edge ** 2)
                 values.append((v, x, y))
             values.sort(key=lambda item: item[0])
             water_count = int(round(len(values) * max(0, min(100, water_percent)) / 100.0))
-            water = set()
-            for _, x, y in values[:water_count]:
+            water: set[tuple[int, int]] = set()
+            if islands and water_percent > 10:
+                # Two meandering channels through the middle keep the lobes
+                # apart even when the water percentage is modest.
+                for x, y in grid.iter_cells(level):
+                    gap = size * 0.028 * (0.6 + 0.9 * noise2(x, y))
+                    if abs(x - c) < gap or abs(y - c) < gap:
+                        water.add((x, y))
+            for _, x, y in values:
+                if len(water) >= water_count:
+                    break
                 water.add((x, y))
             for x, y in grid.iter_cells(level):
                 cells[(x, y)] = WATER_TERRAIN if (x, y) in water else 1
-            _keep_largest_component(grid, level, rng, keep_ratio=0.015)
+            if islands:
+                _prune_components(grid, level, min_size=12, keep_ratio=0.0)
+            else:
+                _prune_components(grid, level, min_size=0, keep_ratio=2.0)
         else:
             # Underground: mostly open cavern, with some dirt patches.  There
             # is no meaningful "water" underground, so water terrain is used
@@ -318,21 +519,24 @@ def _remove_isolated(grid: TerrainMap, level: int = 0, passes: int = 4) -> None:
 
 
 # Surface terrain types used for the organic biome field.  Grass dominates;
-# the remaining types grow as irregular blobs instead of wedges.
-BIOME_TYPES = (1, 2, 3, 4, 5, 6, 8)
-BIOME_BIAS = {1: 0.20, 2: 0.06, 3: -0.05, 4: -0.10, 5: -0.07, 6: -0.02, 8: 0.0}
+# the remaining types grow as irregular blobs instead of wedges.  Terrain 8
+# (subterranean) and 9/12 (river/special) are not surface ground and would
+# render as black or broken ground on an outdoor map.
+BIOME_TYPES = (1, 2, 3, 4, 5, 6, 7, 11)
+BIOME_BIAS = {1: 0.20, 2: 0.06, 3: -0.05, 4: -0.10, 5: -0.07, 6: -0.02, 7: 0.04, 11: -0.12}
 
 # Terrains that can touch without a hard seam.  When two regions meet, the
 # border is sprinkled with the partner type, which is how hand-made maps avoid
 # a single-pixel colour line between climates.
 BIOME_COMPATIBLE = {
-    1: (1, 2, 8),
-    2: (2, 1, 5, 8),
-    3: (3, 8, 1),
-    4: (4, 8, 2),
-    5: (5, 2, 1),
+    1: (1, 2, 7),
+    2: (2, 1, 5, 7),
+    3: (3, 1, 7),
+    4: (4, 7, 2),
+    5: (5, 11, 2),
     6: (6, 2, 1),
-    8: (8, 1, 2),
+    7: (7, 1, 2, 6),
+    11: (11, 5),
 }
 
 
@@ -393,8 +597,15 @@ def paint_biomes(
         return
 
     size = grid.size
-    step = max(6, size // 7)
-    fields = {t: ValueNoise(rng, size, step) for t in BIOME_TYPES}
+    # Each map emphasises a different set of terrains, so consecutive maps do
+    # not all look like the same three biomes.  Grass stays common, and every
+    # map uses at least six of the eight surface terrains.
+    active = [1] + rng.sample([t for t in BIOME_TYPES if t != 1],
+                              rng.randint(5, len(BIOME_TYPES) - 1))
+    biases = {t: rng.uniform(-0.16, 0.16) for t in BIOME_TYPES}
+    biases[1] = biases.get(1, 0.0) + 0.18
+    step = max(5, size // rng.randint(7, 11))
+    fields = {t: ValueNoise(rng, size, step) for t in active}
     detail = ValueNoise(rng, size, max(3, size // 20))
     mix = ValueNoise(rng, size, max(3, size // 18))
     warp = ValueNoise(rng, size, max(8, size // 6))
@@ -402,8 +613,8 @@ def paint_biomes(
     for x, y in land:
         best_terrain = 1
         best_score = -1e9
-        for terrain in BIOME_TYPES:
-            score = fields[terrain](x, y) + BIOME_BIAS.get(terrain, 0.0)
+        for terrain in active:
+            score = fields[terrain](x, y) + biases.get(terrain, 0.0)
             score += 0.06 * detail(x + terrain * 17, y - terrain * 11)
             if score > best_score:
                 best_score = score

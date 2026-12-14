@@ -72,24 +72,52 @@ def validate_map(path: str) -> list[str]:
         if level == 0:
             if not comps:
                 issues.append("surface level has no land")
-            elif len(comps[0]) < max(50, len(grid.land_cells(0)) * 0.7):
-                issues.append("surface land is highly fragmented")
+            else:
+                land_total = len(grid.land_cells(0))
+                largest = len(comps[0])
+                # A normal map is dominated by one continent.  An archipelago
+                # (islands water mode) may instead be a handful of sizeable
+                # pieces; only flag fragmentation when the pieces are small.
+                archipelago = (
+                    len(comps) >= 2
+                    and largest >= land_total * 0.15
+                    and len(comps[1]) >= largest * 0.4
+                )
+                if not archipelago and largest < max(50, land_total * 0.7):
+                    issues.append("surface land is highly fragmented")
 
-    # Objects on water (decorative water objects such as buoys are harmless,
-    # but gameplay objects must be on land).
+    # Objects on water.  Water decorations and treasures such as sea chests
+    # are intentionally placed on water; shoreline buildings straddle the
+    # coast.  Everything else must sit on land.
     water_types = {
         "buoy", "dolphin_school", "kelp_beds", "oyster", "ship", "whirlpool",
         "flotsam", "ocean_bottle", "sea_monster", "shipwreck_survivor",
     }
+    shore_types = {"shipyard", "lighthouse", "ferry"}
     for o in m["objects"]:
         if o["type"] in water_types:
+            continue
+        model = (o.get("model") or "").lower()
+        if model.startswith(("water objects", "rocks.water")):
             continue
         if not grid.in_bounds(o["x"], o["y"]):
             issues.append(f"object {o['type']} outside map at {o['x']},{o['y']}")
             continue
         terrain = grid.get(o["x"], o["y"], o["level"])
-        if terrain == h4map.WATER_TERRAIN and o["type"] not in ("decorative",):
+        if (terrain == h4map.WATER_TERRAIN
+                and o["type"] not in ("decorative",) | shore_types):
             issues.append(f"object {o['type']} on water at {o['x']},{o['y']}")
+        elif terrain != h4map.WATER_TERRAIN and o["type"] in shore_types:
+            # Shipyards and lighthouses need water near their footprint even if
+            # their own anchor cell is inland; check a small ring around it.
+            near_water = any(
+                grid.get(o["x"] + dx, o["y"] + dy, o["level"])
+                == h4map.WATER_TERRAIN
+                for dx in range(-2, 3) for dy in range(-2, 3)
+            )
+            if not near_water:
+                issues.append(f"shore object {o['type']} has no water at "
+                              f"{o['x']},{o['y']}")
 
     # Every player should at least have a town and a hero in Classic and
     # Single-hero scenarios.  Arena maps deliberately start without towns, so

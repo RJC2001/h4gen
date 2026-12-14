@@ -8,6 +8,7 @@ position, owner and town name).  Those records are then reused and patched.
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import struct
@@ -19,7 +20,8 @@ from pathlib import Path
 from . import h4map
 from .h4map import R, row_ranges
 
-CATALOG_VERSION = 4
+CATALOG_VERSION = 7
+FOOTPRINT_VERSION = 1
 ROSTER_VERSION = 2
 
 COMMON_GAME_DIRS = [
@@ -273,6 +275,8 @@ class Template:
     hero_portrait: int | None = None
     hero_off: int | None = None
     hero_len: int | None = None
+    footprint: list[int] | None = None   # [width, height] from adv_object.*.h4d
+    artifact_id: int | None = None       # index into the game's artifact table
 
     def to_json(self) -> dict:
         d = asdict(self)
@@ -390,7 +394,129 @@ _DECOR_KEEP = {
 }
 
 
-def scan_catalog(root: str | os.PathLike, progress=None) -> Catalog:
+def _read_h4r_string(data: bytes, offset: int):
+    length = struct.unpack_from("<H", data, offset)[0]
+    start = offset + 2
+    end = start + length
+    return data[start:end].decode("cp1251", "replace"), end
+
+
+def h4r_entries(path: str | os.PathLike):
+    """Yield ``(name, alias, payload)`` for every entry of a game archive."""
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(8)
+            if len(head) < 8:
+                return
+            directory = struct.unpack_from("<I", head, 4)[0]
+            handle.seek(directory)
+            data = handle.read()
+    except OSError:
+        return
+    if len(data) < 4:
+        return
+    count = struct.unpack_from("<I", data, 0)[0]
+    if count > 2_000_000:
+        return
+    offset = 4
+    entries = []
+    try:
+        for _ in range(count):
+            entry_offset, compressed, size, kind = struct.unpack_from("<IIII", data, offset)
+            offset += 16
+            name, offset = _read_h4r_string(data, offset)
+            source, offset = _read_h4r_string(data, offset)
+            alias, offset = _read_h4r_string(data, offset)
+            offset += 4
+            entries.append((name, alias, entry_offset, compressed))
+    except (struct.error, IndexError):
+        return
+    try:
+        with open(path, "rb") as handle:
+            for name, alias, entry_offset, compressed in entries:
+                handle.seek(entry_offset)
+                yield name, alias, handle.read(compressed)
+    except OSError:
+        return
+
+
+def extract_footprints(game_dir: str) -> dict[str, list[int]]:
+    """Read width/height of every ``adv_object.*.h4d`` model in the game data."""
+    root = Path(game_dir) / "Data"
+    if not root.is_dir():
+        return {}
+    order = ["x2_override.h4r", "updates.h4r", "text.h4r", "music.h4r",
+             "movies.h4r", "x2.h4r", "storm.h4r", "heroes4.h4r"]
+    present = [p for p in (root / name for name in order) if p.exists()]
+    present += [p for p in sorted(root.glob("*.h4r"))
+                if p.name.lower() not in {n.lower() for n in order}]
+    models: dict[str, list[int]] = {}
+    for archive in present:
+        for name, alias, payload in h4r_entries(archive):
+            lower = name.lower()
+            if alias or not lower.startswith("adv_object.") or not lower.endswith(".h4d"):
+                continue
+            key = lower[len("adv_object."):-len(".h4d")]
+            if key in models:
+                continue
+            try:
+                data = gzip.decompress(payload)
+                version = struct.unpack_from("<H", data, 0)[0]
+                offset = 3
+                if version >= 3:
+                    offset += 2
+                width, height = struct.unpack_from("<HH", data, offset)
+            except Exception:
+                continue
+            if 0 < width <= 32 and 0 < height <= 32:
+                models[key] = [width, height]
+    return models
+
+
+def load_footprints(game_dir: str, app_data_dir: str) -> dict[str, list[int]]:
+    cache = Path(app_data_dir) / "footprints.json"
+    if cache.exists():
+        try:
+            data = json.loads(cache.read_text(encoding="utf-8"))
+            if data.get("version") == FOOTPRINT_VERSION and data.get("models"):
+                return data["models"]
+        except Exception:
+            pass
+    models = extract_footprints(game_dir)
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps({"version": FOOTPRINT_VERSION, "models": models},
+                                    ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return models
+
+
+def artifact_id_from_raw(raw: bytes) -> int | None:
+    """Return the numeric artifact id stored in a placed map object.
+
+    Every placed object record starts with ``x, y, level, is_army`` and then
+    four (id, name) pairs: model, type, major and minor.  For an ``artifact``
+    object the *major* id is the artifact id used by map actions, which is not
+    the same as the row order of ``table.Artifacts.h4d``.
+    """
+    if len(raw) < 18:
+        return None
+    try:
+        off = 13                       # x, y, level, is_army
+        model_len = struct.unpack_from("<H", raw, off)[0]
+        off += 2 + model_len
+        off += 2                       # object type version (0)
+        off += 2                       # model id
+        type_len = struct.unpack_from("<H", raw, off)[0]
+        off += 2 + type_len
+        return struct.unpack_from("<H", raw, off)[0]
+    except struct.error:
+        return None
+
+
+def scan_catalog(root: str | os.PathLike, progress=None,
+                 footprints: dict[str, list[int]] | None = None) -> Catalog:
     files = list(iter_map_files(root))
     cat = Catalog()
     seen: dict[tuple, int] = {}
@@ -424,6 +550,7 @@ def scan_catalog(root: str | os.PathLike, progress=None) -> Catalog:
                 owner_off=(o["owner_off"] - o["start"]) if o.get("owner_off") is not None else None,
                 name_off=(o["name_off"] - o["start"]) if o.get("name_off") is not None else None,
                 terrain=terrain, level=o["level"], source=source,
+                footprint=(footprints.get(model.lower()) if footprints else None),
             )
             if t == "town":
                 if not keep(("town", model)):
@@ -462,7 +589,8 @@ def scan_catalog(root: str | os.PathLike, progress=None) -> Catalog:
             elif t == "artifact":
                 if not keep(("artifact", o.get("major"), o.get("minor"))):
                     continue
-                cat.add(Template(**base))
+                aid = artifact_id_from_raw(base["raw"])
+                cat.add(Template(**base, artifact_id=aid))
             elif t == "random_monster":
                 if not keep(("random_monster", o.get("major"), o.get("minor"))):
                     continue
@@ -496,7 +624,8 @@ def load_or_scan_catalog(game_dir: str, app_data_dir: str, *,
                 return Catalog.from_json(data)
         except Exception:
             pass
-    cat = scan_catalog(root, progress=progress)
+    cat = scan_catalog(root, progress=progress,
+                       footprints=load_footprints(game_dir, app_data_dir))
     try:
         cp.parent.mkdir(parents=True, exist_ok=True)
         cp.write_text(json.dumps(cat.to_json(), ensure_ascii=False), encoding="utf-8")

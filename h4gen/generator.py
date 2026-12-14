@@ -22,6 +22,7 @@ from .objects import (
     choose_guard,
     choose_hero_template,
     choose_mine_template,
+    choose_mission_hut,
     choose_town_template,
     coast_ok,
     arena_starting_army,
@@ -34,9 +35,12 @@ from .objects import (
     make_seer_hut,
     make_sign,
     make_town,
+    mission_guard_army,
+    mission_hut_faction,
     mission_reward,
     monster_army,
     starting_army,
+    template_footprint,
 )
 from .terrain import FACTION_TERRAIN, generate_terrain, paint_biomes
 
@@ -71,6 +75,17 @@ def _towns_mask(faction: str, random_town: bool) -> int:
     return FACTION_BITS.get(faction, 0x3F)
 
 
+def _spot_for(placer: Placer, tmpl, level: int, *, radius: int = 1,
+              near=None, max_radius=None, predicate=None) -> tuple[int, int] | None:
+    """Find a spot that fits the model's real footprint on the right surface."""
+    water = is_water_template(tmpl)
+    coast = is_coast_template(tmpl)
+    return placer.find_spot(
+        level, radius, near=near, max_radius=max_radius, predicate=predicate,
+        water=water, coast=coast, footprint=template_footprint(tmpl),
+    )
+
+
 def _place_many(placer: Placer, templates, count: int, *, level: int, radius: int,
                 rng: random.Random, near=None, max_radius=None,
                 owner=None, predicate=None, unique: bool = False):
@@ -92,16 +107,8 @@ def _place_many(placer: Placer, templates, count: int, *, level: int, radius: in
             tmpl = rng.choice(pool)
             if unique and (tmpl.type, tmpl.model) in used:
                 continue
-            water = is_water_template(tmpl)
-            check = predicate
-            if is_coast_template(tmpl):
-                water = False
-                check = (lambda x, y, base=predicate, lvl=level:
-                         (base(x, y) if base else True)
-                         and coast_ok(placer.grid, x, y, lvl))
-            spot = placer.find_spot(level, radius, near=near,
-                                    max_radius=max_radius, predicate=check,
-                                    water=water)
+            spot = _spot_for(placer, tmpl, level, radius=radius, near=near,
+                             max_radius=max_radius, predicate=predicate)
             if spot is None:
                 continue
             obj = placer.add_template(tmpl, spot[0], spot[1], level,
@@ -116,18 +123,18 @@ def _place_many(placer: Placer, templates, count: int, *, level: int, radius: in
 
 
 def _guard_object(placer: Placer, obj, guards: dict, strength: float,
-                  rng: random.Random, footprint: int = 1) -> bool:
-    """Place one random-monster guard next to a valuable object."""
+                  rng: random.Random, footprint: int = 0) -> bool:
+    """Place one random-monster guard directly beside a valuable object."""
     if not guards:
         return False
     tier = int(round(strength + rng.uniform(-0.9, 0.9)))
     tmpl = choose_guard(guards, tier, rng)
     if tmpl is None:
         return False
-    spot = placer.find_adjacent(obj.x, obj.y, obj.level, footprint)
+    spot = placer.find_adjacent(obj)
     if spot is None:
         return False
-    placer.add_template(tmpl, spot[0], spot[1], obj.level, radius=0)
+    placer.add_template(tmpl, spot[0], spot[1], obj.level, radius=footprint)
     return True
 
 
@@ -189,47 +196,96 @@ def _seer_style(cat: Catalog) -> tuple[str, str, str]:
 
 def _place_mission_hut(placer: Placer, catalog: Catalog, starts, *,
                        index: int, strength: float, rng: random.Random,
-                       size: int, language: str = "pl") -> bool:
-    """Place a named guard army and a one-time Seer's Hut reward."""
+                       size: int, language: str = "pl",
+                       artifact_ids: list[int] | None = None,
+                       used_models: set[str] | None = None) -> bool:
+    """Place a named guard army and a one-time mission hut.
+
+    The hut is placed first and the guard on an access cell touching its
+    footprint, so the neutral stack really blocks the mission target.  Exactly
+    one reward category (resources, artifact, units or experience) is written.
+    """
     texts = names.mission_texts(language)
-    guard_spot = None
     for _ in range(80):
-        spot = placer.find_spot(0, 1)
+        spot = placer.find_spot(0, 2)
         if spot is None:
             break
-        if placer.distance_to_all(spot[0], spot[1], starts) >= max(10, size * 0.14):
-            guard_spot = spot
-            break
-    if guard_spot is None:
-        return False
-    tier = max(0, min(3, int(round(strength - 0.2))))
-    faction = rng.choice(FACTION_KEYS)
-    stacks = monster_army(tier, strength, rng, faction=faction)
-    var_name = f"H4GenQuest{index + 1}"
-    guard_raw = make_mission_guard(
-        guard_spot[0], guard_spot[1], 0, stacks, var_name, texts["guard"],
-    )
-    placer.add(guard_raw, "__army__", guard_spot[0], guard_spot[1], 0, radius=1)
+        if placer.distance_to_all(spot[0], spot[1], starts) < max(10, size * 0.14):
+            continue
+        tmpl = choose_mission_hut(catalog, placer.grid.get(spot[0], spot[1], 0), rng,
+                                  exclude=used_models)
+        if tmpl is None:
+            return False
+        footprint = template_footprint(tmpl) or (2, 2)
+        probe = type("Probe", (), {"x": spot[0], "y": spot[1], "level": 0,
+                                    "footprint": footprint})()
+        guard_spot = placer.find_adjacent(probe)
+        if guard_spot is None:
+            continue
+        terrain = placer.grid.get(spot[0], spot[1], 0)
+        faction = mission_hut_faction(tmpl.model, rng)
+        stacks, reward_creature = mission_guard_army(
+            faction, terrain, strength, rng)
+        var_name = f"H4GenQuest{index + 1}"
+        category = rng.choice(("resources", "artifact", "units", "experience"))
+        if category == "artifact" and not artifact_ids:
+            category = "units"
+        reward = mission_reward(
+            stacks, faction, rng, reward_text=texts["reward"],
+            category=category, reward_creature=reward_creature,
+            artifact_ids=artifact_ids,
+        )
+        hut_raw = make_seer_hut(
+            spot[0], spot[1], 0, model=tmpl.model,
+            major=tmpl.major or "earthly", minor=tmpl.minor or "",
+            title=texts["title"], quest_text=texts["quest"],
+            intro_text=texts["intro"], waiting_text=texts["waiting"],
+            var_name=var_name, reward_actions=reward,
+            final_text=texts["final"],
+        )
+        placer.add(hut_raw, "seers_hut", spot[0], spot[1], 0,
+                   footprint=footprint)
+        # Recompute the access cell now that the hut footprint is reserved.
+        hut = placer.objects[-1]
+        guard_spot = placer.find_adjacent(hut)
+        if guard_spot is None:
+            placer.objects.pop()
+            placer.occupied.difference_update(
+                (spot[0] + dx, spot[1] + dy, 0)
+                for dx in range(footprint[0]) for dy in range(footprint[1]))
+            continue
+        guard_raw = make_mission_guard(
+            guard_spot[0], guard_spot[1], 0, stacks, var_name, texts["guard"],
+        )
+        placer.add(guard_raw, "__army__", guard_spot[0], guard_spot[1], 0,
+                   radius=0)
+        if used_models is not None:
+            used_models.add(tmpl.model)
+        return True
+    return False
 
-    hut_spot = placer.find_spot(0, 2, near=guard_spot, max_radius=6)
-    if hut_spot is None:
-        hut_spot = placer.find_spot(0, 2, near=guard_spot, max_radius=10)
-    if hut_spot is None:
-        return False
-    model, major, minor = _seer_style(catalog)
-    reward = mission_reward(stacks, faction, rng, reward_text=texts["reward"])
-    hut_raw = make_seer_hut(
-        hut_spot[0], hut_spot[1], 0, model=model, major=major, minor=minor,
-        title=texts["title"],
-        quest_text=texts["quest"],
-        intro_text=texts["intro"],
-        waiting_text=texts["waiting"],
-        var_name=var_name,
-        reward_actions=reward,
-        final_text=texts["final"],
-    )
-    placer.add(hut_raw, "seers_hut", hut_spot[0], hut_spot[1], 0, radius=2)
-    return True
+
+
+def _arena_start_positions(grid, size: int,
+                            rng: random.Random) -> list[tuple[int, int]]:
+    """Two opposite starts placed close together for a fast arena duel."""
+    c = (size - 1) // 2
+    d = max(6, size // 10)
+    pairs = [
+        ((c - d, c), (c + d, c)),
+        ((c, c - d), (c, c + d)),
+        ((c - d, c - d), (c + d, c + d)),
+        ((c - d, c + d), (c + d, c - d)),
+    ]
+    rng.shuffle(pairs)
+    for a, b in pairs:
+        if all(grid.get(x, y, 0) != 0 for x, y in (a, b)):
+            return [a, b]
+    # Fall back to any land cells near the middle.
+    land = [cell for cell in grid.land_cells(0)
+            if abs(cell[0] - c) + abs(cell[1] - c) <= size // 6]
+    rng.shuffle(land)
+    return land[:2] if len(land) >= 2 else land
 
 
 def generate(
@@ -262,14 +318,18 @@ def generate(
     if progress:
         progress("terrain", 0, 1)
     grid = generate_terrain(
-        size=rc.size, levels=rc.levels, water_percent=rc.water_percent, seed=rc.seed,
+        size=rc.size, levels=rc.levels, water_percent=rc.water_percent,
+        seed=rc.seed, water_mode=rc.water,
     )
 
-    starts = choose_start_positions(
-        grid, rc.player_count, template=rc.template, seed=rc.seed,
-        custom=rc.custom_positions,
-        min_distance=max(8, int(rc.size * (0.34 if rc.arena else 0.17))),
-    )
+    if rc.arena:
+        starts = _arena_start_positions(grid, rc.size, rng)
+    else:
+        starts = choose_start_positions(
+            grid, rc.player_count, template=rc.template, seed=rc.seed,
+            custom=rc.custom_positions,
+            min_distance=max(8, int(rc.size * 0.17)),
+        )
     if len(starts) < rc.player_count:
         warnings.append("Not enough separate land for all requested players; "
                         "some start positions are closer than ideal.")
@@ -301,7 +361,7 @@ def generate(
     used_hero_portraits: set[int] = set()
     all_town_spots: list[tuple[int, int]] = []
 
-    def place_town(spec: dict, spot: tuple[int, int], *,
+    def place_town(spec: dict, *, near=None, max_radius=None,
                    owner: int | None = None) -> tuple[int, int] | None:
         faction = spec["faction"]
         random_town = (cfg.faction_mode == "random_town"
@@ -309,10 +369,15 @@ def generate(
         tmpl = choose_town_template(catalog, faction, random_town=random_town, rng=rng)
         if tmpl is None:
             return None
+        spot = _spot_for(placer, tmpl, 0, radius=3, near=near,
+                         max_radius=max_radius)
+        if spot is None:
+            return None
         town_owner = spec["color"] if owner is None else owner
         raw = make_town(tmpl, spot[0], spot[1], 0, town_owner,
                         names.town_name(rng, faction))
-        placer.add(raw, "town", spot[0], spot[1], 0, radius=3)
+        placer.add(raw, "town", spot[0], spot[1], 0,
+                   footprint=template_footprint(tmpl))
         all_town_spots.append(spot)
         return spot
 
@@ -358,11 +423,7 @@ def generate(
             color = spec["color"]
             town_positions[color] = []
             start = spec["start"]
-            spot = placer.find_spot(0, 3, near=start, max_radius=8)
-            if spot is None:
-                warnings.append(f"Could not place the home town for colour {color}.")
-                continue
-            placed = place_town(spec, spot)
+            placed = place_town(spec, near=start, max_radius=8)
             if placed is None:
                 warnings.append("No town template found in the installed maps.")
                 continue
@@ -386,18 +447,15 @@ def generate(
             anchors = visual_anchors("circle", len(planned), rng)
             for spec, (u, v) in zip(planned, anchors):
                 sx, sy = visual_to_storage(u, v, rc.size)
-                spot = placer.find_spot(
-                    0, 3, near=(int(round(sx)), int(round(sy))),
+                placed = place_town(
+                    spec, near=(int(round(sx)), int(round(sy))),
                     max_radius=max(8, rc.size // 8))
-                if spot is None:
-                    spot = placer.find_spot(0, 3, near=spec["start"],
-                                            max_radius=max(12, rc.size // 3))
-                if spot is None:
+                if placed is None:
+                    placed = place_town(spec, near=spec["start"],
+                                        max_radius=max(12, rc.size // 3))
+                if placed is None:
                     warnings.append(
                         f"Could not place all towns for colour {spec['color']}.")
-                    continue
-                placed = place_town(spec, spot)
-                if placed is None:
                     continue
                 town_positions.setdefault(spec["color"], []).append(placed)
                 if not rc.single_hero:
@@ -406,12 +464,10 @@ def generate(
         # Neutral towns fill the wilderness exactly like neutral mines.
         neutral_count = max(1, int(round(base_scale * 1.2)))
         for _ in range(neutral_count):
-            spot = placer.find_spot(0, 3)
-            if spot is None:
-                break
             neutral_spec = dict(specs[rng.randrange(len(specs))])
             neutral_spec["faction_random"] = True
-            if place_town(neutral_spec, spot, owner=6) is None:
+            placed = place_town(neutral_spec, owner=6)
+            if placed is None:
                 break
 
     # Only top up a player that ended up with no home town or hero at all;
@@ -423,11 +479,9 @@ def generate(
             town_positions.setdefault(color, [])
             if not town_positions[color]:
                 while len(town_positions[color]) < max(1, target_towns):
-                    spot = placer.find_spot(0, 3, near=spec["start"],
-                                            max_radius=max(12, rc.size // 2))
-                    if spot is None:
-                        break
-                    placed = place_town(spec, spot)
+                    placed = place_town(
+                        spec, near=spec["start"],
+                        max_radius=max(12, rc.size // 2))
                     if placed is None:
                         break
                     town_positions[color].append(placed)
@@ -450,7 +504,7 @@ def generate(
                        spot[0], spot[1], 0, radius=1)
 
     # ---- start mines (optional) ------------------------------------------
-    if rc.start_mines:
+    if rc.start_mines and not rc.arena:
         for spec in specs:
             start = spec["start"]
             for model in START_MINE_MODELS:
@@ -459,7 +513,7 @@ def generate(
                     tmpl = choose_mine_template(catalog, model, owned=False, rng=rng)
                 if tmpl is None:
                     continue
-                spot = placer.find_spot(0, 2, near=start, max_radius=9)
+                spot = _spot_for(placer, tmpl, 0, radius=2, near=start, max_radius=9)
                 if spot:
                     placer.add_template(tmpl, spot[0], spot[1], 0,
                                         owner=spec["color"], radius=2)
@@ -477,13 +531,16 @@ def generate(
                         "neutral guards will be omitted.")
 
     mine_count = max(3, int(base_scale * 7 * (0.7 + rc.monster_strength * 0.5)))
-    placed_mines = _place_many(placer, mine_templates, mine_count, level=0, radius=2,
-                               rng=rng, owner=6)
+    placed_mines = _place_many(placer, mine_templates,
+                               mine_count if not rc.arena else 0,
+                               level=0, radius=2, rng=rng, owner=6)
     for obj in placed_mines:
-        _guard_object(placer, obj, guards, rc.monster_strength, rng, footprint=2)
+        _guard_object(placer, obj, guards, rc.monster_strength, rng)
 
     # ---- wilderness guards ----------------------------------------------
     monster_count = max(4, int(base_scale * 6 * mode_mult))
+    if rc.arena:
+        monster_count = 0
     for _ in range(monster_count):
         spot = placer.find_spot(0, 1)
         if spot is None:
@@ -500,42 +557,47 @@ def generate(
     # ---- resources / treasures / artifacts -------------------------------
     resource_templates = catalog.of_type("material_pile", "random_material_pile")
     resources = _place_many(placer, resource_templates,
-                            max(6, int(base_scale * 12 * mode_mult)),
+                            max(6, int(base_scale * 12 * mode_mult))
+                            if not rc.arena else 0,
                             level=0, radius=1, rng=rng)
     for obj in resources:
         if rng.random() < 0.35:
-            _guard_object(placer, obj, guards, rc.monster_strength, rng, footprint=1)
+            _guard_object(placer, obj, guards, rc.monster_strength, rng)
 
     treasure_templates = catalog.of_type("treasure")
     treasures = _place_many(placer, treasure_templates,
-                            max(3, int(base_scale * 6 * mode_mult)),
+                            max(3, int(base_scale * 6 * mode_mult))
+                            if not rc.arena else 0,
                             level=0, radius=1, rng=rng)
     for obj in treasures:
         if rng.random() < 0.75:
-            _guard_object(placer, obj, guards, rc.monster_strength, rng, footprint=1)
+            _guard_object(placer, obj, guards, rc.monster_strength, rng)
 
     artifact_templates = catalog.of_type("artifact", "random_artifact")
     artifacts = _place_many(placer, artifact_templates,
-                            max(3, int(base_scale * 5 * mode_mult)),
+                            max(3, int(base_scale * 5 * mode_mult))
+                            if not rc.arena else 0,
                             level=0, radius=1, rng=rng)
     for obj in artifacts:
-        _guard_object(placer, obj, guards, rc.monster_strength, rng, footprint=1)
+        _guard_object(placer, obj, guards, rc.monster_strength, rng)
 
     # ---- creature banks and dwellings ------------------------------------
     bank_templates = catalog.of_type("creature_bank")
-    _place_many(placer, bank_templates, max(1, int(base_scale * 2 * mode_mult)),
+    _place_many(placer, bank_templates,
+                max(1, int(base_scale * 2 * mode_mult)) if not rc.arena else 0,
                 level=0, radius=2, rng=rng)
 
     dwelling_templates = catalog.of_type("creature_dwelling", "random_creature_dwelling")
     dwellings = _place_many(placer, dwelling_templates,
-                            max(1, int(base_scale * 3 * mode_mult)),
+                            max(1, int(base_scale * 3 * mode_mult))
+                            if not rc.arena else 0,
                             level=0, radius=2, rng=rng)
     for obj in dwellings:
         if rng.random() < 0.6:
-            _guard_object(placer, obj, guards, rc.monster_strength, rng, footprint=2)
+            _guard_object(placer, obj, guards, rc.monster_strength, rng)
 
     # ---- special objects / events ---------------------------------------
-    if rc.events:
+    if rc.events and not rc.arena:
         event_types = (
             "pandoras_box", "sphinx", "arena", "coliseum", "academy",
             "school", "teacher", "shrine", "random_shrine", "temple", "random_temple",
@@ -556,13 +618,18 @@ def generate(
                 _guard_object(placer, obj, guards, rc.monster_strength, rng,
                               footprint=2)
 
-        # One-time combat missions: kill a named guard, return for a reward
-        # that is weaker than the defeated force.
-        mission_count = max(1, int(round(base_scale * 1.2)))
+        # One-time combat missions: kill a named guard, return for exactly one
+        # reward category that is weaker than the defeated force.
+        mission_count = min(16, max(2, int(round(base_scale * 3.0))))
+        artifact_ids = [t.artifact_id for t in catalog.of_type("artifact")
+                        if t.artifact_id is not None]
+        used_hut_models: set[str] = set()
         for i in range(mission_count):
             if not _place_mission_hut(placer, catalog, starts, index=i,
                                       strength=rc.monster_strength, rng=rng,
-                                      size=rc.size, language=lang):
+                                      size=rc.size, language=lang,
+                                      artifact_ids=artifact_ids,
+                                      used_models=used_hut_models):
                 warnings.append("Could not place all mission huts.")
                 break
 
@@ -573,9 +640,14 @@ def generate(
         "normal": land0 // 10,
         "dense": land0 // 4,
     }.get(rc.decoration, land0 // 10)
+    if rc.arena:
+        deco_budget = land0 // 80
     if rc.generator_mode == "fun":
         deco_budget = int(deco_budget * 1.8)
     if deco_budget:
+        all_deco = catalog.of_type("decorative")
+        land_deco = [t for t in all_deco if not is_water_template(t)]
+        water_deco = [t for t in all_deco if is_water_template(t)]
         placed_deco = 0
         attempts = 0
         while placed_deco < deco_budget and attempts < deco_budget * 4:
@@ -586,22 +658,21 @@ def generate(
             if not placer.is_free(x, y, 0, 0):
                 continue
             terrain = grid.get(x, y, 0)
-            pool = [t for t in catalog.of_type("decorative")
-                    if t.terrain == terrain and terrain != h4map.WATER_TERRAIN]
+            pool = [t for t in land_deco if t.terrain == terrain]
             if not pool:
-                pool = [t for t in catalog.of_type("decorative")
-                        if t.terrain != h4map.WATER_TERRAIN]
+                pool = land_deco
             if not pool:
                 break
             tmpl = rng.choice(pool)
+            fp = template_footprint(tmpl) or (1, 1)
+            if not placer.rect_free(x, y, 0, fp[0], fp[1]):
+                continue
             placer.add_template(tmpl, x, y, 0, radius=0)
             placed_deco += 1
 
         # Water decorations belong on water, never on land.
-        water_pool = [t for t in catalog.of_type("decorative")
-                      if t.terrain == h4map.WATER_TERRAIN]
-        if water_pool and placer.water.get(0):
-            _place_many(placer, water_pool, max(4, deco_budget // 30),
+        if water_deco and placer.water.get(0):
+            _place_many(placer, water_deco, max(4, deco_budget // 30),
                         level=0, radius=0, rng=rng)
 
     # ---- underground gates (best effort) --------------------------------
@@ -610,8 +681,8 @@ def generate(
         if pair:
             t0, t1 = pair
             for _ in range(min(3, max(1, rc.player_count // 2))):
-                spot0 = placer.find_spot(0, 2)
-                spot1 = placer.find_spot(1, 2)
+                spot0 = _spot_for(placer, t0, 0, radius=2)
+                spot1 = _spot_for(placer, t1, 1, radius=2)
                 if spot0 and spot1:
                     placer.add_template(t0, spot0[0], spot0[1], 0, radius=2)
                     placer.add_template(t1, spot1[0], spot1[1], 1, radius=2)

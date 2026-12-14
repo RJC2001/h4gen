@@ -56,9 +56,14 @@ WATER_OBJECT_TYPES = {
 GUARD_LEVELS = ("level_1", "level_2", "level_3", "level_4")
 
 
+WATER_MODEL_PREFIXES = {"water objects", "rocks.water", "water"}
+
+
 def is_water_template(tmpl: Template) -> bool:
-    return tmpl.type in WATER_OBJECT_TYPES or (
-        tmpl.type == "decorative" and tmpl.terrain == h4map.WATER_TERRAIN)
+    if tmpl.type in WATER_OBJECT_TYPES:
+        return True
+    prefix = (tmpl.model or "").split(".")[0].strip().lower()
+    return prefix in WATER_MODEL_PREFIXES
 
 
 def is_coast_template(tmpl: Template) -> bool:
@@ -250,6 +255,20 @@ def _action_give_creature(player: int, kind: int, count: int) -> bytes:
             + p16(kind & 0xFFFF) + p16(max(1, count) & 0xFFFF))
 
 
+def _action_give_artifact(player: int, artifacts: list[int]) -> bytes:
+    out = ps16("give_artifact") + p8(player & 0xFF) + p16(len(artifacts))
+    for artifact in artifacts:
+        out += p16(int(artifact) & 0xFFFF)
+        if int(artifact) in (0x7C, 0xA6):
+            out += p16(0)          # scroll/potion spell
+    return out
+
+
+def _action_inc_exp(player: int, amount: int) -> bytes:
+    return (ps16("inc_exp") + p8(player & 0xFF)
+            + struct.pack("<I", max(0, int(amount)) & 0xFFFFFFFF))
+
+
 def _quest_condition(var_name: str) -> bytes:
     # The editor writes ``player == var(name)``; the guard's death event sets
     # that variable to the player who won the fight.
@@ -315,21 +334,215 @@ def make_seer_hut(x: int, y: int, level: int, *, model: str,
 
 
 def mission_reward(stacks: list[tuple[int, int]], faction: str,
-                   rng: random.Random, reward_text: str = "") -> list[bytes]:
-    """Build a reward that is deliberately weaker than the guard army."""
+                   rng: random.Random, reward_text: str = "",
+                   *, category: str | None = None,
+                   reward_creature: int | None = None,
+                   artifact_ids: list[int] | None = None) -> list[bytes]:
+    """Build exactly one reward category.
+
+    Combat missions hand over resources, a single artifact, a unit stack or
+    experience - never several categories at once.  Unit rewards are one tier
+    above the guard but come in a much smaller number, mirroring the H3
+    conservatory/hive pattern where defeating many weak guards yields a few
+    powerful creatures.
+    """
     total = sum(max(1, int(count)) for _, count in stacks)
     levels = CREATURES_BY_FACTION_LEVEL.get(faction, CREATURES_BY_FACTION_LEVEL["life"])
     low_pool = levels[0] if levels else [24]
-    kind = rng.choice(low_pool)
-    creatures = max(1, min(12, total // 3))
-    gold = max(250, min(4000, total * 60))
+    kind = reward_creature if reward_creature is not None else rng.choice(low_pool)
+    creatures = max(1, min(12, total // 6))
+    gold = max(750, min(9000, total * 120))
+    if category is None:
+        category = rng.choice(("resources", "artifact", "units", "experience"))
     text = reward_text or "Guardians are gone. The reward is handed over."
-    return [
-        _action_text(text),
-        _action_give_material(1, [gold]),
-        _action_give_creature(1, kind, creatures),
-    ]
+    actions = [_action_text(text)]
+    if category == "artifact" and artifact_ids:
+        actions.append(_action_give_artifact(1, [rng.choice(artifact_ids)]))
+    elif category == "units":
+        actions.append(_action_give_creature(1, kind, creatures))
+    elif category == "experience":
+        actions.append(_action_inc_exp(1, max(400, min(12000, total * 90))))
+    else:
+        actions.append(_action_give_material(1, [gold]))
+        if rng.random() < 0.5:
+            actions.append(_action_give_material(1, [0, max(2, gold // 900)]))
+    return actions
 
+
+# Creature pairs used by the H3-style mission huts.  The first element guards,
+# the second is the (much smaller) unit reward.  Necropolis keeps undead and
+# demons in separate groups so a demon never guards the undead.
+MISSION_PAIRS = {
+    "life": (
+        ("squire", "champion"),
+        ("ballista", "archangel"),
+        ("pikeman", "monk"),
+        # The classic exception: a strong garrison guards a humble reward.
+        ("crusader", "peasant"),
+    ),
+    "order": (
+        ("halfling", "titan"),
+        ("mage", "genie"),
+        ("gold golem", "dragon golem"),
+        ("dwarf", "naga"),
+    ),
+    "nature": (
+        ("sprite", "faerie dragon"),
+        ("fire elemental", "phoenix"),
+        ("wolf", "unicorn"),
+        ("waspwort", "mantis"),
+    ),
+    "chaos": (
+        ("troglodyte", "hydra"),
+        ("medusa", "black dragon"),
+        ("efreet", "hydra"),
+        ("orc", "troll"),
+    ),
+    "death": (
+        ("skeleton", "bone dragon"),
+        ("zombie", "vampire"),
+        ("mummy", "vampire"),
+    ),
+    "death_demon": (
+        ("imp", "archdevil"),
+        ("cerberus", "venom spawn"),
+        ("ice demon", "archdevil"),
+    ),
+    "might": (
+        ("centaur", "thunderbird"),
+        ("berserker", "behemoth"),
+        ("harpy", "sea monster"),
+        ("ogre mage", "behemoth"),
+    ),
+}
+
+# Which seer-hut models fit which surface terrain, and which faction the hut
+# belongs to.  The faction decides the guard and reward creatures, so a forest
+# mushroom hut offers Preserve creatures and an igloo offers Academy ones.
+MISSION_HUT_TERRAINS = {
+    "igloo": (5, 11),
+    "mushroom": (1, 3, 7),
+    "desolate": (4, 6, 2),
+    "obsidian": (4, 7, 2),
+    "farmhouse": (1, 7),
+    "normalhouse": (1, 6, 7),
+    "house": (1, 6, 7),
+    "dillapidated house": (1, 2, 7),
+    "mansion": (1, 7),
+    "shop": (1, 2, 7),
+    "cave": (2, 7, 4),
+    "earthy": (7, 1, 6),
+    "point of power": (1, 2, 3, 4, 5, 6, 7, 11),
+}
+MISSION_HUT_FACTIONS = {
+    "igloo": "order",
+    "mushroom": "nature",
+    "desolate": "chaos",
+    "obsidian": "death",
+    "farmhouse": "life",
+    "normalhouse": "life",
+    "house": "life",
+    "dillapidated house": "death",
+    "mansion": "life",
+    "shop": "life",
+    "cave": "chaos",
+    "earthy": "might",
+    "point of power": "order",
+}
+
+
+def _creature_id(name: str) -> int | None:
+    from .data import CREATURE_NAMES
+    try:
+        return CREATURE_NAMES.index(name)
+    except ValueError:
+        return None
+
+
+def _creature_level(faction: str, kind: int) -> int:
+    levels = CREATURES_BY_FACTION_LEVEL.get(faction, ())
+    for index, pool in enumerate(levels):
+        if kind in pool:
+            return index
+    return 0
+
+
+def mission_pair(faction: str, terrain: int, rng: random.Random
+                 ) -> tuple[int, int, int]:
+    """Return ``(guard_kind, guard_level, reward_kind)``."""
+    group = faction
+    if faction == "death":
+        # Sunless factions get undead or demon missions, never a mix.
+        group = "death_demon" if rng.random() < 0.42 else "death"
+    pairs = MISSION_PAIRS.get(group) or MISSION_PAIRS["life"]
+    guard_name, reward_name = rng.choice(pairs)
+    guard = _creature_id(guard_name)
+    reward = _creature_id(reward_name)
+    if guard is None or reward is None:
+        levels = CREATURES_BY_FACTION_LEVEL.get(faction, CREATURES_BY_FACTION_LEVEL["life"])
+        guard = rng.choice(levels[min(2, len(levels) - 1)])
+        reward = rng.choice(levels[-1])
+    level_faction = faction if group != "death_demon" else "death"
+    return guard, _creature_level(level_faction, guard), reward
+
+
+def mission_guard_army(faction: str, terrain: int, strength: float,
+                       rng: random.Random) -> tuple[list[tuple[int, int]], int]:
+    """A concrete guard force and the matching higher-tier reward creature."""
+    guard, level, reward = mission_pair(faction, terrain, rng)
+    base = {0: 26, 1: 14, 2: 7, 3: 3}[max(0, min(3, level))]
+    count = max(3, int(base * max(0.4, strength) * rng.uniform(0.85, 1.25)))
+    return [(guard, count)], reward
+
+
+def _hut_keyword(model: str) -> str | None:
+    lower = (model or "").lower()
+    matches = [keyword for keyword in MISSION_HUT_TERRAINS
+               if keyword in lower]
+    if not matches:
+        return None
+    # Longest match wins, so "dillapidated house" is not read as "house".
+    return max(matches, key=len)
+
+
+def mission_hut_faction(model: str, rng: random.Random) -> str:
+    """The faction a hut belongs to, based on its visual style."""
+    keyword = _hut_keyword(model)
+    faction = MISSION_HUT_FACTIONS.get(keyword or "", "life")
+    if faction == "death" and rng.random() < 0.35:
+        # Some ruined huts hide demons instead of undead; never both.
+        return "death_demon"
+    return faction
+
+
+def choose_mission_hut(cat: Catalog, terrain: int,
+                       rng: random.Random,
+                       exclude: set[str] | None = None) -> Template | None:
+    """Pick a seer-hut model that matches the surrounding terrain.
+
+    The houseboat is the only water hut and is skipped because land missions
+    cannot be guarded by a walking stack.  ``exclude`` holds models already
+    used on this map so the set of huts stays varied.
+    """
+    candidates = [t for t in cat.of_type("seers_hut")
+                  if "houseboat" not in t.model.lower()]
+    if not candidates:
+        return None
+    preferred = []
+    for tmpl in candidates:
+        keyword = _hut_keyword(tmpl.model)
+        if keyword and terrain in MISSION_HUT_TERRAINS[keyword]:
+            preferred.append(tmpl)
+    pool = preferred or candidates
+    unused = [t for t in pool if t.model not in (exclude or ())]
+    if unused:
+        pool = unused
+    # The Point of Power model fits every terrain, so hold it back unless few
+    # other styles are available; otherwise it crowds out the themed huts.
+    specific = [t for t in pool if _hut_keyword(t.model) != "point of power"]
+    if specific and rng.random() < 0.8:
+        return rng.choice(specific)
+    return rng.choice(pool)
 
 
 # ---------------------------------------------------------------------------
@@ -422,6 +635,16 @@ class PlacedObject:
     x: int
     y: int
     level: int
+    footprint: tuple[int, int] | None = None
+
+
+def template_footprint(tmpl: Template) -> tuple[int, int] | None:
+    fp = getattr(tmpl, "footprint", None)
+    if fp and len(fp) >= 2:
+        width, height = int(fp[0]), int(fp[1])
+        if width > 0 and height > 0:
+            return width, height
+    return None
 
 
 class Placer:
@@ -439,13 +662,52 @@ class Placer:
 
     # -- space management --------------------------------------------------
     def reserve(self, x: int, y: int, level: int, radius: int) -> None:
-        # Use a square footprint.  Most H4 objects occupy a 2x2/3x3 block and
-        # a diamond reservation lets objects overlap at the corners.
+        # Square reservation around the anchor, used for armies and signs
+        # whose model footprint is not known.
         for dx in range(-radius, radius + 1):
             for dy in range(-radius, radius + 1):
                 nx, ny = x + dx, y + dy
                 if self.grid.in_bounds(nx, ny):
                     self.occupied.add((nx, ny, level))
+
+    def reserve_rect(self, x: int, y: int, level: int,
+                     width: int, height: int, margin: int = 0) -> None:
+        for dx in range(-margin, width + margin):
+            for dy in range(-margin, height + margin):
+                nx, ny = x + dx, y + dy
+                if self.grid.in_bounds(nx, ny):
+                    self.occupied.add((nx, ny, level))
+
+    def rect_free(self, x: int, y: int, level: int, width: int, height: int,
+                  *, water: bool = False, coast: bool = False) -> bool:
+        """Whether a ``width x height`` footprint anchored at ``x, y`` fits."""
+        touches_water = False
+        for dx in range(width):
+            for dy in range(height):
+                nx, ny = x + dx, y + dy
+                if not self.grid.in_bounds(nx, ny):
+                    return False
+                tile = self.grid.get(nx, ny, level)
+                if tile is None:
+                    return False
+                if tile == h4map.WATER_TERRAIN:
+                    if not water and not coast:
+                        return False
+                    touches_water = True
+                elif water:
+                    return False
+                if (nx, ny, level) in self.occupied:
+                    return False
+        if coast and not touches_water:
+            # A shoreline building needs water next to its footprint.
+            for dx in range(-1, width + 1):
+                for dy in range(-1, height + 1):
+                    nx, ny = x + dx, y + dy
+                    if (self.grid.in_bounds(nx, ny)
+                            and self.grid.get(nx, ny, level) == h4map.WATER_TERRAIN):
+                        return True
+            return False
+        return True
 
     def is_free(self, x: int, y: int, level: int, radius: int,
                 water: bool = False) -> bool:
@@ -471,8 +733,17 @@ class Placer:
     def find_spot(self, level: int, radius: int,
                   near: tuple[int, int] | None = None,
                   max_radius: int | None = None,
-                  predicate=None, *, water: bool = False
-                  ) -> tuple[int, int] | None:
+                  predicate=None, *, water: bool = False,
+                  footprint: tuple[int, int] | None = None,
+                  coast: bool = False) -> tuple[int, int] | None:
+        width, height = footprint if footprint else (0, 0)
+
+        def fits(x, y):
+            if footprint:
+                return self.rect_free(x, y, level, width, height,
+                                      water=water, coast=coast)
+            return self.is_free(x, y, level, radius, water=water)
+
         if near is None:
             pool = self.water.get(level) if water else self.land.get(level)
             pool = pool or []
@@ -480,7 +751,7 @@ class Placer:
                 x, y = self.rng.choice(pool)
                 if predicate and not predicate(x, y):
                     continue
-                if self.is_free(x, y, level, radius, water=water):
+                if fits(x, y):
                     return x, y
             return None
         nx, ny = near
@@ -495,33 +766,51 @@ class Placer:
         for x, y in candidates:
             if predicate and not predicate(x, y):
                 continue
-            if self.is_free(x, y, level, radius, water=water):
+            if fits(x, y):
                 return x, y
         return None
 
-    def find_adjacent(self, x: int, y: int, level: int,
-                      footprint: int = 1) -> tuple[int, int] | None:
-        """Find a free land cell just outside an object's footprint."""
-        ring = footprint + 1
-        for distance in (ring, ring + 1):
-            options = []
-            for dx in range(-distance, distance + 1):
-                for dy in range(-distance, distance + 1):
-                    if max(abs(dx), abs(dy)) != distance:
-                        continue
-                    nx, ny = x + dx, y + dy
-                    if self.grid.in_bounds(nx, ny) and self.is_free(nx, ny, level, 0):
-                        options.append((dx * dx + dy * dy, nx, ny))
-            if options:
-                options.sort()
-                return options[0][1], options[0][2]
-        return None
+    def find_adjacent(self, obj: PlacedObject) -> tuple[int, int] | None:
+        """Find a free land cell touching an object's footprint.
+
+        Guards are placed on an orthogonal access cell next to the footprint,
+        so the neutral stack really blocks the way to the object.
+        """
+        width, height = obj.footprint or (1, 1)
+        options = []
+        for dx in range(-1, width + 1):
+            for dy in range(-1, height + 1):
+                if 0 <= dx < width and 0 <= dy < height:
+                    continue
+                if dx not in (-1, width) and dy not in (-1, height):
+                    continue
+                nx, ny = obj.x + dx, obj.y + dy
+                if not self.grid.in_bounds(nx, ny):
+                    continue
+                if not self.grid.is_land(nx, ny, obj.level):
+                    continue
+                if (nx, ny, obj.level) in self.occupied:
+                    continue
+                # Favour edge neighbours over diagonal corners.
+                corner = (dx in (-1, width)) and (dy in (-1, height))
+                options.append((1 if corner else 0,
+                                (dx - width / 2) ** 2 + (dy - height / 2) ** 2,
+                                nx, ny))
+        if not options:
+            return None
+        options.sort()
+        return options[0][2], options[0][3]
 
     def add(self, raw: bytes, type_: str, x: int, y: int, level: int,
-            radius: int = 0) -> PlacedObject:
-        obj = PlacedObject(raw=raw, type=type_, x=x, y=y, level=level)
+            radius: int = 0,
+            footprint: tuple[int, int] | None = None) -> PlacedObject:
+        obj = PlacedObject(raw=raw, type=type_, x=x, y=y, level=level,
+                           footprint=footprint)
         self.objects.append(obj)
-        self.reserve(x, y, level, radius)
+        if footprint:
+            self.reserve_rect(x, y, level, footprint[0], footprint[1])
+        else:
+            self.reserve(x, y, level, radius)
         return obj
 
     def add_template(self, tmpl: Template, x: int, y: int, level: int,
@@ -532,7 +821,8 @@ class Placer:
             raw = patch_owner(raw, tmpl.owner_off, owner)
         if name is not None:
             raw = replace_string(raw, tmpl.name_off, name)
-        return self.add(raw, tmpl.type, x, y, level, radius)
+        return self.add(raw, tmpl.type, x, y, level, radius,
+                        footprint=template_footprint(tmpl))
 
     def distance_to_all(self, x: int, y: int,
                         points: list[tuple[int, int]]) -> float:

@@ -37,7 +37,7 @@ STRINGS = {
         "mode_classic": "Klasyczna",
         "mode_single_hero": "Jeden bohater",
         "mode_arena": "Arena",
-        "map_mode_hint": "Klasyczna i Jeden bohater mają miasta; Arena to szybki pojedynek bez miast z gotową armią.",
+        "map_mode_hint": "Klasyczna zawiera miasta; Jeden bohater to opcja trybu klasycznego, a Arena to szybki pojedynek bez miast z gotową armią.",
 
         "map_size": "Rozmiar mapy",
         "underground": "Podziemia",
@@ -132,6 +132,10 @@ STRINGS = {
         "generate_first": "Najpierw wygeneruj mapę.",
         "title_required": "Podaj tytuł mapy.",
         "filename_required": "Podaj nazwę pliku mapy.",
+        "filename_forbidden": "Nazwa pliku zawiera znak niedozwolony w systemie Windows: \\ / : * ? \" < > |",
+        "filename_trailing": "Nazwa pliku nie może kończyć się kropką ani spacją.",
+        "filename_reserved": "Ta nazwa pliku jest zarezerwowana przez system Windows.",
+        "filename_too_long": "Nazwa pliku jest zbyt długa.",
         "closing": "Zamykanie...",
     },
     "en": {
@@ -163,7 +167,7 @@ STRINGS = {
         "mode_classic": "Classic",
         "mode_single_hero": "Single hero",
         "mode_arena": "Arena",
-        "map_mode_hint": "Classic and Single hero include towns; Arena is a quick no-town mode with pre-built armies.",
+        "map_mode_hint": "Classic includes towns; Single hero is a Classic option, while Arena is a quick no-town duel with pre-built armies.",
 
         "map_size": "Map size",
         "underground": "Underground",
@@ -258,6 +262,10 @@ STRINGS = {
         "generate_first": "Generate a map first.",
         "title_required": "Enter the map title.",
         "filename_required": "Enter the map file name.",
+        "filename_forbidden": "The file name contains a character not allowed on Windows: \\ / : * ? \" < > |",
+        "filename_trailing": "The file name cannot end with a dot or space.",
+        "filename_reserved": "This file name is reserved by Windows.",
+        "filename_too_long": "The file name is too long.",
         "closing": "Closing...",
     },
 }

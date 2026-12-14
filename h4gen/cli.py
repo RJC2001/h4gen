@@ -60,7 +60,11 @@ def _build_config(args) -> GenerationConfig:
     if args.towns is not None:
         cfg.town_count = args.towns
     if args.map_mode:
-        cfg.map_mode = args.map_mode
+        if args.map_mode == "single_hero":
+            cfg.map_mode = "classic"
+            cfg.single_hero = True
+        else:
+            cfg.map_mode = args.map_mode
     if args.hero_level:
         cfg.hero_level_mode = args.hero_level
     if args.start_mines:

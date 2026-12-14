@@ -35,18 +35,23 @@ DIFFICULTY_LABELS = {
     4: ("Impossible", "Niemożliwy"),
 }
 TEMPLATES = (
-    "random", "corners", "diagonals", "plus", "circle", "symmetric_random",
-    "scattered", "custom",
+    "random", "corners", "diagonals", "plus", "circle", "diamond",
+    "cross", "edges", "ring", "star", "square", "clock",
+    "symmetric_random", "scattered", "custom",
 )
 TEMPLATE_LABELS = {
     "random": ("Random", "Losowy"),
     "corners": ("Corners", "Narożniki"),
     "diagonals": ("Diagonals", "Przekątne"),
-    "plus": ("Plus / sides", "Plus / boki"),
+    "plus": ("Plus", "Plus"),
     "circle": ("Circle", "Koło"),
-    "symmetric_random": ("Random symmetric", "Losowy symetryczny"),
-    "scattered": ("Scattered", "Rozproszony"),
-    "custom": ("Custom", "Własny"),
+    "diamond": ("Diamond", "Romb"),
+    "cross": ("Cross", "Krzyż"),
+    "edges": ("Edges", "Krawędzie"),
+    "ring": ("Ring", "Pierścień"),
+    "star": ("Star", "Gwiazda"),
+    "square": ("Square", "Kwadrat"),
+    "clock": ("Clock", "Zegar"),
 }
 WATER_MODES = ("random", "none", "normal", "islands", "percent")
 WATER_LABELS = {
@@ -62,6 +67,12 @@ MODE_LABELS = {
     "fun": ("High object density", "Duża liczba obiektów"),
 }
 FACTION_CHOICES = ("random", "life", "order", "death", "chaos", "nature", "might")
+WINDOWS_FORBIDDEN = '\\/:*?"<>|'
+WINDOWS_RESERVED = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
 HERO_CLASS_CHOICES = (
     "random",
     # The 11 starting classes.  Advanced classes are earned in game by
@@ -70,6 +81,24 @@ HERO_CLASS_CHOICES = (
     "archer", "druid", "lord", "mage", "barbarian",
 )
 
+
+
+def filename_errors(name: str) -> list[str]:
+    """Return machine-readable problems with a Windows file name."""
+    raw = str(name or "")
+    clean = raw.strip()
+    if not clean:
+        return ["required"]
+    errors: list[str] = []
+    if any(ch in raw for ch in WINDOWS_FORBIDDEN):
+        errors.append("forbidden")
+    if raw != raw.strip(" ") or clean.endswith("."):
+        errors.append("trailing")
+    if clean.split(".", 1)[0].strip().upper() in WINDOWS_RESERVED:
+        errors.append("reserved")
+    if len(clean) > 120:
+        errors.append("too_long")
+    return errors
 
 
 def _coerce_int(value: Any, default=None):
@@ -113,8 +142,9 @@ class GenerationConfig:
     description: str = ""
     notes: str = ""
 
-    # Olden Era style top-level map type: classic / single_hero / arena.
+    # Classic or compact arena.  Single hero is a Classic option, not a mode.
     map_mode: str = "classic"
+    single_hero: bool = False
 
     # map shape
     size: str = "random"                # key of SIZES or "random"
@@ -149,6 +179,13 @@ class GenerationConfig:
     decoration: str = "normal"          # none / sparse / normal / dense
     max_objects: Any = None
 
+    def __post_init__(self):
+        # Single hero used to be its own mode; normalise old configs to the
+        # Classic option so saved settings keep loading.
+        if self.map_mode == "single_hero":
+            self.map_mode = "classic"
+            self.single_hero = True
+
     def to_dict(self) -> dict:
         d = asdict(self)
         d["players"] = [p.to_dict() for p in self.players]
@@ -167,10 +204,19 @@ class GenerationConfig:
         errors: list[str] = []
         if not str(self.title or "").strip():
             errors.append("map title is required")
-        if not str(self.filename or "").strip():
-            errors.append("map file name is required")
-        if self.map_mode not in ("classic", "single_hero", "arena"):
+        messages = {
+            "required": "map file name is required",
+            "forbidden": 'map file name contains a character not allowed on '
+                         'Windows: \\ / : * ? " < > |',
+            "trailing": "map file name cannot end with a dot or space",
+            "reserved": "map file name is a reserved Windows device name",
+            "too_long": "map file name is too long",
+        }
+        errors.extend(messages[code] for code in filename_errors(self.filename))
+        if self.map_mode not in ("classic", "arena"):
             errors.append(f"unknown map mode: {self.map_mode!r}")
+        if self.single_hero and self.map_mode == "arena":
+            errors.append("single-hero cannot be combined with an arena map")
         if self.size not in (*SIZES, "random"):
             errors.append(f"unknown map size: {self.size!r}")
         if self.underground not in ("yes", "no", "random"):
@@ -321,17 +367,20 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         monster_strength = float(monster_strength)
 
     arena_mode = cfg.map_mode == "arena"
-    single_hero = cfg.map_mode == "single_hero"
+    # Backwards compatibility with older saved settings that had a separate
+    # single-hero mode.
+    single_hero = bool(cfg.single_hero) or cfg.map_mode == "single_hero"
 
     hero_level = 1
     if cfg.hero_level_mode == "random" and not arena_mode:
         hero_level = rng.randint(1, 4)
 
     if arena_mode:
+        size = SIZES["small"]
         levels = 1
         template_forced = "corners"
-        water = "islands"
-        water_percent = 46
+        water = "none"
+        water_percent = 0
         player_count = 2
         human_count = 1
         difficulty = 2 if cfg.difficulty == "auto" else int(cfg.difficulty)
@@ -480,7 +529,9 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     template = template_forced or cfg.template
     if template == "random":
         template = _rand_choice(rng, [
-            "corners", "plus", "circle", "symmetric_random", "scattered",
+            "corners", "diagonals", "plus", "circle", "diamond", "cross",
+            "edges", "ring", "star", "square", "clock",
+            "symmetric_random", "scattered",
         ])
 
     title = cfg.title.strip()
