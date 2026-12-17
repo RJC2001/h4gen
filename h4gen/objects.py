@@ -29,6 +29,12 @@ FACTION_WORDS = {
 # The 11 base classes and the factions that can start with them.  A hero's
 # class follows from the chosen portrait, so random classes are rolled inside
 # the player's faction instead of across all 577 portraits.
+CLASS_IDS = {
+    "knight": 0, "priest": 1, "lord": 2, "mage": 3, "death_knight": 4,
+    "necromancer": 5, "thief": 6, "sorcerer": 7, "archer": 8, "druid": 9,
+    "barbarian": 10,
+}
+
 FACTION_CLASSES = {
     "life": ("knight", "priest"),
     "order": ("lord", "mage"),
@@ -211,9 +217,10 @@ def hero_bytes(
 ) -> bytes:
     """Build a hero record from a catalog template.
 
-    The real class is derived by the game from the portrait index into its
-    hero roster, so a concrete class means picking a portrait of that class.
-    Byte 4 of the record is the hero's starting level, not the class.
+    Byte 4 of the record is the class (0 knight ... 10 barbarian), byte 5
+    the gender (1 male, 0 female) and byte 6 the starting level.  A chosen
+    portrait must come with the class and gender of that portrait: a
+    portrait with gender 255 shows as a tombstone in the game.
     """
     if tmpl.hero_off is None or tmpl.hero_len is None:
         return b""
@@ -221,7 +228,9 @@ def hero_bytes(
     if len(hb) < 8:
         return bytes(hb)
     struct.pack_into("<h", hb, 2, -1)       # random portrait by default
-    hb[4] = max(1, min(10, int(level)))     # starting level
+    hb[4] = 255                             # random class
+    hb[5] = 255                             # random gender
+    hb[6] = int(level) if int(level) > 1 else 0
     chosen = (class_name or "random").strip().lower().replace(" ", "_")
     if chosen == "random" and roster:
         pool_classes = FACTION_CLASSES.get(faction or "", ())
@@ -240,6 +249,8 @@ def hero_bytes(
             pool = fresh or candidates
             portrait, info = rng.choice(pool) if rng else pool[0]
             struct.pack_into("<h", hb, 2, portrait)
+            hb[4] = CLASS_IDS.get(chosen, 255)
+            hb[5] = 0 if info.get("sex", "").lower() == "female" else 1
             if not name:
                 name = info["name"]
             if used_portraits is not None:

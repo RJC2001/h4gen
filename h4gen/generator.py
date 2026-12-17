@@ -139,16 +139,21 @@ def _hero_template(catalog: Catalog, rng: random.Random) -> Template | None:
     return rng.choice(plain or pool) if pool else None
 
 
-def hero_record(tmpl: Template, cls: str | None, level: int = 1) -> bytes:
+def hero_record(tmpl: Template, cls: str | None, level: int = 1,
+                rng: random.Random | None = None) -> bytes:
     """A hero with a random portrait and the given class (``None`` = any).
 
-    Byte 4 is the class, byte 5 the gender (255 = random) and byte 6 the
-    starting level (0 = the default level 1), as in the installed maps.
+    Byte 4 is the class, byte 5 the gender (1 male, 0 female) and byte 6 the
+    starting level (0 = the default level 1), as in the installed maps.  The
+    original maps leave both class and gender at 255 for a fully random
+    hero, and always pair a chosen class with a chosen gender; a class with
+    gender 255 is never seen there, so it is not written either.
     """
     hb = bytearray(tmpl.raw[tmpl.hero_off:tmpl.hero_off + tmpl.hero_len])
     struct.pack_into("<h", hb, 2, -1)
-    hb[4] = HERO_CLASS_IDS.get(cls, 255) if cls else 255
-    hb[5] = 255
+    class_id = HERO_CLASS_IDS.get(cls, 255) if cls else 255
+    hb[4] = class_id
+    hb[5] = 255 if class_id == 255 else (rng.randint(0, 1) if rng else 1)
     hb[6] = level if level > 1 else 0
     bio, _ = _hero_string_offsets(bytes(hb))
     _set_hero_string(hb, bio, "")
@@ -569,7 +574,7 @@ class Builder:
         if cls in (None, "", "random"):
             cls = None if spec.get("random_town") else self.rng.choice(
                 FACTION_CLASSES.get(faction, ("knight",)))
-        hero = hero_record(tmpl, cls, 1 if arena else self.rc.hero_level)
+        hero = hero_record(tmpl, cls, 1 if arena else self.rc.hero_level, self.rng)
         if arena:
             stacks = arena_starting_army(faction, self.rng)
         elif spec.get("random_town"):
