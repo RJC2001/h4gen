@@ -20,9 +20,10 @@ from pathlib import Path
 from . import h4map
 from .h4map import R, row_ranges
 
-CATALOG_VERSION = 7
+CATALOG_VERSION = 9
 FOOTPRINT_VERSION = 1
 ROSTER_VERSION = 2
+ARTIFACT_LEVELS_VERSION = 1
 
 COMMON_GAME_DIRS = [
     r"C:\Program Files\GOG Galaxy\Games\HoMM 4 Complete",
@@ -277,6 +278,7 @@ class Template:
     hero_len: int | None = None
     footprint: list[int] | None = None   # [width, height] from adv_object.*.h4d
     artifact_id: int | None = None       # index into the game's artifact table
+    artifact_level: str = ""             # Treasure/Minor/Major/Relic/Divine/Fragment
 
     def to_json(self) -> dict:
         d = asdict(self)
@@ -492,6 +494,96 @@ def load_footprints(game_dir: str, app_data_dir: str) -> dict[str, list[int]]:
     return models
 
 
+def _decode_h4_table(raw: bytes) -> list[dict]:
+    """Decode a ``table.*.h4d`` file into rows of string columns."""
+    if len(raw) < 10:
+        return []
+    off = 8
+    ncol = struct.unpack_from("<H", raw, off)[0]
+    off += 2
+    columns = []
+    for _ in range(ncol):
+        if off + 2 > len(raw):
+            return []
+        n = struct.unpack_from("<H", raw, off)[0]
+        off += 2
+        columns.append(raw[off:off + n].decode("latin-1"))
+        off += n
+    rows = []
+    while off + 2 <= len(raw):
+        fields = struct.unpack_from("<H", raw, off)[0]
+        off += 2
+        if fields == 0 or fields > ncol:
+            break
+        values = []
+        try:
+            for _ in range(fields):
+                n = struct.unpack_from("<H", raw, off)[0]
+                off += 2
+                if off + n > len(raw):
+                    raise ValueError
+                values.append(raw[off:off + n].decode("latin-1"))
+                off += n
+        except (struct.error, ValueError):
+            break
+        rows.append(dict(zip(columns, values)))
+    return rows
+
+
+def extract_artifact_levels(game_dir: str) -> dict[str, str]:
+    """Map artifact keywords to the game's own Treasure/Minor/... level."""
+    root = Path(game_dir) / "Data"
+    if not root.is_dir():
+        return {}
+    order = ["updates.h4r", "x2_override.h4r", "x2.h4r", "storm.h4r",
+             "heroes4.h4r"]
+    levels: dict[str, str] = {}
+    for name in order:
+        archive = root / name
+        if not archive.exists():
+            continue
+        try:
+            entries = list(h4r_entries(archive))
+        except Exception:
+            continue
+        for entry_name, alias, payload in entries:
+            if alias or entry_name.lower() != "table.artifacts.h4d":
+                continue
+            try:
+                rows = _decode_h4_table(gzip.decompress(payload))
+            except Exception:
+                continue
+            for row in rows:
+                keyword = (row.get("Keyword") or "").strip().lower()
+                level = (row.get("Level") or "").strip()
+                if keyword and level and keyword not in levels:
+                    levels[keyword] = level
+        if levels:
+            break
+    return levels
+
+
+def load_artifact_levels(game_dir: str, app_data_dir: str) -> dict[str, str]:
+    cache = Path(app_data_dir) / "artifact_levels.json"
+    if cache.exists():
+        try:
+            data = json.loads(cache.read_text(encoding="utf-8"))
+            if (data.get("version") == ARTIFACT_LEVELS_VERSION
+                    and data.get("levels")):
+                return data["levels"]
+        except Exception:
+            pass
+    levels = extract_artifact_levels(game_dir)
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(
+            {"version": ARTIFACT_LEVELS_VERSION, "levels": levels},
+            ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return levels
+
+
 def artifact_id_from_raw(raw: bytes) -> int | None:
     """Return the numeric artifact id stored in a placed map object.
 
@@ -516,10 +608,15 @@ def artifact_id_from_raw(raw: bytes) -> int | None:
 
 
 def scan_catalog(root: str | os.PathLike, progress=None,
-                 footprints: dict[str, list[int]] | None = None) -> Catalog:
-    files = list(iter_map_files(root))
+                 footprints: dict[str, list[int]] | None = None,
+                 artifact_levels: dict[str, str] | None = None) -> Catalog:
+    # Maps written by this generator (the OpenCode test folder) must never
+    # feed back into the catalog.
+    files = [f for f in iter_map_files(root)
+             if "opencode" not in {p.lower() for p in Path(f).parts}]
     cat = Catalog()
     seen: dict[tuple, int] = {}
+    artifact_levels = artifact_levels or {}
 
     def keep(key, cap=1):
         n = seen.get(key, 0)
@@ -580,17 +677,17 @@ def scan_catalog(root: str | os.PathLike, progress=None,
                         continue
                 cat.add(Template(**base))
             elif t == "decorative":
-                prefix = _decor_prefix(model)
-                if prefix not in _DECOR_KEEP:
-                    continue
-                if not keep(("decor", prefix, terrain), cap=5):
+                # One record per model: the generator chooses models by the
+                # terrain they are used on (see knowledge.affinity).
+                if not keep(("decor", model.lower())):
                     continue
                 cat.add(Template(**base))
             elif t == "artifact":
                 if not keep(("artifact", o.get("major"), o.get("minor"))):
                     continue
                 aid = artifact_id_from_raw(base["raw"])
-                cat.add(Template(**base, artifact_id=aid))
+                level = artifact_levels.get((o.get("major") or "").lower(), "")
+                cat.add(Template(**base, artifact_id=aid, artifact_level=level))
             elif t == "random_monster":
                 if not keep(("random_monster", o.get("major"), o.get("minor"))):
                     continue
@@ -625,7 +722,8 @@ def load_or_scan_catalog(game_dir: str, app_data_dir: str, *,
         except Exception:
             pass
     cat = scan_catalog(root, progress=progress,
-                       footprints=load_footprints(game_dir, app_data_dir))
+                       footprints=load_footprints(game_dir, app_data_dir),
+                       artifact_levels=load_artifact_levels(game_dir, app_data_dir))
     try:
         cp.parent.mkdir(parents=True, exist_ok=True)
         cp.write_text(json.dumps(cat.to_json(), ensure_ascii=False), encoding="utf-8")

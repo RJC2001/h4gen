@@ -17,6 +17,11 @@ FACTION_SYLLABLES = {
                ["wood", "grove", "glen", "hollow", "leaf", "brook", "dell", "copse"]),
     "might": (["Iron", "Stone", "War", "Grim", "Red", "Boulder", "Battle", "Storm"],
               ["hold", "keep", "fort", "crag", "peak", "march", "gate", "watch"]),
+    # A random town may become any faction, so its name must fit them all.
+    "random": (["River", "High", "North", "Old", "Fair", "Cold", "Long", "West",
+                "East", "South", "Hill", "Lake"],
+               ["ford", "stead", "bridge", "wick", "ton", "mere", "holm", "field",
+                "port", "dale", "by", "cross"]),
 }
 
 TITLE_A = [
@@ -59,6 +64,12 @@ def victory_text(language: str = "pl") -> str:
     return "Capture all towns and defeat all enemy heroes."
 
 
+def welcome_text(language: str = "pl") -> str:
+    if language == "pl":
+        return "Powodzenia!"
+    return "Good luck!"
+
+
 def loss_text(language: str = "pl") -> str:
     if language == "pl":
         return "Utrata wszystkich miast i bohaterów."
@@ -71,31 +82,50 @@ def arena_victory_text(language: str = "pl") -> str:
     return "Defeat your opponent in the arena."
 
 
-def mission_texts(language: str = "pl") -> dict[str, str]:
-    """Short localized strings used by the one-time mission huts."""
+def mission_texts(language: str = "pl") -> dict:
+    """Short localized strings used by the one-time mission huts.
+
+    The reward sentence depends on the single reward category, so a unit
+    reward reads as creatures joining out of gratitude rather than as a person
+    handing them over.
+    """
     if language == "pl":
         return {
             "title": "Misja",
-            "quest": "Pokonaj strażników w pobliżu tej chaty.",
-            "intro": "Pustelnik prosi o oczyszczenie okolicy ze strażników.",
+            "quest": "Pokonaj strażników w pobliżu tego miejsca.",
+            "intro": "Mieszkańcy proszą o oczyszczenie okolicy ze strażników.",
             "waiting": "Strażnicy wciąż stoją na posterunku.",
             "guard": "Strażnicy tego miejsca zostali pokonani.",
-            "final": ("Pustelnik dziękuje i przekazuje obiecaną nagrodę. "
-                      "Tej misji nie można powtórzyć."),
-            "reward": ("Strażnicy zostali pokonani. Pustelnik przekazuje "
-                       "obiecaną nagrodę."),
+            "final": "Mieszkańcy dziękują za pomoc.",
+            "rewards": {
+                "resources": ("Strażnicy zostali pokonani. W nagrodę "
+                              "otrzymujesz surowce."),
+                "artifact": ("Strażnicy zostali pokonani. W nagrodę "
+                             "otrzymujesz artefakt."),
+                "units": ("Strażnicy zostali pokonani. Wdzięczne stworzenia "
+                          "dołączają do Twojej armii."),
+                "experience": ("Strażnicy zostali pokonani. Zdobywasz "
+                               "doświadczenie."),
+            },
         }
     return {
         "title": "Mission",
-        "quest": "Defeat the guardians near this hut.",
-        "intro": ("The hut keeper asks you to clear the guardians that "
-                  "have taken over the surrounding area."),
+        "quest": "Defeat the guardians near this place.",
+        "intro": ("The inhabitants ask you to clear the guardians that have "
+                  "taken over the surrounding area."),
         "waiting": "The guardians are still standing.",
         "guard": "The guardians of this place have been defeated.",
-        "final": ("The hut keeper thanks you and hands over the promised "
-                  "reward. This mission cannot be repeated."),
-        "reward": "The guardians are gone. The hut keeper hands over the promised reward.",
+        "final": "The inhabitants thank you for your help.",
+        "rewards": {
+            "resources": ("The guardians are gone. Your reward is a supply "
+                          "of resources."),
+            "artifact": ("The guardians are gone. Your reward is an artifact."),
+            "units": ("The guardians are gone. Grateful creatures join your "
+                      "army."),
+            "experience": ("The guardians are gone. You gain experience."),
+        },
     }
+
 
 
 def default_description(language: str = "pl") -> str:

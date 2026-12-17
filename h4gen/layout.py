@@ -35,15 +35,18 @@ def visual_anchors(template: str, count: int,
     if count <= 0:
         return []
     if template == "scattered":
+        # Random starts, spread out: each new start is the best of many random
+        # candidates (farthest from the others and from the map edge).
         points: list[tuple[float, float]] = []
-        attempts = 0
-        while len(points) < count and attempts < count * 400:
-            attempts += 1
-            p = (rng.uniform(0.12, 0.88), rng.uniform(0.12, 0.88))
-            if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 >= 0.09 ** 2
-                   for q in points):
-                points.append(p)
-        return points[:count]
+        for _ in range(count):
+            best, best_d = None, -1.0
+            for _ in range(60):
+                p = (rng.uniform(0.14, 0.86), rng.uniform(0.14, 0.86))
+                d = min([math.dist(p, q) for q in points] or [1.0])
+                if d > best_d:
+                    best, best_d = p, d
+            points.append(best)
+        return points
     if template == "symmetric_random":
         base = max(1, (count + 1) // 2)
         points = [(rng.uniform(0.18, 0.82), rng.uniform(0.18, 0.82))
@@ -103,6 +106,32 @@ def visual_anchors(template: str, count: int,
                 points.append((b - (b - a) * f, b))
             else:
                 points.append((a, b - (b - a) * f))
+        return points
+    if template == "lines":
+        # Two facing lines: players alternate between the top and bottom edge.
+        top = (count + 1) // 2
+        bottom = count - top
+        points = []
+        for i in range(count):
+            row, k = (0, i // 2) if i % 2 == 0 else (1, i // 2)
+            n = top if row == 0 else bottom
+            u = 0.5 if n == 1 else 0.2 + 0.6 * k / (n - 1)
+            if row == 1:
+                u = 1.0 - u
+            points.append((u, 0.17 if row == 0 else 0.83))
+        return points
+    if template == "pairs":
+        # Neighbours in pairs around the map, every start equally far from
+        # the centre; good for two-player teams.
+        groups = (count + 1) // 2
+        points = []
+        for i in range(count):
+            g, side = divmod(i, 2)
+            angle = -math.pi / 2 + 2.0 * math.pi * g / max(groups, 1)
+            if count > 1 and not (count % 2 and g == groups - 1):
+                angle += -0.32 if side == 0 else 0.32
+            ux, uy = math.cos(angle), math.sin(angle)
+            points.append((0.5 + ux * 0.36, 0.5 + uy * 0.36))
         return points
     if template == "clock":
         # Six clock positions, starting at noon and going clockwise.

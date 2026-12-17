@@ -44,6 +44,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\dist\h4gen.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion isreadme
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\maps\Claude\*.h4c"; DestDir: "{app}\maps\Claude"; Flags: ignoreversion
+Source: "..\maps\OpenCode\*.h4c"; DestDir: "{app}\maps\OpenCode"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\h4gen"; Filename: "{app}\h4gen.exe"

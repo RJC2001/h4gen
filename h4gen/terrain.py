@@ -42,12 +42,37 @@ LAND_OVER_WATER_SETS = (5, 6, 7, 8, 9)
 LAND_OVER_LAND_SETS = (15, 16, 17, 18, 19)
 WET_BASE_TERRAINS = (3, 9, 11)  # swamp, river, ice
 
-# Storage-grid neighbours of a tile in screen order north, north-east, east,
-# south-east, south, south-west, west, north-west.
+# Storage-grid neighbours of a tile in the order the transition corner code
+# expects: north, north-east, east, south-east, south, south-west, west,
+# north-west.  The mask file numbers the corners east, south, west, north;
+# the diagonal neighbours therefore sit on the matching corner and the four
+# straight neighbours on the edge between two corners.  Verified against the
+# transitions stored in the installed maps.
 _NEIGHBOUR_OFFSETS = (
     (-1, -1), (-1, 0), (-1, 1), (0, 1),
     (1, 1), (1, 0), (1, -1), (0, -1),
 )
+
+# Drawing order at borders: a higher-priority terrain is painted over the edge
+# of a lower one, exactly as the game's transition calculator evaluates them.
+TERRAIN_PRIORITY = {
+    0: 0,   # water
+    1: 1,   # grass
+    2: 2,   # rough
+    3: 3,   # swamp
+    4: 4,   # volcanic
+    5: 5,   # snow
+    6: 6,   # sand
+    7: 7,   # dirt
+    8: 8,   # subterranean
+    9: 0,   # river behaves like water
+    10: 4,  # lava is a volcanic variant
+    11: 5,  # ice is a snow variant
+}
+
+
+def _is_waterish(terrain: int) -> bool:
+    return TERRAIN_PRIORITY.get(terrain, 0) == 0
 
 # Which surface terrain looks natural for each faction.  Derived from the
 # town/terrain co-occurrence statistics of the 110 installed maps.
@@ -113,20 +138,17 @@ def _corner_code(nb: dict[str, bool]) -> int:
 def _mask_ids(code: int) -> list[int]:
     """Mask ids that together paint ``code``.
 
-    A single mask exists for most corner patterns.  The editor falls back to
-    one mask per covered corner when a pattern is missing; do the same so a
-    diagonal-only corner (digit 4) does not drop the whole border.
+    Every mask set contains the same 93 codes, so the exact code is normally
+    available.  When it is not, the editor stores one mask per covered corner;
+    do the same.  Digit 4 (a diagonal-only corner) is a real code and must not
+    be folded into 0, otherwise the corner is left unpainted.
     """
-    reduced = code
-    for place in (1000, 100, 10, 1):
-        value = code // place % 10
-        reduced += (0 if value == 4 else value) * place
-    index = TRANSITION_INDEX.get(reduced)
+    index = TRANSITION_INDEX.get(code)
     if index is not None:
         return [index]
     ids = []
     for place in (1000, 100, 10, 1):
-        digit = reduced // place % 10
+        digit = code // place % 10
         if not digit:
             continue
         corner = TRANSITION_INDEX.get(digit * place)
@@ -142,20 +164,26 @@ def _tile_hash(x: int, y: int, terrain: int) -> int:
 def _tile_transitions(grid: "TerrainMap", x: int, y: int, level: int) -> list[tuple[int, int, int, int]]:
     """Transitions the editor would store for one tile.
 
-    Every neighbouring terrain that differs from this tile is painted over the
-    tile's edge through a mask.  At a coastline both sides are stored: the land
-    spills onto the water tile and the water spills onto the land tile, which
-    gives the soft two-sided shore of the hand-made maps.
+    A terrain is painted over this tile's edge through a mask when it has a
+    higher priority than the tile's own terrain.  At a coastline both sides are
+    stored: the land spills onto the water tile and the water spills onto the
+    land tile, which gives the soft two-sided shore of the hand-made maps.
+    Lower-priority land terrains are left to the neighbouring tile, so a border
+    is stored once instead of twice.
     """
     base = grid.get(x, y, level)
     if base is None:
         return []
+    base_priority = TERRAIN_PRIORITY.get(base, 0)
     covers: set[int] = set()
     for (dx, dy) in _NEIGHBOUR_OFFSETS:
         if not grid.in_bounds(x + dx, y + dy):
             continue
         other = grid.get(x + dx, y + dy, level)
-        if other is not None and other != base:
+        if other is None or other == base:
+            continue
+        if (_is_waterish(base) or _is_waterish(other)
+                or TERRAIN_PRIORITY.get(other, 0) > base_priority):
             covers.add(other)
     if not covers:
         return []
@@ -168,16 +196,15 @@ def _tile_transitions(grid: "TerrainMap", x: int, y: int, level: int) -> list[tu
             if grid.in_bounds(x + dx, y + dy) else None)
 
     result: list[tuple[int, int, int, int]] = []
-    # Water first, then land terrains in priority order, so land edges paint
-    # over the water and never the other way round.
-    for cover in sorted(covers, key=lambda t: (t != WATER_TERRAIN, t)):
+    # Lowest priority first, so the strongest terrain edge ends up on top.
+    for cover in sorted(covers, key=lambda t: (TERRAIN_PRIORITY.get(t, 0), t)):
         nb = {key: value == cover for key, value in neighbours.items()}
         code = _corner_code(nb)
         if code == 0:
             continue
-        if base == WATER_TERRAIN:
+        if _is_waterish(base) and not _is_waterish(cover):
             group = LAND_OVER_WATER_SETS
-        elif cover == WATER_TERRAIN:
+        elif _is_waterish(cover):
             group = (LAND_OVER_WATER_SETS if base in WET_BASE_TERRAINS
                      else WATER_OVER_LAND_SETS)
         else:
@@ -378,11 +405,13 @@ def generate_terrain(
     seed: int,
     water_mode: str = "normal",
     caves: bool = True,
+    min_land_cells: int = 0,
 ) -> TerrainMap:
     """Create a connected land mass (surface) and optional cave levels.
 
     ``normal`` keeps one main continent; ``islands`` deliberately keeps
     several sizeable archipelagos; ``none`` forces a full land map.
+    ``min_land_cells`` guarantees room for the requested towns and heroes.
     """
     rng = random.Random(seed ^ 0x5A17C3)
     rows = row_ranges(size)
@@ -444,6 +473,11 @@ def generate_terrain(
                 values.append((v, x, y))
             values.sort(key=lambda item: item[0])
             water_count = int(round(len(values) * max(0, min(100, water_percent)) / 100.0))
+            # Keep enough land for starting towns, heroes and the object
+            # network even when the percentage is set very high.  A little
+            # extra is kept back because pruning removes detached fragments.
+            keep = max(200, int(min_land_cells * 1.2))
+            water_count = min(water_count, max(0, len(values) - keep))
             water: set[tuple[int, int]] = set()
             for _, x, y in values:
                 if len(water) >= water_count:
@@ -457,6 +491,16 @@ def generate_terrain(
                 _prune_components(grid, level, min_size=12, keep_ratio=0.0)
             else:
                 _prune_components(grid, level, min_size=0, keep_ratio=2.0)
+            # Pruning can remove more than planned on a very wet map.  Turn
+            # the most land-like water cells back into land until the map can
+            # hold the required towns and heroes.
+            land_count = len(grid.land_cells(level))
+            for _, x, y in reversed(values):
+                if land_count >= min_land_cells:
+                    break
+                if cells.get((x, y)) == WATER_TERRAIN:
+                    cells[(x, y)] = 1
+                    land_count += 1
         else:
             # Underground: mostly open cavern, with some dirt patches.  There
             # is no meaningful "water" underground, so water terrain is used

@@ -1192,6 +1192,7 @@ def build_map_bytes(
     expansion: int = 2,
     flag_a: bool = False,
     flag_b: bool = False,
+    timed_events: list[bytes] | None = None,
 ) -> bytes:
     objects = objects or []
     if teams is None:
@@ -1214,7 +1215,10 @@ def build_map_bytes(
         teams=teams, notes=notes, loss=loss, victory=victory,
         flag_a=flag_a, flag_b=flag_b,
     )
-    out += empty_global_events()
+    if timed_events:
+        out += p16(len(timed_events)) + b"".join(timed_events) + p16(0) * 3
+    else:
+        out += empty_global_events()
     out += empty_obelisks()
     out += encode_player_data([p["color"] for p in players])
     out += encode_allowed_default()
@@ -1243,6 +1247,24 @@ def save_map(path, **kwargs) -> bytes:
     with open(path, "wb") as f:
         f.write(blob)
     return payload
+
+
+def rename_map(path, name: str) -> None:
+    """Replace only the map's header name, keeping every other byte intact."""
+    payload = bytearray(unpack(path))
+    version = struct.unpack_from("<H", payload, 0)[0]
+    off = 2
+    if version >= 28:
+        off += 2
+    off += 2 + 1 + 4          # size, levels, seed
+    players = payload[off]
+    off += 1 + players * 5    # per-player colour/playable/unknown/town fields
+    old_len = struct.unpack_from("<H", payload, off)[0]
+    encoded = ps16(name)
+    payload[off:off + 2 + old_len] = encoded
+    blob = wrap_gzip(bytes(payload))
+    with open(path, "wb") as f:
+        f.write(blob)
 
 
 def default_tile(terrain: int = 1, subtype: int = 0) -> dict:

@@ -33,6 +33,8 @@ def _build_config(args) -> GenerationConfig:
         cfg.title = args.title
     if args.filename is not None:
         cfg.filename = args.filename
+    if args.language:
+        cfg.language = args.language
     if args.description is not None:
         cfg.description = args.description
     if args.notes is not None:
@@ -89,7 +91,8 @@ def _build_config(args) -> GenerationConfig:
 def _output_path(args, cfg: GenerationConfig, game_dir: str) -> str:
     base_name = sanitize_filename(cfg.filename or cfg.title)
     if not base_name:
-        raise ValueError("a map title or file name is required")
+        seed = cfg.seed if isinstance(cfg.seed, int) else 0
+        base_name = f"h4gen_{seed & 0xFFFFFFFF:08X}"
     if args.out:
         out = Path(args.out)
         if out.is_dir() or str(args.out).endswith(("\\", "/")):
@@ -190,6 +193,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--seed", type=int)
     g.add_argument("--title")
     g.add_argument("--filename")
+    g.add_argument("--language", choices=["pl", "en"])
     g.add_argument("--description")
     g.add_argument("--notes")
     g.add_argument("--size", choices=[*SIZES, "random"])

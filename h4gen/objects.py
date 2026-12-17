@@ -55,6 +55,41 @@ WATER_OBJECT_TYPES = {
 # concrete army into the map.
 GUARD_LEVELS = ("level_1", "level_2", "level_3", "level_4")
 
+# Which guard tier protects which mine.  Tier 0 is the editor's level 1.
+MINE_GUARD_TIERS = {
+    "sawmill": 0,
+    "ore pit": 0,
+    "alchemists lab": 1,
+    "sulfur": 1,
+    "gem": 1,
+    "crystal": 1,
+    "gold": 2,
+}
+
+# Artifact levels come from the game's own table.Artifacts.h4d.  Treasure and
+# potions are basic finds, Relic/Divine finds need the strongest guards.
+ARTIFACT_GUARD_TIERS = {
+    "item": 0,
+    "treasure": 0,
+    "minor": 1,
+    "major": 2,
+    "fragment": 2,
+    "relic": 3,
+    "divine": 3,
+}
+
+
+def mine_guard_tier(model: str) -> int:
+    text = (model or "").lower()
+    for keyword, tier in MINE_GUARD_TIERS.items():
+        if keyword in text:
+            return tier
+    return 0
+
+
+def artifact_guard_tier(level: str) -> int | None:
+    return ARTIFACT_GUARD_TIERS.get((level or "").strip().lower())
+
 
 WATER_MODEL_PREFIXES = {"water objects", "rocks.water", "water"}
 
@@ -636,6 +671,8 @@ class PlacedObject:
     y: int
     level: int
     footprint: tuple[int, int] | None = None
+    model: str = ""
+    tmpl: Template | None = None
 
 
 def template_footprint(tmpl: Template) -> tuple[int, int] | None:
@@ -652,6 +689,9 @@ class Placer:
         self.grid = grid
         self.rng = rng
         self.occupied: set[tuple[int, int, int]] = set()
+        # Cells touching an object's footprint.  Keeping them free guarantees
+        # the editor's yellow access side is never walled in by another object.
+        self.access: set[tuple[int, int, int]] = set()
         self.objects: list[PlacedObject] = []
         self.land = {lvl: grid.land_cells(lvl) for lvl in range(grid.levels)}
         self.water = {
@@ -679,7 +719,8 @@ class Placer:
                     self.occupied.add((nx, ny, level))
 
     def rect_free(self, x: int, y: int, level: int, width: int, height: int,
-                  *, water: bool = False, coast: bool = False) -> bool:
+                  *, water: bool = False, coast: bool = False,
+                  allow_access: bool = False) -> bool:
         """Whether a ``width x height`` footprint anchored at ``x, y`` fits."""
         touches_water = False
         for dx in range(width):
@@ -697,6 +738,8 @@ class Placer:
                 elif water:
                     return False
                 if (nx, ny, level) in self.occupied:
+                    return False
+                if not allow_access and (nx, ny, level) in self.access:
                     return False
         if coast and not touches_water:
             # A shoreline building needs water next to its footprint.
@@ -726,7 +769,8 @@ class Placer:
                         return False
         for dx in range(-radius, radius + 1):
             for dy in range(-radius, radius + 1):
-                if (x + dx, y + dy, level) in self.occupied:
+                key = (x + dx, y + dy, level)
+                if key in self.occupied or key in self.access:
                     return False
         return True
 
@@ -805,15 +849,28 @@ class Placer:
 
     def add(self, raw: bytes, type_: str, x: int, y: int, level: int,
             radius: int = 0,
-            footprint: tuple[int, int] | None = None) -> PlacedObject:
+            footprint: tuple[int, int] | None = None,
+            *, model: str = "", tmpl: Template | None = None) -> PlacedObject:
         obj = PlacedObject(raw=raw, type=type_, x=x, y=y, level=level,
-                           footprint=footprint)
+                           footprint=footprint, model=model, tmpl=tmpl)
         self.objects.append(obj)
         if footprint:
             self.reserve_rect(x, y, level, footprint[0], footprint[1])
+            self._mark_access(x, y, level, footprint[0], footprint[1])
         else:
             self.reserve(x, y, level, radius)
         return obj
+
+    def _mark_access(self, x: int, y: int, level: int,
+                     width: int, height: int) -> None:
+        """Reserve the ring around a footprint so its entrance stays open."""
+        for dx in range(-1, width + 1):
+            for dy in range(-1, height + 1):
+                if 0 <= dx < width and 0 <= dy < height:
+                    continue
+                nx, ny = x + dx, y + dy
+                if self.grid.in_bounds(nx, ny):
+                    self.access.add((nx, ny, level))
 
     def add_template(self, tmpl: Template, x: int, y: int, level: int,
                      *, owner: int | None = None, name: str | None = None,
@@ -824,7 +881,8 @@ class Placer:
         if name is not None:
             raw = replace_string(raw, tmpl.name_off, name)
         return self.add(raw, tmpl.type, x, y, level, radius,
-                        footprint=template_footprint(tmpl))
+                        footprint=template_footprint(tmpl),
+                        model=tmpl.model, tmpl=tmpl)
 
     def distance_to_all(self, x: int, y: int,
                         points: list[tuple[int, int]]) -> float:

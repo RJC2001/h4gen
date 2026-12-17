@@ -78,10 +78,11 @@ def validate_map(path: str) -> list[str]:
                 # A normal map is dominated by one continent.  An archipelago
                 # (islands water mode) may instead be a handful of sizeable
                 # pieces; only flag fragmentation when the pieces are small.
-                archipelago = (
-                    len(comps) >= 2
-                    and largest >= land_total * 0.15
-                    and len(comps[1]) >= largest * 0.4
+                surface_total = sum(1 for _ in grid.iter_cells(0))
+                water_share = (1 - land_total / surface_total) if surface_total else 0
+                archipelago = len(comps) >= 2 and (
+                    water_share >= 0.3
+                    or (largest >= land_total * 0.15 and len(comps[1]) >= largest * 0.4)
                 )
                 if not archipelago and largest < max(50, land_total * 0.7):
                     issues.append("surface land is highly fragmented")
@@ -105,7 +106,7 @@ def validate_map(path: str) -> list[str]:
             continue
         terrain = grid.get(o["x"], o["y"], o["level"])
         if (terrain == h4map.WATER_TERRAIN
-                and o["type"] not in ("decorative",) | shore_types):
+                and o["type"] not in {"decorative"} | set(shore_types)):
             issues.append(f"object {o['type']} on water at {o['x']},{o['y']}")
         elif terrain != h4map.WATER_TERRAIN and o["type"] in shore_types:
             # Shipyards and lighthouses need water near their footprint even if
@@ -113,7 +114,7 @@ def validate_map(path: str) -> list[str]:
             near_water = any(
                 grid.get(o["x"] + dx, o["y"] + dy, o["level"])
                 == h4map.WATER_TERRAIN
-                for dx in range(-2, 3) for dy in range(-2, 3)
+                for dx in range(-2, 6) for dy in range(-2, 6)
             )
             if not near_water:
                 issues.append(f"shore object {o['type']} has no water at "
@@ -130,16 +131,18 @@ def validate_map(path: str) -> list[str]:
         heroes = [o for o in m["objects"] if o["type"] == "__army__"
                   and o.get("owner") == c
                   and any(st[0] == "hero" for st in o.get("army", []))]
-        if map_has_towns and not towns:
-            issues.append(f"player {c} has no town")
-        if not heroes:
+        # Story maps may start a player with a hero and no town, as several
+        # original scenarios do; a player with neither cannot play at all.
+        if map_has_towns and not towns and not heroes:
+            issues.append(f"player {c} has no town and no hero")
+        elif not heroes and not towns:
             issues.append(f"player {c} has no hero")
 
     # Overlapping object origins are a strong signal of a placement bug.
     seen = set()
     for o in m["objects"]:
         key = (o["x"], o["y"], o["level"])
-        if key in seen and o["type"] not in ("decorative",):
+        if key in seen and o["type"] not in ("decorative", "deletion_marker"):
             issues.append(f"two objects share position {key}")
         seen.add(key)
     return issues

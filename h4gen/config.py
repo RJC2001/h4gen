@@ -35,36 +35,37 @@ DIFFICULTY_LABELS = {
     4: ("Impossible", "Niemożliwy"),
 }
 TEMPLATES = (
-    "random", "corners", "diagonals", "plus", "circle", "diamond",
-    "cross", "edges", "ring", "star", "square", "clock",
-    "symmetric_random", "scattered", "custom",
+    "random", "scattered",
+    "diamond", "circle", "plus", "corners", "ring",
+    "edges", "cross", "square", "star", "clock", "lines", "pairs",
 )
 TEMPLATE_LABELS = {
     "random": ("Random", "Losowy"),
-    "corners": ("Corners", "Narożniki"),
-    "diagonals": ("Diagonals", "Przekątne"),
-    "plus": ("Plus", "Plus"),
-    "circle": ("Circle", "Koło"),
-    "diamond": ("Diamond", "Romb"),
-    "cross": ("Cross", "Krzyż"),
-    "edges": ("Edges", "Krawędzie"),
-    "ring": ("Ring", "Pierścień"),
-    "star": ("Star", "Gwiazda"),
-    "square": ("Square", "Kwadrat"),
-    "clock": ("Clock", "Zegar"),
+    "scattered": ("Scattered", "Rozproszony"),
+    "diamond": ("A", "A"),
+    "circle": ("B", "B"),
+    "plus": ("C", "C"),
+    "corners": ("D", "D"),
+    "ring": ("E", "E"),
+    "edges": ("F", "F"),
+    "cross": ("G", "G"),
+    "square": ("H", "H"),
+    "star": ("I", "I"),
+    "clock": ("J", "J"),
+    "lines": ("K", "K"),
+    "pairs": ("L", "L"),
 }
-WATER_MODES = ("random", "none", "normal", "islands", "percent")
+WATER_MODES = ("random", "none", "normal", "islands")
 WATER_LABELS = {
-    "random": ("Random", "Losowo"),
+    "random": ("Random", "Losowa"),
     "none": ("None", "Brak"),
     "normal": ("Normal", "Normalna"),
     "islands": ("Islands", "Wyspy"),
-    "percent": ("Percentage", "Procent"),
 }
 GENERATOR_MODES = ("balanced", "fun")
 MODE_LABELS = {
     "balanced": ("Balanced", "Zbalansowany"),
-    "fun": ("High object density", "Duża liczba obiektów"),
+    "fun": ("Rich", "Bogaty"),
 }
 FACTION_CHOICES = ("random", "life", "order", "death", "chaos", "nature", "might")
 WINDOWS_FORBIDDEN = '\\/:*?"<>|'
@@ -137,10 +138,11 @@ class PlayerConfig:
 class GenerationConfig:
     # identity / output
     seed: Any = None                    # int or None (= random)
-    title: str = ""                     # in-map title
-    filename: str = ""                  # output file name (without .h4c)
+    title: str = ""                     # in-map title (optional until save)
+    filename: str = ""                  # output file name (optional until save)
     description: str = ""
     notes: str = ""
+    language: str = "pl"                # language of in-map text
 
     # Classic or compact arena.  Single hero is a Classic option, not a mode.
     map_mode: str = "classic"
@@ -202,8 +204,6 @@ class GenerationConfig:
 
     def validate(self) -> list[str]:
         errors: list[str] = []
-        if not str(self.title or "").strip():
-            errors.append("map title is required")
         messages = {
             "required": "map file name is required",
             "forbidden": 'map file name contains a character not allowed on '
@@ -212,7 +212,10 @@ class GenerationConfig:
             "reserved": "map file name is a reserved Windows device name",
             "too_long": "map file name is too long",
         }
-        errors.extend(messages[code] for code in filename_errors(self.filename))
+        if str(self.filename or "").strip():
+            errors.extend(messages[code] for code in filename_errors(self.filename))
+        if self.language not in ("pl", "en"):
+            errors.append(f"unknown language: {self.language!r}")
         if self.map_mode not in ("classic", "arena"):
             errors.append(f"unknown map mode: {self.map_mode!r}")
         if self.single_hero and self.map_mode == "arena":
@@ -224,9 +227,11 @@ class GenerationConfig:
         if not (self.difficulty == "auto" or
                 (isinstance(self.difficulty, int) and 0 <= self.difficulty <= 4)):
             errors.append(f"invalid difficulty: {self.difficulty!r}")
-        if self.water not in (*WATER_MODES, "auto"):
+        if self.water in ("auto", "percent"):
+            self.water = "random"
+        if self.water not in WATER_MODES:
             errors.append(f"unknown water mode: {self.water!r}")
-        if self.water_percent is not None and self.water_percent != "random":
+        if self.water_percent not in (None, "", "random"):
             try:
                 pct = int(self.water_percent)
                 if not 0 <= pct <= 100:
@@ -252,24 +257,7 @@ class GenerationConfig:
         if self.faction_mode not in ("random_town", "concrete"):
             errors.append(f"unknown faction mode: {self.faction_mode!r}")
         if self.template not in TEMPLATES:
-            errors.append(f"unknown template: {self.template!r}")
-        if self.template == "custom":
-            if not self.custom_positions and not self.custom_positions_norm:
-                errors.append("custom template requires at least one position")
-            elif self.custom_positions_norm:
-                try:
-                    for fx, fy in self.custom_positions_norm:
-                        if not (0.0 <= float(fx) <= 1.0 and 0.0 <= float(fy) <= 1.0):
-                            raise ValueError
-                except (TypeError, ValueError):
-                    errors.append("custom normalized positions must be between 0 and 1")
-            else:
-                try:
-                    for x, y in self.custom_positions:
-                        if not (0 <= int(x) and 0 <= int(y)):
-                            raise ValueError
-                except (TypeError, ValueError):
-                    errors.append("custom positions must be non-negative x,y pairs")
+            self.template = "random"
         if self.generator_mode not in GENERATOR_MODES:
             errors.append(f"unknown generator mode: {self.generator_mode!r}")
         if self.monster_strength not in (None, "random"):
@@ -317,6 +305,7 @@ class ResolvedConfig:
     title: str
     description: str
     notes: str
+    language: str
     difficulty: int
     water: str
     water_percent: int
@@ -404,18 +393,18 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
             difficulty = int(cfg.difficulty)
 
         water = cfg.water
-        if water in ("auto", "random"):
-            water = rng.choice(["none", "normal", "normal", "islands", "percent"])
         water_percent = cfg.water_percent
-        if water == "percent":
-            if water_percent in (None, "random"):
-                water_percent = rng.randint(6, 60)
+        if water in ("auto", "random", "percent"):
+            water = rng.choice(["none", "normal", "normal", "normal", "islands"])
+        if water_percent in (None, "", "random"):
+            if water == "none":
+                water_percent = 0
+            elif water == "islands":
+                water_percent = rng.randint(40, 65)
             else:
-                water_percent = int(water_percent)
-        elif water_percent is None or water_percent == "random":
-            water_percent = {"none": 0, "normal": 18, "islands": 38}.get(water, 18)
+                water_percent = rng.randint(8, 30)
         else:
-            water_percent = int(water_percent)
+            water_percent = 0 if water == "none" else int(water_percent)
         if water_percent <= 0:
             water = "none"
 
@@ -529,12 +518,17 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     template = template_forced or cfg.template
     if template == "random":
         template = _rand_choice(rng, [
-            "corners", "diagonals", "plus", "circle", "diamond", "cross",
-            "edges", "ring", "star", "square", "clock",
-            "symmetric_random", "scattered",
+            "scattered", "diamond", "circle", "plus", "corners", "ring",
+            "edges", "cross", "square", "star", "clock", "lines", "pairs",
         ])
 
     title = cfg.title.strip()
+    if not title:
+        # A name is needed in the map header, but the user does not have to
+        # supply one just to generate.  The save dialog requires the real
+        # title and rewrites this placeholder.
+        default_titles = {"pl": "Mapa losowa", "en": "Random Map"}
+        title = f"{default_titles.get(cfg.language, 'Random Map')} {seed:08X}"
     town_count = 0 if arena_mode else max(1, int(global_towns or 1))
 
     custom_positions = None
@@ -560,6 +554,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         title=title,
         description=cfg.description,
         notes=cfg.notes,
+        language=cfg.language,
         difficulty=difficulty,
         water=water,
         water_percent=water_percent,

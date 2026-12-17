@@ -11,7 +11,9 @@ not require Python.
 - Small, medium, large and extra-large maps (76/152/228/304), with or without
   an underground level.
 - 1–6 players; humans vs AI, free-for-all or teams assigned in a slot/team
-  table; all players are prevented from ending up in one team. Player colours
+  table. A slot marked as human can be taken by a person or the computer
+  when the game starts; any other slot is played by the computer only, as
+  in the original scenario maps (at least one slot always stays open); all players are prevented from ending up in one team. Player colours
   are rolled at random for the chosen player count, and any player may pin a
   concrete in-game colour instead. Per-player settings appear only for a
   concrete player count.
@@ -28,27 +30,49 @@ not require Python.
 - Seed-based deterministic generation: the same seed and options always
   produce the same map. The player must enter both a map title and a file
   name; neither is filled in automatically.
-- Visual template gallery with square thumbnails drawn as an isometric
-  diamond lattice (corners, diagonals, plus, circle, random symmetric),
-  scattered starts, and custom layouts drawn graphically in a reusable
-  template editor.
-- Water: random, none, normal, islands, or an explicit percentage with
-  integer controls; random choices use the shuffle symbol.
+- Visual gallery of start layouts: Random (a random template, shown as dice),
+  Scattered (towns at random positions) and templates A–L, with square
+  thumbnails in the style of the game minimap that follow the chosen player
+  and town counts.
+- Water: random, none, normal or islands, with an optional water percentage
+  (empty = random). Islands give every player an island; shipyards are added
+  only where a player's towns cannot build one themselves.
 - Difficulty: automatic or explicit (Easy … Impossible).
 - Balanced or object-heavy "fun" mode, readable monster-strength scale
   (weak/normal/strong/very strong or random), decoration density, mines,
   resource piles, treasures, artifacts, creature banks/dwellings and one-time
-  events. Mines, resources, treasures, artifacts and dwellings are guarded by
-  the editor's level-tagged random-monster objects rather than concrete armies.
-- Three map modes: Classic, Single Hero, and Arena. Classic and Single Hero
-  include towns; Single Hero places one hero per player. Arena is a quick
-  no-town mode with pre-built armies and opposite starts.
-- One-time mission huts: a named guard army must be defeated, after which the
-  hut grants a reward (resources and creatures) that is deliberately weaker
-  than the defeated force. The mission flag cannot be farmed.
-- Organic, noise-driven biomes whose compatible terrain types mix along
-  smoothed borders instead of hard polygon seams; isolated single-tile biome
-  specks are removed.
+  events. Everything of value is guarded by one level-tagged random monster
+  (now and then the editor's general "Random Monster"); the guard size follows
+  the value of the object, so a relic is guarded several times more strongly
+  than a minor artifact. Nothing guarded stands within 9 tiles of a player's
+  town or starting hero. Random dwellings near a town are linked to that
+  town. Rarer objects (prison, tavern, abandoned mines, keymaster tents with
+  border gates and guards, huts of the magi, conservatories, potions, staffs,
+  tomes) are part of the pools as well.
+- Map modes: Classic (with an optional Single hero rule) and Arena. Arena is
+  a 1v1 duel on a small island with nothing to explore: both heroes start
+  about ten tiles apart with an army of one stack per creature level,
+  separated by a barrier that is blown up on day 2.
+- One-time mission huts: the guards in front of the hut must be defeated,
+  after which the hut grants exactly one kind of reward, weaker than the
+  guards.
+- Zone-based layout: every player has a home zone, neutral zones in between
+  and guarded passages; some passages are held by a garrison (or a keyed
+  border gate) with walls running to the mountains and ending in a tower,
+  a mountain or a tall tree. Garrison armies are either fixed or, as in
+  several original maps, left to the game to roll (count 0). Roads vary
+  like in the original maps: some maps have none, some only link the
+  towns, some reach every passage; they never cross impassable ground.
+  Each zone is filled from the same recipe, and paths
+  from town gates to every object and passage are reserved before
+  decorations are placed, so everything stays reachable on foot.
+- Terrain transitions, rock walls and object placement probabilities are
+  learned from the maps shipped with the game, so biome borders blend like in
+  hand-made maps. Mountains, forests and farms grow in groups, walls only
+  appear with a garrison, and the underground uses both kinds of cave walls;
+  caverns are always separated by cave rock and joined only by tunnels.
+- Subterranean gates always come in pairs: the gate down stands exactly above
+  the gate up.
 - PL/EN interface using the game's own terminology; settings and custom
   templates are persisted between sessions.
 - Normal resizable window opened maximized (Esc closes). Generation shows a
@@ -57,9 +81,64 @@ not require Python.
   the map. The default output folder is the game's `maps` folder;
   if that folder is not writable, h4gen falls back to `%LOCALAPPDATA%\h4gen`.
   Paths are displayed in normal Windows form.
-- The preview and template editor use the same square map frame with diamond
-  tiles as the game editor. Object footprints are reserved so objects do not
-  overlap.
+- The preview reproduces the editor's minimap (same orientation and terrain
+  colours), for the surface and the underground. Object footprints are
+  reserved and objects keep a gap of two tiles.
+
+## Bonus maps
+
+`maps\Claude` holds ten hand-made maps. Each was drawn as a character
+picture (terrain, rivers, ridges, forests, cave rock and passes), with
+towns, mines, dwellings, artifacts and guards placed by hand and roads only
+where a road makes sense. Each takes its idea from two or three original
+Heroes IV maps. Titles and descriptions are in Polish.
+
+In six maps (Caravan Trails, Corsair Isles, Sea Serpent, Six Valleys,
+Thicket, Thorn Maze) every player starts with a random town and a hero of
+any class, so the faction is chosen when the game starts. The other four
+keep their factions, because the map is built around them.
+
+| File | Title | Players | Size | Idea | Inspired by |
+|---|---|---|---|---|---|
+| Wetlands | Rozlewiska | 2, fixed factions | medium | Meandering rivers around an island, crossings only at guarded fords, no roads | River Crossing, Beyond the Lake |
+| Storm Ridge | Grzbiet Burz | 2, fixed factions | small | A wavy ridge with one main pass held by a random-size army and a long detour | Rock and a Hard Place, Gold Rush |
+| Corsair Isles | Archipelag Korsarzy | 4 | medium | Home islands with shipyards, a skull island with a relic, a dragon volcano | Marauders of the High Seas, Skull and Crossbones, Siren's Song |
+| Caravan Trails | Szlaki Karawan | 3 | medium | Desert with rock basins, a neutral oasis town, caravan roads on some routes only | Sandstorm, Land of the Lamp |
+| Dwarven Deeps | Krasnoludzkie Głębiny | 2, fixed factions | medium + underground | Valleys split by a massif; caves walled by rock and joined by tunnels | Dungeon Crawl, Barbarians from Below |
+| Thorn Maze | Labirynt Cierni | 4 | medium | A forest maze with loot in dead ends and a town in the centre | Bandits of the Rifen Maze, Jungle Fever |
+| Fire and Frost | Ogień i Szron | 4, fixed factions | large | Ash and lava against snow, an inland sea with two islands, two land bridges | Fire and Ice |
+| Sea Serpent | Morski Wąż | 3 | medium | The land is a serpent coiled in the sea; its head is reached only by ship | Head of the Dragon, Knight's Gauntlet |
+| Six Valleys | Sześć Dolin | 6 | large | Six rivers from a central lake split six valleys; deltas behind forest gaps | Six Lords at War, Valleys of the Damned, Magic Middle |
+| Thicket | Gąszcz | 3 | small | Dense forest, clearings linked by narrow guarded paths, a keep in the middle | Danger in the Trees, Forest Frenzy |
+
+### Story maps
+
+Three more maps in `maps\Claude` are scenarios against the computer. The
+human player starts weaker (a village, or no town at all), the computer
+lords start with forts, seasoned heroes and larger armies, and slots not
+meant for people are computer-only. Day-by-day messages tell the story, and
+on a set day a wall vanishes and opens a new front, like the barrier of the
+arena mode. The goal is the usual one: take every enemy town and defeat
+every enemy hero.
+
+| File | Title | Players | Size | Story |
+|---|---|---|---|---|
+| Last Bastion | Ostatni Bastion | 1 human vs 2 allied AI | medium | A Life lord with one village against two necromancers; the bone wall in the north falls on day 28 |
+| Exile | Wygnaniec | 1 human + AI ally vs 2 AI | medium | Landing on a hostile coast with no town; barbarian clans fight on your side; a glacier melts on day 35 |
+| Two Crowns | Przymierze Dwóch Koron | 2 allied humans vs 3 AI | medium | Co-op against two chaos warlords and a demon lord whose crater seal breaks on day 21 |
+
+The installer copies them to `maps\Claude` in the program folder; copy them
+into the game's `maps` folder to play.
+
+### Maps by OpenCode
+
+`maps\OpenCode` holds 14 maps made by another agent (OpenCode), checked and
+touched up with the same rules as the maps above: artifacts are guarded by
+class, empty ground gets the small change (resource piles, chests, small
+visitables, some of them guarded) and decoration in groups up to the
+density of the original maps, never where it would cut a path, and
+diagonal gaps that led past a guard are sealed. Their layouts, towns,
+heroes and stories are left as OpenCode drew them.
 
 ## How it works
 
@@ -106,6 +185,8 @@ The script produces `dist\h4gen.exe`,
 - Single-hero mode only places one hero per player and does not place taverns
   or inns on the adventure map. Taverns inside existing town templates cannot
   be removed without map scripts.
+- Additional languages: only Polish and English are offered, because only
+  their in-game terms are available to the generator.
 - Mission huts use combat objectives. A quest that requires a specific
   artifact is not generated yet, because it would first have to guarantee that
   artifact exists on the map.

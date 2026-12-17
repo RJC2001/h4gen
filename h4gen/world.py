@@ -1,0 +1,1034 @@
+"""Map layout: zones, water, caverns and terrain.
+
+The map is planned in *zones*, like the random map generators of the later
+Heroes games: every player gets a home zone, neutral zones lie between them,
+and zones are separated by impassable borders (mountains, forests, cave rock)
+with guarded passages.  Zones are laid out in the square the game shows
+(visual coordinates) and rasterised onto the storage grid with a noisy
+distance field, so their borders are organic instead of polygonal.
+
+Terrain is painted per zone in large, smooth regions of compatible terrains
+(learned from which terrains touch in the original maps) and written with the
+transition masks the editor itself would store (:mod:`transitions`).
+"""
+
+from __future__ import annotations
+
+import heapq
+import math
+import random
+from collections import deque
+from dataclasses import dataclass, field
+
+from . import h4map
+from .layout import storage_to_visual, visual_anchors, visual_to_storage
+from .transitions import NEIGHBOURS
+
+WATER = (0, 0)
+DEEP_WATER = (0, 1)
+ORTHO = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+# Terrain keys ``(terrain, variant)`` as listed by the map editor.
+SURFACE_BIOMES = {
+    "grass": [((1, 0), 5), ((1, 1), 5)],
+    "rough": [((2, 0), 5), ((2, 1), 4)],
+    "swamp": [((3, 1), 5), ((3, 0), 3)],
+    "volcanic": [((4, 1), 5), ((4, 0), 3)],
+    "snow": [((5, 0), 5), ((5, 1), 3)],
+    "sand": [((6, 1), 5), ((6, 0), 2)],
+    "dirt": [((7, 0), 5), ((7, 1), 5)],
+}
+# Secondary terrains that blend naturally into a biome (verified against the
+# terrain pairs that touch most often in the installed maps).
+BIOME_PATCHES = {
+    "grass": [(1, 1), (1, 0), (7, 1), (3, 1), (13, 0), (17, 0), (7, 0)],
+    "rough": [(2, 1), (7, 0), (7, 1), (4, 1), (1, 0)],
+    "swamp": [(3, 0), (1, 1), (7, 1), (3, 1)],
+    "volcanic": [(4, 0), (7, 1), (16, 0), (15, 0), (2, 0)],
+    "snow": [(5, 1), (5, 0), (7, 0), (12, 0)],
+    "sand": [(6, 0), (7, 0), (2, 0), (6, 1)],
+    "dirt": [(7, 1), (1, 0), (2, 0), (15, 0), (14, 0)],
+}
+UNDERGROUND_BIOMES = {
+    "cave": [((8, 0), 5), ((8, 1), 3), ((7, 0), 2)],
+    "cave_dirt": [((7, 0), 4), ((7, 1), 3), ((8, 0), 2)],
+    "cave_lava": [((4, 1), 3), ((8, 0), 3), ((16, 0), 1)],
+}
+UNDERGROUND_PATCHES = {
+    "cave": [(8, 1), (7, 0), (7, 1)],
+    "cave_dirt": [(7, 1), (8, 0), (8, 1)],
+    "cave_lava": [(4, 0), (8, 1), (16, 0)],
+}
+
+# Terrain a faction's towns stand on in the original maps.
+FACTION_BIOMES = {
+    "life": ("grass",),
+    "order": ("grass", "snow", "sand"),
+    "death": ("volcanic", "dirt"),
+    "chaos": ("swamp", "volcanic", "sand"),
+    "nature": ("grass", "swamp"),
+    "might": ("rough", "grass", "snow"),
+}
+
+BIOME_NAMES = tuple(SURFACE_BIOMES)
+
+
+# ---------------------------------------------------------------------------
+# noise
+# ---------------------------------------------------------------------------
+class Noise:
+    """Fractal value noise on the visual square (inputs in tiles)."""
+
+    def __init__(self, rng: random.Random, scale: float, octaves: int = 3):
+        self.seed = rng.randrange(1 << 30)
+        self.scale = scale
+        self.octaves = octaves
+
+    def _hash(self, ix: int, iy: int, o: int) -> float:
+        h = (ix * 374761393 + iy * 668265263 + (self.seed + o * 7919) * 2147483647) & 0xFFFFFFFF
+        h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+        return ((h ^ (h >> 16)) & 0xFFFF) / 65535.0
+
+    def _layer(self, x: float, y: float, o: int) -> float:
+        ix, iy = math.floor(x), math.floor(y)
+        fx, fy = x - ix, y - iy
+        fx = fx * fx * (3 - 2 * fx)
+        fy = fy * fy * (3 - 2 * fy)
+        a = self._hash(ix, iy, o)
+        b = self._hash(ix + 1, iy, o)
+        c = self._hash(ix, iy + 1, o)
+        d = self._hash(ix + 1, iy + 1, o)
+        return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy
+
+    def __call__(self, x: float, y: float) -> float:
+        total, amp, norm, freq = 0.0, 1.0, 0.0, 1.0 / self.scale
+        for o in range(self.octaves):
+            total += amp * self._layer(x * freq, y * freq, o)
+            norm += amp
+            amp *= 0.5
+            freq *= 2.0
+        return total / norm
+
+
+# ---------------------------------------------------------------------------
+# zones
+# ---------------------------------------------------------------------------
+@dataclass
+class Zone:
+    index: int
+    level: int
+    kind: str                      # player / neutral / water / cave
+    center: tuple[float, float]    # visual coordinates 0..1
+    weight: float = 1.0
+    owner: int | None = None       # player colour for player zones
+    faction: str | None = None
+    biome: str = "grass"
+    island: bool = False
+    richness: int = 1              # 0 home, 1 normal, 2 rich, 3 treasure
+    cells: list = field(default_factory=list)
+    core: tuple[int, int] | None = None   # storage cell near the centre
+
+    @property
+    def is_land(self) -> bool:
+        return self.kind != "water"
+
+
+@dataclass
+class Passage:
+    a: int
+    b: int
+    cells: list                     # storage cells forming the opening
+    guard_cell: tuple[int, int] | None = None
+    strength: int = 1               # guard level 1..4 (0 = unguarded)
+    water: bool = False
+    fortified: bool = False         # a garrison with walls holds the opening
+
+
+class World:
+    """Terrain, rock, roads and zone ownership of every tile."""
+
+    def __init__(self, size: int, levels: int):
+        self.size = size
+        self.levels = levels
+        self.rows = h4map.row_ranges(size)
+        self.cells = [(x, y) for x, (s, e) in enumerate(self.rows) for y in range(s, e)]
+        self.cell_set = set(self.cells)
+        self.terrain = [dict.fromkeys(self.cells, (1, 0)) for _ in range(levels)]
+        self.rock = [dict.fromkeys(self.cells, 0) for _ in range(levels)]
+        self.road = [dict.fromkeys(self.cells, 0) for _ in range(levels)]
+        self.zone_of: list[dict] = [dict() for _ in range(levels)]
+        self.zones: list[Zone] = []
+        self.passages: list[Passage] = []
+        self.border: list[set] = [set() for _ in range(levels)]   # obstacle bands
+        self.visual = {c: storage_to_visual(c[0], c[1], size) for c in self.cells}
+
+    # -- helpers --------------------------------------------------------------
+    def inside(self, x: int, y: int) -> bool:
+        return (x, y) in self.cell_set
+
+    def is_water(self, level: int, c) -> bool:
+        return self.terrain[level].get(c, WATER)[0] == 0
+
+    def is_open(self, level: int, c) -> bool:
+        """Walkable ground before objects: land, no cave rock."""
+        return c in self.cell_set and not self.is_water(level, c) and not self.rock[level][c]
+
+    def neighbours8(self, c):
+        x, y = c
+        for dx, dy in NEIGHBOURS:
+            n = (x + dx, y + dy)
+            if n in self.cell_set:
+                yield n
+
+    def tile_distance(self, a, b) -> int:
+        return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+
+    def zone(self, level: int, c) -> Zone | None:
+        i = self.zone_of[level].get(c)
+        return self.zones[i] if i is not None else None
+
+    def storage(self, u: float, v: float) -> tuple[int, int]:
+        x, y = visual_to_storage(u, v, self.size)
+        best = (int(round(x)), int(round(y)))
+        if best in self.cell_set:
+            return best
+        return min(self.cells, key=lambda c: (c[0] - x) ** 2 + (c[1] - y) ** 2)
+
+    # -- output ---------------------------------------------------------------
+    def tiles(self, knowledge, rng: random.Random) -> list[dict]:
+        out = []
+        for lv in range(self.levels):
+            ter = self.terrain[lv]
+            rock = self.rock[lv]
+            road = self.road[lv]
+            for x, (s, e) in enumerate(self.rows):
+                for y in range(s, e):
+                    c = (x, y)
+                    key = ter[c]
+                    tile = h4map.default_tile(key[0], key[1])
+                    nbk = [ter.get((x + dx, y + dy)) for dx, dy in NEIGHBOURS]
+                    tile["transitions"] = [
+                        (cv[0], cv[1], mask, mset)
+                        for cv, mask, mset in knowledge.terrain.predict(key, nbk, rng)]
+                    r = rock[c]
+                    if r:
+                        tile["rock"] = r
+                        tile["rockt"] = knowledge.rock.flag(
+                            r, [rock.get((x + dx, y + dy), "x") for dx, dy in NEIGHBOURS])
+                    rd = road[c]
+                    nbr = [road.get((x + dx, y + dy)) for dx, dy in NEIGHBOURS]
+                    if rd or any(nbr):
+                        tile["road"] = rd
+                        tile["road_transitions"] = [
+                            (cv, mask, mset)
+                            for cv, mask, mset in knowledge.roads.predict(rd, nbr, rng)
+                            if cv]
+                    out.append(tile)
+        return out
+
+
+# ---------------------------------------------------------------------------
+# planning
+# ---------------------------------------------------------------------------
+@dataclass
+class LayoutPlan:
+    size: int
+    levels: int
+    template: str
+    players: list[dict]            # dicts with colour, faction, faction_random
+    water: str                     # none / normal / islands
+    water_percent: int
+    towns_per_player: int
+    neutral_towns: int
+    arena: bool = False
+
+
+def _relax(points: list, fixed: int, rng: random.Random, min_gap: float) -> list:
+    """Push the movable points (index >= fixed) apart and away from the rim."""
+    pts = [list(p) for p in points]
+    for _ in range(60):
+        for i in range(fixed, len(pts)):
+            fx = fy = 0.0
+            for j, q in enumerate(pts):
+                if i == j:
+                    continue
+                dx, dy = pts[i][0] - q[0], pts[i][1] - q[1]
+                d = math.hypot(dx, dy) or 1e-6
+                if d < min_gap:
+                    push = (min_gap - d) / d * 0.5
+                    fx += dx * push
+                    fy += dy * push
+            pts[i][0] = min(0.9, max(0.1, pts[i][0] + fx))
+            pts[i][1] = min(0.9, max(0.1, pts[i][1] + fy))
+    return [tuple(p) for p in pts]
+
+
+def plan_surface_zones(plan: LayoutPlan, rng: random.Random) -> list[Zone]:
+    n = len(plan.players)
+    template = plan.template
+    if plan.arena:
+        anchors = [(0.44, 0.44), (0.56, 0.56)] if rng.random() < 0.5 else [(0.44, 0.56), (0.56, 0.44)]
+    else:
+        anchors = visual_anchors(template, n, rng) if n else []
+    zones: list[Zone] = []
+    for i, p in enumerate(plan.players):
+        biome = rng.choice(BIOME_NAMES)
+        if not p.get("faction_random") and p.get("faction") in FACTION_BIOMES:
+            biome = rng.choice(FACTION_BIOMES[p["faction"]])
+        zones.append(Zone(i, 0, "player", anchors[i], weight=1.15,
+                          owner=p["color"], faction=p.get("faction"),
+                          biome=biome, richness=0))
+    if plan.arena:
+        return zones
+
+    # Neutral zones: one per player on the way to the others, the centre, and
+    # more on bigger maps.
+    area_factor = {76: 0, 152: 1, 228: 2, 304: 3}.get(plan.size, 1)
+    extra = max(1, n) + 1 + area_factor * 2 + (plan.towns_per_player - 1) * n
+    pts = [z.center for z in zones]
+    centre_used = any(math.hypot(u - 0.5, v - 0.5) < 0.15 for u, v in pts)
+    if not centre_used:
+        pts.append((0.5 + rng.uniform(-0.03, 0.03), 0.5 + rng.uniform(-0.03, 0.03)))
+    while len(pts) < n + extra:
+        pts.append((rng.uniform(0.12, 0.88), rng.uniform(0.12, 0.88)))
+    gap = 0.85 / math.sqrt(len(pts))
+    pts = _relax(pts, n, rng, gap)
+    for j, c in enumerate(pts[n:]):
+        central = math.hypot(c[0] - 0.5, c[1] - 0.5) < 0.12
+        richness = 3 if central else (2 if rng.random() < 0.35 else 1)
+        zones.append(Zone(len(zones), 0, "neutral", c, weight=0.95 if not central else 1.05,
+                          biome=rng.choice(BIOME_NAMES), richness=richness))
+    return zones
+
+
+def _warped_owner(world: World, zones: list[Zone], level: int, rng: random.Random,
+                  warp: float, cells=None) -> dict:
+    """Assign every cell to the zone with the smallest noisy weighted distance."""
+    nu = Noise(rng, scale=world.size * 0.18, octaves=3)
+    nv = Noise(rng, scale=world.size * 0.18, octaves=3)
+    out = {}
+    size = world.size
+    for c in (cells or world.cells):
+        u, v = world.visual[c]
+        wu = u + (nu(u * size, v * size) - 0.5) * warp
+        wv = v + (nv(u * size + 91.7, v * size - 13.1) - 0.5) * warp
+        best, best_d = None, 1e9
+        for z in zones:
+            d = math.hypot(wu - z.center[0], wv - z.center[1]) / z.weight
+            if d < best_d:
+                best, best_d = z.index, d
+        out[c] = best
+    return out
+
+
+def _zone_adjacency(world: World, level: int) -> dict[tuple[int, int], list]:
+    """Border cells between every pair of touching zones."""
+    zo = world.zone_of[level]
+    pairs: dict[tuple[int, int], list] = {}
+    for c in world.cells:
+        a = zo.get(c)
+        if a is None:
+            continue
+        for dx, dy in ORTHO:
+            n = (c[0] + dx, c[1] + dy)
+            b = zo.get(n)
+            if b is not None and b != a:
+                key = (min(a, b), max(a, b))
+                pairs.setdefault(key, []).append(c)
+    return pairs
+
+
+def _connect(zones: list[Zone], pairs: dict, rng: random.Random,
+             avoid_player_links: bool) -> list[tuple[int, int]]:
+    """Spanning tree over touching land zones plus a few loops."""
+    land = [z.index for z in zones if z.is_land]
+    edges = []
+    for (a, b), cells in pairs.items():
+        if not (zones[a].is_land and zones[b].is_land):
+            continue
+        both_players = zones[a].kind == "player" and zones[b].kind == "player"
+        cost = rng.random() + (3.0 if both_players and avoid_player_links else 0.0)
+        cost -= min(1.0, len(cells) / 60.0) * 0.5
+        edges.append((cost, a, b))
+    edges.sort()
+    parent = {i: i for i in land}
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    chosen = []
+    rest = []
+    for cost, a, b in edges:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+            chosen.append((a, b))
+        else:
+            rest.append((cost, a, b))
+    for cost, a, b in rest:
+        both_players = zones[a].kind == "player" and zones[b].kind == "player"
+        if both_players and avoid_player_links:
+            continue
+        if rng.random() < 0.45:
+            chosen.append((a, b))
+    return chosen
+
+
+def _components(cells: set) -> list[set]:
+    seen = set()
+    comps = []
+    for c in cells:
+        if c in seen:
+            continue
+        comp = {c}
+        seen.add(c)
+        q = deque([c])
+        while q:
+            x, y = q.popleft()
+            for dx, dy in NEIGHBOURS:
+                n = (x + dx, y + dy)
+                if n in cells and n not in seen:
+                    seen.add(n)
+                    comp.add(n)
+                    q.append(n)
+        comps.append(comp)
+    return comps
+
+
+# ---------------------------------------------------------------------------
+# surface
+# ---------------------------------------------------------------------------
+def _apply_water(world: World, plan: LayoutPlan, zones: list[Zone], rng: random.Random) -> None:
+    """Decide which cells are water.
+
+    ``normal``: seas at the rim and in some neutral zones plus a few lakes;
+    the land between the players stays connected.
+    ``islands``: every zone becomes an island in open sea.
+    """
+    ter = world.terrain[0]
+    zo = world.zone_of[0]
+    if plan.water == "none" or plan.water_percent <= 0:
+        return
+    target = plan.water_percent / 100.0
+    total = len(world.cells)
+    coast_noise = Noise(rng, scale=world.size * 0.12, octaves=3)
+    size = world.size
+
+    if plan.water == "islands":
+        # Distance of every cell to its zone centre relative to the zone's
+        # own extent; the outer part of each zone becomes sea.
+        dist = {}
+        extent: dict[int, float] = {}
+        for c in world.cells:
+            z = zones[zo[c]]
+            u, v = world.visual[c]
+            d = math.hypot(u - z.center[0], v - z.center[1])
+            dist[c] = d
+            extent[z.index] = max(extent.get(z.index, 0.0), d)
+        score = {}
+        for c in world.cells:
+            z = zones[zo[c]]
+            u, v = world.visual[c]
+            rel = dist[c] / max(1e-6, extent[z.index])
+            score[c] = rel + (coast_noise(u * size, v * size) - 0.5) * 0.45
+        order = sorted(world.cells, key=lambda c: -score[c])
+        water_n = int(total * max(0.3, target))
+        for c in order[:water_n]:
+            ter[c] = WATER
+        for z in zones:
+            z.island = True
+        return
+
+    # normal water
+    rim = {}
+    for c in world.cells:
+        u, v = world.visual[c]
+        edge = min(u, v, 1 - u, 1 - v)
+        rim[c] = edge
+    sea_zones = set()
+    neutral = [z for z in zones if z.kind == "neutral" and z.richness < 3]
+    rng.shuffle(neutral)
+    wanted_zone_share = max(0.0, target - 0.12)
+    share = 0.0
+    zone_size = {z.index: sum(1 for c in world.cells if zo[c] == z.index) for z in zones}
+    for z in neutral:
+        if share >= wanted_zone_share:
+            break
+        # Only drop a zone into the sea when the remaining land stays linked.
+        trial = sea_zones | {z.index}
+        if _land_zone_graph_connected(world, zones, trial):
+            sea_zones.add(z.index)
+            share += zone_size[z.index] / total
+    for z in zones:
+        if z.index in sea_zones:
+            z.kind = "water"
+    score = {}
+    for c in world.cells:
+        u, v = world.visual[c]
+        n = coast_noise(u * size, v * size)
+        s = (0.18 - rim[c]) * 3.0 + (n - 0.5) * 0.9
+        if zo[c] in sea_zones:
+            s += 1.2
+        if zones[zo[c]].kind == "player":
+            s -= 1.5
+        score[c] = s
+    order = sorted(world.cells, key=lambda c: -score[c])
+    for c in order[:int(total * target)]:
+        ter[c] = WATER
+
+
+def _land_zone_graph_connected(world: World, zones: list[Zone], sea: set) -> bool:
+    pairs = _zone_adjacency(world, 0)
+    land = [z.index for z in zones if z.index not in sea]
+    if not land:
+        return False
+    graph = {i: set() for i in land}
+    for (a, b) in pairs:
+        if a in graph and b in graph:
+            graph[a].add(b)
+            graph[b].add(a)
+    seen = {land[0]}
+    q = deque([land[0]])
+    while q:
+        a = q.popleft()
+        for b in graph[a]:
+            if b not in seen:
+                seen.add(b)
+                q.append(b)
+    return len(seen) == len(land)
+
+
+def _clean_water(world: World, level: int, min_lake: int, min_island: int,
+                 keep_islands: bool) -> None:
+    ter = world.terrain[level]
+    for _ in range(2):
+        water = {c for c in world.cells if ter[c][0] == 0}
+        for comp in _components(water):
+            if len(comp) < min_lake:
+                for c in comp:
+                    ter[c] = (1, 0)
+        land = {c for c in world.cells if ter[c][0] != 0}
+        comps = sorted(_components(land), key=len, reverse=True)
+        for comp in comps[1:]:
+            if len(comp) < (min_island if keep_islands else max(min_island, 60)):
+                for c in comp:
+                    ter[c] = WATER
+    # Thin water necks and one-tile spits look broken; smooth with a vote.
+    for _ in range(2):
+        change = {}
+        for c in world.cells:
+            wet = sum(1 for n in world.neighbours8(c) if ter[n][0] == 0)
+            if ter[c][0] == 0 and wet <= 2:
+                change[c] = (1, 0)
+            elif ter[c][0] != 0 and wet >= 6:
+                change[c] = WATER
+        for c, v in change.items():
+            ter[c] = v
+
+
+def _bridge_land(world: World) -> None:
+    """Join every piece of land to the mainland with a short isthmus.
+
+    With normal water the players must be able to walk to each other; seas
+    are scenery and shortcuts, not the only way through.
+    """
+    ter = world.terrain[0]
+    for _ in range(12):
+        land = {c for c in world.cells if ter[c][0] != 0}
+        comps = sorted(_components(land), key=len, reverse=True)
+        if len(comps) <= 1:
+            return
+        main = comps[0]
+        piece = comps[1]
+        # Breadth-first search through water from the piece to the mainland.
+        prev = {c: None for c in piece}
+        q = deque(piece)
+        hit = None
+        while q and hit is None:
+            c = q.popleft()
+            for dx, dy in ORTHO:
+                n = (c[0] + dx, c[1] + dy)
+                if n not in world.cell_set or n in prev:
+                    continue
+                prev[n] = c
+                if n in main:
+                    hit = n
+                    break
+                if ter[n][0] == 0:
+                    q.append(n)
+        if hit is None:
+            return
+        c = prev[hit]
+        while c is not None and c not in piece:
+            for n in (c, (c[0] + 1, c[1]), (c[0], c[1] + 1), (c[0] + 1, c[1] + 1)):
+                if n in world.cell_set and ter[n][0] == 0:
+                    ter[n] = (1, 0)
+            c = prev[c]
+
+
+def _paint_zone_terrain(world: World, level: int, zones: list[Zone], rng: random.Random,
+                        biomes: dict, patches: dict) -> None:
+    """Large smooth terrain regions per zone with compatible secondary patches."""
+    ter = world.terrain[level]
+    zo = world.zone_of[level]
+    size = world.size
+    patch_noise = Noise(rng, scale=max(6.0, size * 0.07), octaves=3)
+    pick_noise = Noise(rng, scale=max(5.0, size * 0.05), octaves=2)
+    variant_noise = Noise(rng, scale=max(7.0, size * 0.09), octaves=2)
+    zone_keys = {}
+    for z in zones:
+        if z.level != level:
+            continue
+        opts = biomes.get(z.biome) or next(iter(biomes.values()))
+        keys = [k for k, _ in opts]
+        weights = [w for _, w in opts]
+        main = rng.choices(keys, weights)[0]
+        alt = [k for k in keys if k != main]
+        zone_keys[z.index] = (main, alt, patches.get(z.biome, []))
+    for c in world.cells:
+        if ter[c][0] == 0 and level == 0:
+            continue
+        zi = zo.get(c)
+        if zi is None or zi not in zone_keys:
+            continue
+        main, alt, extra = zone_keys[zi]
+        u, v = world.visual[c]
+        px, py = u * size, v * size
+        key = main
+        if alt and variant_noise(px + 311.0, py) > 0.62:
+            key = alt[0]
+        if extra and patch_noise(px, py) > 0.66:
+            k = int(pick_noise(px - 57.0, py + 23.0) * len(extra)) % len(extra)
+            key = extra[k]
+        ter[c] = key
+
+
+def _smooth_terrain(world: World, level: int, passes: int = 2, min_region: int = 7) -> None:
+    """Majority filter and small-region merge so every terrain area is broad."""
+    ter = world.terrain[level]
+    for _ in range(passes):
+        change = {}
+        for c in world.cells:
+            k = ter[c]
+            if k[0] == 0:
+                continue
+            counts: dict = {}
+            for n in world.neighbours8(c):
+                nk = ter[n]
+                if nk[0] == 0:
+                    continue
+                counts[nk] = counts.get(nk, 0) + 1
+            if not counts:
+                continue
+            best = max(counts, key=counts.get)
+            if best != k and counts[best] >= 5 and counts.get(k, 0) <= 2:
+                change[c] = best
+        for c, v in change.items():
+            ter[c] = v
+    # Merge tiny regions into their most common neighbour.
+    seen = set()
+    for c in world.cells:
+        if c in seen or ter[c][0] == 0:
+            continue
+        k = ter[c]
+        comp = [c]
+        seen.add(c)
+        q = deque([c])
+        while q:
+            p = q.popleft()
+            for n in world.neighbours8(p):
+                if n not in seen and ter[n] == k:
+                    seen.add(n)
+                    comp.append(n)
+                    q.append(n)
+        if len(comp) >= min_region:
+            continue
+        around: dict = {}
+        for p in comp:
+            for n in world.neighbours8(p):
+                nk = ter[n]
+                if nk != k and nk[0] != 0:
+                    around[nk] = around.get(nk, 0) + 1
+        if around:
+            best = max(around, key=around.get)
+            for p in comp:
+                ter[p] = best
+
+
+def _beaches(world: World, rng: random.Random) -> None:
+    """Sand beaches on part of the coast, as on the hand-made maps."""
+    ter = world.terrain[0]
+    noise = Noise(rng, scale=world.size * 0.1, octaves=2)
+    size = world.size
+    for c in world.cells:
+        k = ter[c]
+        if k[0] in (0, 5, 3, 4):
+            continue
+        if any(ter[n][0] == 0 for n in world.neighbours8(c)):
+            u, v = world.visual[c]
+            if noise(u * size, v * size) > 0.55:
+                ter[c] = (6, 0)
+
+
+def _deep_water(world: World) -> None:
+    ter = world.terrain[0]
+    dist = {}
+    q = deque()
+    for c in world.cells:
+        if ter[c][0] != 0:
+            dist[c] = 0
+            q.append(c)
+    while q:
+        c = q.popleft()
+        for n in world.neighbours8(c):
+            if n not in dist:
+                dist[n] = dist[c] + 1
+                q.append(n)
+    for c in world.cells:
+        if ter[c][0] == 0:
+            ter[c] = DEEP_WATER if dist.get(c, 99) >= 4 else WATER
+
+
+def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zone]:
+    zones = plan_surface_zones(plan, rng)
+    warp = 0.14 if plan.size <= 76 else 0.17
+    owner = _warped_owner(world, zones, 0, rng, warp)
+    world.zone_of[0] = owner
+    _apply_water(world, plan, zones, rng)
+    if plan.arena:
+        # The arena is a compact island in a lake: nothing to explore, the
+        # two heroes only have each other.
+        shore = Noise(rng, scale=6.0, octaves=2)
+        for c in world.cells:
+            u, v = world.visual[c]
+            r = math.hypot(u - 0.5, v - 0.5) + (shore(u * plan.size, v * plan.size) - 0.5) * 0.06
+            if r > 0.21:
+                world.terrain[0][c] = WATER
+    min_lake = 12 if plan.water != "islands" else 30
+    _clean_water(world, 0, min_lake=min_lake, min_island=25,
+                 keep_islands=plan.water == "islands")
+    if plan.water != "islands":
+        _bridge_land(world)
+    world.zones.extend(zones)
+    _paint_zone_terrain(world, 0, zones, rng, SURFACE_BIOMES, BIOME_PATCHES)
+    _beaches(world, rng)
+    _smooth_terrain(world, 0)
+    _deep_water(world)
+    for z in zones:
+        z.cells = [c for c in world.cells if owner[c] == z.index and not world.is_water(0, c)]
+    _merge_fragments(world, zones, 0, min_cells=max(60, plan.size * plan.size // 60))
+    for z in zones:
+        if not z.cells and z.kind != "water":
+            z.kind = "water"
+    _choose_cores(world, zones, 0)
+    return zones
+
+
+def _merge_fragments(world: World, zones: list[Zone], level: int, min_cells: int) -> None:
+    """Give detached pieces of a zone, and neutral zones too small to hold
+    anything, to the neighbouring land zone they touch most."""
+    owner = world.zone_of[level]
+    for _ in range(6):
+        changed = False
+        for z in zones:
+            if not z.cells:
+                continue
+            cellset = set(z.cells)
+            comps = []
+            seen = set()
+            for c in z.cells:
+                if c in seen:
+                    continue
+                comp = [c]
+                seen.add(c)
+                q = deque([c])
+                while q:
+                    a = q.popleft()
+                    for n in world.neighbours8(a):
+                        if n in cellset and n not in seen:
+                            seen.add(n)
+                            comp.append(n)
+                            q.append(n)
+                comps.append(comp)
+            comps.sort(key=len, reverse=True)
+            drop = comps[1:]
+            if z.kind == "neutral" and len(comps[0]) < min_cells:
+                drop = comps
+            for comp in drop:
+                compset = set(comp)
+                touch: dict[int, int] = {}
+                for c in comp:
+                    for n in world.neighbours8(c):
+                        if n in compset or world.is_water(level, n):
+                            continue
+                        o = owner.get(n)
+                        if o is not None and o != z.index and zones[o].cells:
+                            touch[o] = touch.get(o, 0) + 1
+                if not touch:
+                    continue
+                target = zones[max(touch, key=touch.get)]
+                for c in comp:
+                    owner[c] = target.index
+                target.cells.extend(comp)
+                z.cells = [c for c in z.cells if c not in compset]
+                changed = True
+        if not changed:
+            break
+
+
+def _choose_cores(world: World, zones: list[Zone], level: int) -> None:
+    """The cell of each zone that is deepest inside its land area."""
+    for z in zones:
+        if not z.cells:
+            continue
+        cellset = set(z.cells)
+        dist = {}
+        q = deque()
+        for c in z.cells:
+            if any(n not in cellset for n in world.neighbours8(c)) or \
+                    sum(1 for _ in world.neighbours8(c)) < 8:
+                dist[c] = 0
+                q.append(c)
+        while q:
+            c = q.popleft()
+            for n in world.neighbours8(c):
+                if n in cellset and n not in dist:
+                    dist[n] = dist[c] + 1
+                    q.append(n)
+        cu, cv = z.center
+        z.core = max(z.cells, key=lambda c: (min(dist.get(c, 0), 9),
+                                             -math.hypot(world.visual[c][0] - cu,
+                                                         world.visual[c][1] - cv)))
+
+
+def build_passages(world: World, level: int, zones: list[Zone], rng: random.Random,
+                   avoid_player_links: bool = True, width: int = 3) -> list[Passage]:
+    """Mark obstacle bands between zones and open guarded passages."""
+    pairs = _zone_adjacency(world, level)
+    land_pairs = {}
+    for (a, b), cells in pairs.items():
+        land_cells = [c for c in cells if world.is_open(level, c)]
+        if len(land_cells) >= 4:
+            land_pairs[(a, b)] = land_cells
+    links = _connect(zones, land_pairs, rng, avoid_player_links)
+    zo = world.zone_of[level]
+    band = set()
+    for (a, b), cells in land_pairs.items():
+        for c in cells:
+            band.add(c)
+            # Thicken the band to two tiles.
+            for dx, dy in ORTHO:
+                n = (c[0] + dx, c[1] + dy)
+                if zo.get(n) == zo.get(c) and world.is_open(level, n) and rng.random() < 0.7:
+                    band.add(n)
+    passages = []
+    for a, b in links:
+        cells = land_pairs[(min(a, b), max(a, b))]
+        # The opening sits near the middle of the shared border.
+        mu = sum(world.visual[c][0] for c in cells) / len(cells)
+        mv = sum(world.visual[c][1] for c in cells) / len(cells)
+        mid = min(cells, key=lambda c: (world.visual[c][0] - mu) ** 2 + (world.visual[c][1] - mv) ** 2)
+        opening = [c for c in band if world.tile_distance(c, mid) <= width // 2 + 1]
+        for c in opening:
+            band.discard(c)
+        strength = 1
+        za, zb = zones[a], zones[b]
+        rich = max(za.richness, zb.richness)
+        if za.kind == "player" and zb.kind == "player":
+            strength = 3
+        elif rich >= 3:
+            strength = 4 if world.size >= 152 else 3
+        elif rich == 2:
+            strength = 3
+        else:
+            strength = 2
+        passages.append(Passage(a, b, opening, guard_cell=mid, strength=strength))
+    world.border[level] |= {c for c in band if world.is_open(level, c)}
+    world.passages.extend(passages)
+    return passages
+
+
+# ---------------------------------------------------------------------------
+# underground
+# ---------------------------------------------------------------------------
+def build_underground(world: World, plan: LayoutPlan, rng: random.Random,
+                      surface_zones: list[Zone]) -> list[Zone]:
+    """Caverns carved from rock, linked by tunnels.  No water underground."""
+    lv = 1
+    n = max(3, len(plan.players) + 1 + {76: 0, 152: 2, 228: 3, 304: 5}.get(plan.size, 2))
+    pts = [(rng.uniform(0.15, 0.85), rng.uniform(0.15, 0.85)) for _ in range(n)]
+    pts = _relax(pts, 0, rng, 0.8 / math.sqrt(n))
+    base = len(world.zones)
+    zones = [Zone(base + i, lv, "cave", p, weight=1.0,
+                  biome=rng.choice(list(UNDERGROUND_BIOMES)),
+                  richness=2 if i else 3) for i, p in enumerate(pts)]
+    owner = _warped_owner(world, zones, lv, rng, 0.12)
+    world.zone_of[lv] = owner
+    ter = world.terrain[lv]
+    rock = world.rock[lv]
+    size = world.size
+    noise = Noise(rng, scale=size * 0.08, octaves=3)
+    # Distance from each cell to its cave centre relative to the cave extent.
+    extent: dict[int, float] = {}
+    for c in world.cells:
+        z = zones[owner[c] - base]
+        u, v = world.visual[c]
+        extent[z.index] = max(extent.get(z.index, 0.0), math.hypot(u - z.center[0], v - z.center[1]))
+    for c in world.cells:
+        z = zones[owner[c] - base]
+        u, v = world.visual[c]
+        rel = math.hypot(u - z.center[0], v - z.center[1]) / max(1e-6, extent[z.index])
+        rel += (noise(u * size, v * size) - 0.5) * 0.5
+        rock[c] = 0 if rel < 0.5 else 1
+    # Caverns never touch: where two of them meet, cave rock divides them,
+    # and only the tunnels below lead from one to the other.
+    # The wall is uneven: one to four tiles on each side of the seam.
+    seam = [c for c in world.cells
+            if any(owner.get(n) != owner[c] for n in world.neighbours8(c))]
+    depth = dict.fromkeys(seam, 0)
+    front = list(seam)
+    for d in range(1, 4):
+        nxt = []
+        for c in front:
+            for n in world.neighbours8(c):
+                if n not in depth and owner.get(n) == owner[c]:
+                    depth[n] = d
+                    nxt.append(n)
+        front = nxt
+    for c, d in depth.items():
+        u, v = world.visual[c]
+        if d <= 1 + int(noise(u * size * 1.7, v * size * 1.7) * 3.2):
+            rock[c] = 1
+    world.zones.extend(zones)
+    # Tunnels along a spanning tree of the caves, plus one loop.
+    links = []
+    order = sorted(range(len(zones)), key=lambda i: zones[i].center)
+    connected = {0}
+    while len(connected) < len(zones):
+        best = None
+        for i in connected:
+            for j in range(len(zones)):
+                if j in connected:
+                    continue
+                d = math.dist(zones[i].center, zones[j].center)
+                if best is None or d < best[0]:
+                    best = (d, i, j)
+        _, i, j = best
+        links.append((i, j))
+        connected.add(j)
+    if len(zones) > 3:
+        i, j = rng.sample(range(len(zones)), 2)
+        if (i, j) not in links and (j, i) not in links:
+            links.append((i, j))
+    for i, j in links:
+        a = world.storage(*zones[i].center)
+        b = world.storage(*zones[j].center)
+        path = _line(a, b, rng)
+        for c in path:
+            for n in [c, *world.neighbours8(c)]:
+                if n in world.cell_set:
+                    rock[n] = 0
+                    owner[n] = owner.get(n, zones[i].index)
+    # Rim of the map is always rock.
+    for c in world.cells:
+        if sum(1 for _ in world.neighbours8(c)) < 8:
+            rock[c] = 1
+    # Remove isolated pockets.
+    open_cells = {c for c in world.cells if not rock[c]}
+    comps = sorted(_components(open_cells), key=len, reverse=True)
+    for comp in comps[1:]:
+        for c in comp:
+            rock[c] = 1
+    # Thin rock spikes look broken: smooth.
+    for _ in range(2):
+        change = {}
+        for c in world.cells:
+            solid = sum(1 for nn in world.neighbours8(c) if rock[nn])
+            if rock[c] and solid <= 2:
+                change[c] = 0
+            elif not rock[c] and solid >= 7:
+                change[c] = 1
+        for c, v in change.items():
+            rock[c] = v
+    open_cells = {c for c in world.cells if not rock[c]}
+    comps = sorted(_components(open_cells), key=len, reverse=True)
+    for comp in comps[1:]:
+        for c in comp:
+            rock[c] = 1
+    _wall_styles(world, lv, zones, owner, rng)
+    _paint_zone_terrain(world, lv, zones, rng, UNDERGROUND_BIOMES, UNDERGROUND_PATCHES)
+    _smooth_terrain(world, lv)
+    for z in zones:
+        z.cells = [c for c in world.cells if owner.get(c) == z.index and not rock[c]]
+    _choose_cores(world, [z for z in zones if z.cells], lv)
+    return zones
+
+
+def _wall_styles(world: World, lv: int, zones: list[Zone], owner: dict,
+                 rng: random.Random) -> None:
+    """The game has two kinds of cave wall (rock 1 and 2).  The original maps
+    mostly use one kind per map (two thirds kind 1, one third kind 2) and
+    occasionally mix them by cavern; the same happens here."""
+    rock = world.rock[lv]
+    main = 1 if rng.random() < 2 / 3 else 2
+    style = {z.index: main for z in zones}
+    if len(zones) >= 3 and rng.random() < 0.2:
+        other = 3 - main
+        for z in rng.sample(zones, max(1, len(zones) // 3)):
+            style[z.index] = other
+    for c in world.cells:
+        if rock[c]:
+            rock[c] = style.get(owner.get(c), main)
+
+
+def _line(a, b, rng: random.Random) -> list:
+    """A wandering line between two storage cells."""
+    out = [a]
+    x, y = a
+    while (x, y) != tuple(b):
+        dx = (b[0] > x) - (b[0] < x)
+        dy = (b[1] > y) - (b[1] < y)
+        if rng.random() < 0.25:
+            if rng.random() < 0.5 and dx:
+                dy = 0
+            elif dy:
+                dx = 0
+        x, y = x + dx, y + dy
+        out.append((x, y))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# paths
+# ---------------------------------------------------------------------------
+def shortest_path(passable, start, goal, neighbours, limit: int = 200000):
+    """A* on the storage grid with 8-neighbour moves."""
+    if start == goal:
+        return [start]
+    openq = [(0, 0, start)]
+    came = {start: None}
+    cost = {start: 0}
+    steps = 0
+    while openq and steps < limit:
+        steps += 1
+        _, g, c = heapq.heappop(openq)
+        if c == goal:
+            path = [c]
+            while came[path[-1]] is not None:
+                path.append(came[path[-1]])
+            return path[::-1]
+        if g > cost.get(c, 1e9):
+            continue
+        for n in neighbours(c):
+            if n != goal and not passable(n):
+                continue
+            ng = g + (14 if (n[0] != c[0] and n[1] != c[1]) else 10)
+            if ng < cost.get(n, 1e9):
+                cost[n] = ng
+                came[n] = c
+                h = max(abs(n[0] - goal[0]), abs(n[1] - goal[1])) * 10
+                heapq.heappush(openq, (ng + h, ng, n))
+    return None
