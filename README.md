@@ -137,7 +137,10 @@ touched up with the same rules as the maps above: artifacts are guarded by
 class, empty ground gets the small change (resource piles, chests, small
 visitables, some of them guarded) and decoration in groups up to the
 density of the original maps, never where it would cut a path, and
-diagonal gaps that led past a guard are sealed. Their layouts, towns,
+diagonal gaps that led past a guard are sealed. Objects stacked on each other
+(a sawmill on a town, piles on mines) are moved apart, and signs that only
+repeated the map's name or talked about players are gone; the rest tell
+the story of the place. Their layouts, towns,
 heroes and stories are left as OpenCode drew them.
 
 ## How it works
