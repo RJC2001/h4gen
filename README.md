@@ -66,9 +66,12 @@ not require Python.
   Each zone is filled from the same recipe, and paths
   from town gates to every object and passage are reserved before
   decorations are placed, so everything stays reachable on foot.
-  As a last step, mines, dwellings, shrines and other buildings that ended
-  up in a narrow passage between two open areas (or at its mouth) are
-  moved beside it, together with their guards.
+  As a last step, mines, dwellings, shrines and other buildings that block
+  a narrow passage between two open areas, or stand across the way between
+  towns, gates and bridges, are moved off it, together with their guards.
+  The new spot must block no other way and keep its door reachable; a few
+  trees or a loose pickup may be cleared or nudged to make room. Buildings
+  that merely stand beside a way stay where they are.
 - Terrain transitions, rock walls and object placement probabilities are
   learned from the maps shipped with the game, so biome borders blend like in
   hand-made maps. Mountains, forests and farms grow in groups, walls only
@@ -143,8 +146,8 @@ density of the original maps, never where it would cut a path, and
 diagonal gaps that led past a guard are sealed. Objects stacked on each other
 (a sawmill on a town, piles on mines) are moved apart, and signs that only
 repeated the map's name or talked about players are gone; the rest tell
-the story of the place. Mines, dwellings and other buildings that stood
-in a narrow passage between two areas are moved beside it, as in the
+the story of the place. Mines, dwellings and other buildings that blocked
+a narrow passage or a way between two places are moved off it, as in the
 hand-made and generated maps. Their layouts, towns,
 heroes and stories are left as OpenCode drew them.
 
