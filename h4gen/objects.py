@@ -218,9 +218,9 @@ def hero_bytes(
     """Build a hero record from a catalog template.
 
     Byte 4 of the record is the class (0 knight ... 10 barbarian), byte 5
-    the gender (1 male, 0 female) and byte 6 the starting level.  A chosen
-    portrait must come with the class and gender of that portrait: a
-    portrait with gender 255 shows as a tombstone in the game.
+    the gender (1 male, 0 female) and byte 6 the starting level.  The portrait
+    is always left random (-1); the game picks one of the given class and
+    gender.
     """
     if tmpl.hero_off is None or tmpl.hero_len is None:
         return b""
@@ -248,7 +248,9 @@ def hero_bytes(
             fresh = [item for item in candidates if item[0] not in used]
             pool = fresh or candidates
             portrait, info = rng.choice(pool) if rng else pool[0]
-            struct.pack_into("<h", hb, 2, portrait)
+            # The game rejects a map whose hero has a fixed portrait index
+            # ("file is damaged"), so the portrait stays random: the class
+            # and gender below make the game pick a matching one.
             hb[4] = CLASS_IDS.get(chosen, 255)
             hb[5] = 0 if info.get("sex", "").lower() == "female" else 1
             if not name:
