@@ -23,6 +23,7 @@ from .config import GenerationConfig, resolve
 from .data import CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, Catalog, Template, load_or_scan_catalog
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
 from .knowledge import Knowledge, load_knowledge
+from .passages import clear_passages
 from .objects import (
     FACTION_WORDS,
     _hero_string_offsets,
@@ -956,6 +957,9 @@ def _generate(
     check = h4map.parse(output_path)
     if len(check["objects"]) != len(objects):
         warnings.append("Object count changed after round-trip.")
+    # Last: move mines, dwellings and the like out of narrow passages.  Shrubs
+    # left under a moved object are dropped, so this comes after the check.
+    clear_passages(output_path, knowledge)
     step("done")
     return GenerationResult(
         path=output_path, seed=rc.seed, size=rc.size, levels=rc.levels,
