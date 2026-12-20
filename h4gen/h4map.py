@@ -1193,6 +1193,8 @@ def build_map_bytes(
     flag_a: bool = False,
     flag_b: bool = False,
     timed_events: list[bytes] | None = None,
+    continuous_events: list[bytes] | None = None,
+    placed_events: list[bytes] | None = None,
 ) -> bytes:
     objects = objects or []
     if teams is None:
@@ -1215,10 +1217,13 @@ def build_map_bytes(
         teams=teams, notes=notes, loss=loss, victory=victory,
         flag_a=flag_a, flag_b=flag_b,
     )
-    if timed_events:
-        out += p16(len(timed_events)) + b"".join(timed_events) + p16(0) * 3
-    else:
-        out += empty_global_events()
+    timed_events = timed_events or []
+    continuous_events = continuous_events or []
+    out += p16(len(timed_events)) + b"".join(timed_events)
+    out += p16(0)                                   # triggerable
+    out += p16(len(continuous_events)) + b"".join(continuous_events)
+    placed_events = placed_events or []
+    out += p16(len(placed_events)) + b"".join(placed_events)
     out += empty_obelisks()
     out += encode_player_data([p["color"] for p in players])
     out += encode_allowed_default()

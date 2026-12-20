@@ -70,8 +70,11 @@ def validate_map(path: str) -> list[str]:
     for level in range(m["levels"]):
         comps = _components(grid, level)
         if level == 0:
+            # A sea duel (the water arena) has no land and no towns at all.
+            sea_duel = not any(o["type"] == "town" for o in m["objects"])
             if not comps:
-                issues.append("surface level has no land")
+                if not sea_duel:
+                    issues.append("surface level has no land")
             else:
                 land_total = len(grid.land_cells(0))
                 largest = len(comps[0])
@@ -89,10 +92,13 @@ def validate_map(path: str) -> list[str]:
 
     # Objects on water.  Water decorations and treasures such as sea chests
     # are intentionally placed on water; shoreline buildings straddle the
-    # coast.  Everything else must sit on land.
+    # coast.  Armies sail (the original maps put neutral armies at sea, and
+    # an arena hero may start on a boat), and the markers that blow up water
+    # rocks stand on those rocks.  Everything else must sit on land.
     water_types = {
         "buoy", "dolphin_school", "kelp_beds", "oyster", "ship", "whirlpool",
         "flotsam", "ocean_bottle", "sea_monster", "shipwreck_survivor",
+        "__army__", "deletion_marker", "pandoras_box",
     }
     shore_types = {"shipyard", "lighthouse", "ferry"}
     for o in m["objects"]:

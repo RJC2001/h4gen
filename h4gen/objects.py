@@ -151,16 +151,24 @@ def make_town(tmpl: Template, x: int, y: int, level: int, owner: int, name: str)
 
 
 def make_army_object(x: int, y: int, level: int, owner: int,
-                     stacks: list[tuple[int, int]], hero_raw: bytes | None = None) -> bytes:
+                     stacks: list[tuple[int, int]],
+                     hero_raw: bytes | list[bytes] | None = None,
+                     boat: int | None = None) -> bytes:
     """Build a ``__army__`` object.
 
-    ``stacks`` is a list of ``(creature_kind, count)``.  With ``hero_raw`` the
-    first slot is the hero and at most six creature stacks fit; otherwise up
-    to seven neutral stacks are allowed.
+    ``stacks`` is a list of ``(creature_kind, count)``.  ``hero_raw`` is a
+    hero record, or a list of them for an army led by several heroes; the
+    heroes take the first slots and creature stacks fill the rest of the
+    seven.  A count of 0 lets the game use its default amount.
+
+    ``boat`` (0-5, the boat's look) puts the army aboard a ship: the game
+    reads it from the map-army v7 byte, which is 0xFF for an army on foot.
+    Such an army is written as version 9, the way the original maps do.
     """
     slots: list[bytes] = []
-    if hero_raw is not None:
-        slots.append(p8(1) + hero_raw)
+    heroes = [] if hero_raw is None else (list(hero_raw) if isinstance(hero_raw, (list, tuple)) else [hero_raw])
+    for hero in heroes:
+        slots.append(p8(1) + hero)
     for kind, count in stacks:
         if len(slots) >= 7:
             break
@@ -169,11 +177,17 @@ def make_army_object(x: int, y: int, level: int, owner: int,
         slots.append(p8(0xFF))
     body = bytearray()
     body += pi32(x) + pi32(y) + pi32(level) + p8(1)
-    body += p16(3)                 # map army version
+    body += p16(3 if boat is None else 9)   # map army version
     body += p8(owner & 0xFF)       # owner
     body += p16(0)                 # army version
     for slot in slots:
         body += slot
+    if boat is not None:
+        body += p8(0)                          # no optional pair
+        for _ in range(3):                     # built-in events, empty
+            body += _builtin_event(ps16("seq") + p16(0))
+        body += p16(0) * 3                     # timed / triggerable / continuous
+        body += p8(boat & 0xFF) + p8(0) + p8(0)  # v7 boat, v8, v9
     return bytes(body)
 
 
@@ -301,6 +315,53 @@ def _action_give_material(player: int, amounts: list[int]) -> bytes:
 def _action_give_creature(player: int, kind: int, count: int) -> bytes:
     return (ps16("give_creature") + p8(player & 0xFF)
             + p16(kind & 0xFFFF) + p16(max(1, count) & 0xFFFF))
+
+
+PANDORA_MODEL = "Resources.Pandoras Box"
+
+
+def make_pandora_box(x: int, y: int, level: int, name: str) -> bytes:
+    """A Pandora's box; what it does is the map's placed event ``name``."""
+    out = pi32(x) + pi32(y) + pi32(level) + p8(0)
+    out += ps16(PANDORA_MODEL) + p16(0) + p16(0x34) + ps16("pandoras_box")
+    out += p16(0) + ps16("") + p16(0) + ps16("")
+    out += p16(1) + ps16(name)
+    return out
+
+
+def pandora_levels_event(name: str, levels: int, players_mask: int, text: str) -> bytes:
+    """Placed event of a Pandora's box: the opening heroes gain ``levels``.
+
+    The levels come in play, so each level-up lets the player choose the
+    hero's skills (a hero created at a higher level gets them at random).
+    Target 4 is the army that opened the box, as in the original maps.
+    """
+    script = (p16(2) + ps16("seq") + p16(2)
+              + ps16("inc_level") + p8(4) + p8(levels)
+              + ps16("rem_this"))
+    return (p16(1) + script + ps16(text) + pi32(0) * 7
+            + p8(players_mask & 0x3F) + p8(3) + ps16(name))
+
+
+def script_player(color: int) -> int:
+    """A player colour as the map scripts name it (0-2 are relative players)."""
+    return 3 + color
+
+
+def arena_victory_event(winner: int, loser: int) -> bytes:
+    """Map continuous event: ``winner`` wins once ``loser`` is eliminated.
+
+    An arena has no towns, so the game would not end on its own when the
+    last enemy hero falls; the original maps end such duels with the same
+    kind of script (``if ... then win``).
+    """
+    # The game drops a player who has neither towns nor heroes; the
+    # numeric test (total_heroes == 0) is refused by the game's loader.
+    lost = ps16("is_eliminated") + p8(script_player(loser))
+    action = (ps16("if") + lost
+              + ps16("seq") + p16(1) + ps16("win") + p8(script_player(winner))
+              + ps16("seq") + p16(0))
+    return p16(0) + p16(2) + action + ps16(f"arena {winner}")
 
 
 def _action_give_artifact(player: int, artifacts: list[int]) -> bytes:
@@ -921,17 +982,6 @@ def starting_army(faction: str, town_level: int, rng: random.Random) -> list[tup
         amount = max(1, int(base * rng.uniform(0.75, 1.3)))
         result.append((kind, amount))
     return result
-
-
-def arena_starting_army(faction: str, rng: random.Random) -> list[tuple[int, int]]:
-    """One stack from each of the four creature levels, as arena maps expect."""
-    levels = CREATURES_BY_FACTION_LEVEL.get(faction, CREATURES_BY_FACTION_LEVEL["life"])
-    counts = {0: 18, 1: 10, 2: 5, 3: 2}
-    out = []
-    for lvl in range(4):
-        pool = levels[lvl] if lvl < len(levels) else levels[-1]
-        out.append((rng.choice(pool), counts[lvl]))
-    return out
 
 
 def monster_army(difficulty: int, strength: float, rng: random.Random,

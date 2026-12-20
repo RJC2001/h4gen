@@ -13,6 +13,7 @@ import random
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
+from .arena import ARENA_TERRAINS, EXTRA_OPTIONS, resolve_extras
 from .layout import storage_to_visual
 
 SIZES = {
@@ -124,6 +125,9 @@ class PlayerConfig:
     towns: Any = "random"          # int or "random"
     hero_class: str = "random"
     hero_name: str = ""
+    # Arena only: creatures by level ("1".."4"), each a list of creature ids
+    # or "random" (first stack, then the extra stack of that level).
+    arena_units: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -147,6 +151,10 @@ class GenerationConfig:
     # Classic or compact arena.  Single hero is a Classic option, not a mode.
     map_mode: str = "classic"
     single_hero: bool = False
+    # Arena: land or water duel, and the two free army slots (the same for
+    # both players): "hero", a creature level "1".."4", or "random".
+    arena_terrain: str = "random"
+    arena_extra: list = field(default_factory=lambda: ["random", "random"])
 
     # map shape
     size: str = "random"                # key of SIZES or "random"
@@ -172,7 +180,6 @@ class GenerationConfig:
     # content
     town_count: Any = 1                 # towns per player (int or "random")
     hero_level_mode: str = "fixed"      # fixed (level 1) / random (same for all)
-    start_mines: bool = False           # wood/ore near the start
     generator_mode: str = "balanced"
     events: bool = True
     protect_events: bool = True
@@ -220,6 +227,13 @@ class GenerationConfig:
             errors.append(f"unknown map mode: {self.map_mode!r}")
         if self.single_hero and self.map_mode == "arena":
             errors.append("single-hero cannot be combined with an arena map")
+        if self.arena_terrain not in ARENA_TERRAINS:
+            errors.append(f"unknown arena terrain: {self.arena_terrain!r}")
+        extras = list(self.arena_extra or [])
+        if len(extras) > 2 or any(str(e) not in (*EXTRA_OPTIONS, "random") for e in extras):
+            errors.append(f"invalid arena extra slots: {extras!r}")
+        elif len(extras) == 2 and extras[0] == extras[1] and extras[0] != "random":
+            errors.append("the two extra arena slots must differ")
         if self.size not in (*SIZES, "random"):
             errors.append(f"unknown map size: {self.size!r}")
         if self.underground not in ("yes", "no", "random"):
@@ -317,13 +331,14 @@ class ResolvedConfig:
     town_count: int
     single_hero: bool
     hero_level: int
-    start_mines: bool
     events: bool
     protect_events: bool
     monster_strength: float
     mixed_monsters: bool
     decoration: str
     arena: bool
+    arena_water: bool
+    arena_extra: list[str]
     player_specs: list[dict]
     teams: list[int]
     custom_positions: list[tuple[float, float]] | None
@@ -364,7 +379,14 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     if cfg.hero_level_mode == "random" and not arena_mode:
         hero_level = rng.randint(1, 4)
 
+    arena_water = False
+    arena_extra: list[str] = []
     if arena_mode:
+        terrain = cfg.arena_terrain
+        if terrain == "random":
+            terrain = "water" if rng.random() < 0.35 else "land"
+        arena_water = terrain == "water"
+        arena_extra = resolve_extras(cfg.arena_extra, rng)
         size = SIZES["small"]
         levels = 1
         template_forced = "corners"
@@ -482,6 +504,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
             towns=max(1, towns),
             hero_class=hero_class,
             hero_name=override.hero_name if override else "",
+            arena_units=dict(override.arena_units or {}) if override else {},
         ))
 
     # Ensure at least one human if requested.
@@ -566,13 +589,14 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         town_count=town_count,
         single_hero=single_hero,
         hero_level=hero_level,
-        start_mines=cfg.start_mines,
         events=cfg.events,
         protect_events=cfg.protect_events,
         monster_strength=monster_strength,
         mixed_monsters=bool(cfg.mixed_monsters),
         decoration=cfg.decoration,
         arena=arena_mode,
+        arena_water=arena_water,
+        arena_extra=arena_extra,
         player_specs=player_specs,
         teams=teams,
         custom_positions=custom_positions,

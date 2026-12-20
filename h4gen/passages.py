@@ -525,6 +525,7 @@ def _clear_once(path: str, knowledge, plan: dict) -> int:
                     for q in range(-r, r + 1):
                         n = (c[0] + p, c[1] + q)
                         if (max(abs(p), abs(q)) == r and n in walk[level] and n not in busy[level]
+                                and n not in anchors
                                 and n not in solid[level] and n not in avoid and n not in taken_now
                                 and n not in ways[level] and n not in passages[level]):
                             best_c = n

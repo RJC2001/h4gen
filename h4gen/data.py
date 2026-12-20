@@ -34,35 +34,45 @@ COMMON_GAME_DIRS = [
     r"E:\3DO\Heroes of Might and Magic IV - Zlota Edycja",
 ]
 
+# Creature ids as the game numbers them (the save format and heroes4.exe),
+# roughly alphabetical by the game's internal keyword.
 CREATURE_NAMES = [
-    # Chaos (0-11)
-    "bandit", "orc", "pirate", "troglodyte", "beholder", "medusa", "minotaur",
-    "troll", "efreet", "nightmare", "black dragon", "hydra",
-    # Death (12-23)
-    "imp", "skeleton", "zombie", "cerberus", "gargoyle", "ghost", "mummy",
-    "ice demon", "vampire", "venom spawn", "archdevil", "bone dragon",
-    # Life (24-32)
-    "crossbowman", "peasant", "squire", "ballista", "pikeman", "crusader",
-    "monk", "archangel", "champion",
-    # Might (33-42)
-    "berserker", "centaur", "harpy", "mermaid", "nomad", "cyclops",
-    "ogre mage", "behemoth", "sea monster", "thunderbird",
-    # Nature (43-58)
-    "leprechaun", "sprite", "wolf", "elf", "satyr", "white tiger",
-    "air elemental", "earth elemental", "fire elemental", "water elemental",
-    "griffin", "unicorn", "waspwort", "faerie dragon", "mantis", "phoenix",
-    # Order (59-66)
-    "dwarf", "halfling", "gold golem", "mage", "genie", "naga",
-    "dragon golem", "titan",
+    "air elemental", "archangel", "ballista", "bandit", "behemoth", "beholder",
+    "black dragon", "bone dragon", "centaur", "cerberus", "champion",
+    "crossbowman", "crusader", "cyclops", "venom spawn", "archdevil",
+    "dragon golem", "dwarf", "earth elemental", "efreet", "elf",
+    "faerie dragon", "fire elemental", "gargoyle", "genie", "ghost",
+    "berserker", "gold golem", "griffin", "halfling", "harpy", "hydra",
+    "ice demon", "imp", "leprechaun", "mage", "mantis", "medusa", "mermaid",
+    "minotaur", "monk", "mummy", "naga", "nightmare", "nomad", "ogre mage",
+    "orc", "peasant", "phoenix", "pikeman", "pirate", "satyr", "sea monster",
+    "skeleton", "squire", "sprite", "thunderbird", "titan", "troglodyte",
+    "troll", "unicorn", "vampire", "water elemental", "white tiger", "wolf",
+    "zombie", "waspwort",
 ]
 
+_FACTION_LEVEL_NAMES = {
+    "chaos": [["bandit", "orc", "pirate", "troglodyte"],
+              ["beholder", "medusa", "minotaur", "troll"],
+              ["efreet", "nightmare"], ["black dragon", "hydra"]],
+    "death": [["imp", "skeleton", "zombie"],
+              ["cerberus", "gargoyle", "ghost", "mummy"],
+              ["ice demon", "vampire", "venom spawn"], ["archdevil", "bone dragon"]],
+    "life": [["crossbowman", "peasant", "squire"], ["ballista", "pikeman"],
+             ["crusader", "monk"], ["archangel", "champion"]],
+    "might": [["berserker", "centaur"], ["harpy", "mermaid", "nomad"],
+              ["cyclops", "ogre mage"], ["behemoth", "sea monster", "thunderbird"]],
+    "nature": [["leprechaun", "sprite", "wolf"], ["elf", "satyr", "white tiger"],
+               ["air elemental", "earth elemental", "fire elemental",
+                "water elemental", "griffin", "unicorn", "waspwort"],
+               ["faerie dragon", "mantis", "phoenix"]],
+    "order": [["dwarf", "halfling"], ["gold golem", "mage"], ["genie", "naga"],
+              ["dragon golem", "titan"]],
+}
+
 CREATURES_BY_FACTION_LEVEL = {
-    "chaos": [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9], [10, 11]],
-    "death": [[12, 13, 14], [15, 16, 17, 18], [19, 20, 21], [22, 23]],
-    "life": [[24, 25, 26], [27, 28], [29, 30], [31, 32]],
-    "might": [[33, 34], [35, 36, 37], [38, 39], [40, 41, 42]],
-    "nature": [[43, 44, 45], [46, 47, 48], [49, 50, 51, 52, 53, 54, 55], [56, 57, 58]],
-    "order": [[59, 60], [61, 62], [63, 64], [65, 66]],
+    faction: [[CREATURE_NAMES.index(n) for n in level] for level in levels]
+    for faction, levels in _FACTION_LEVEL_NAMES.items()
 }
 
 FACTION_TOWN_MODEL = {

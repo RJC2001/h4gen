@@ -23,14 +23,19 @@ from .config import GenerationConfig, resolve
 from .data import CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, Catalog, Template, load_or_scan_catalog
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
 from .knowledge import Knowledge, load_knowledge
+from .arena import arena_army, hero_classes
 from .passages import clear_passages
+from .startsafety import clear_starts
 from .objects import (
     FACTION_WORDS,
     _hero_string_offsets,
     _set_hero_string,
-    arena_starting_army,
     choose_mission_hut,
+    PANDORA_MODEL,
+    arena_victory_event,
     make_army_object,
+    make_pandora_box,
+    pandora_levels_event,
     make_mission_guard,
     make_seer_hut,
     make_town,
@@ -112,6 +117,10 @@ ROAD = 1
 # ---------------------------------------------------------------------------
 # records
 # ---------------------------------------------------------------------------
+# The look of the boat an arena hero starts on (the map-army v7 byte).
+BOAT_BY_FACTION = {"life": 0, "order": 1, "death": 2, "chaos": 3, "nature": 4, "might": 5}
+
+
 def _creature_level(kind: int) -> int:
     for pools in CREATURES_BY_FACTION_LEVEL.values():
         for lvl, pool in enumerate(pools):
@@ -178,6 +187,11 @@ def timed_detonation(day: int, name: str, text: str) -> bytes:
             + p16(day) + p16(0) + p8(0x3F) + p8(3))
 
 
+# Levels each arena hero gains from the Pandora's box next to the start
+# (level 1 + 7 = level 8).  Gained in play, so the player picks the skills.
+ARENA_LEVELS = 7
+
+
 def _towns_mask(faction: str, random_town: bool) -> int:
     return 0x3F if random_town else FACTION_BITS.get(faction, 0x3F)
 
@@ -205,6 +219,7 @@ class Builder:
         self.any_monster = rr[0] if rr else None
         self.var_index = 0
         self.global_events: list[bytes] = []
+        self.placed_events: list[bytes] = []
         self.heroes: dict[int, list[tuple[int, int, int]]] = {}
         self.fun = rc.generator_mode == "fun"
         self._zone_sets: dict[int, set] = {}
@@ -398,13 +413,10 @@ class Builder:
         for major, (dmin, dmax) in recipe.get("mines", ()):
             if major == "rare":
                 major = rng.choice(RARE_MINES)
-            owner = None
-            if (zone.kind == "player" and self.rc.start_mines
-                    and major in ("sawmill", "ore_pit")):
-                owner = zone.owner
+            # Every mine is neutral and guarded: players take their own.
             p = self.place(self.mine(major), zone, near=anchor, min_dist=dmin, max_dist=dmax,
-                           owner=owner, guarded=owner is None)
-            if p and owner is None:
+                           guarded=True)
+            if p:
                 self.guard(p, MINE_GUARD.get(major, 2))
         for level, (dmin, dmax), random_kind in recipe.get("dwellings", ()):
             p = self.place(self.dwelling(level, random_kind=random_kind), zone,
@@ -565,6 +577,29 @@ class Builder:
                 return town
         return None
 
+    def _arena_box(self, start, level: int, color: int) -> None:
+        """A Pandora's box beside an arena hero: one step away, the hero's
+        only.  Opening it gives the levels whose skills the player chooses."""
+        w = self.world
+        water = w.is_water(level, start)
+        zone = w.zone_of[level].get(start)
+        free = [n for n in w.neighbours8(start)
+                if (w.is_water(level, n) if water else w.is_open(level, n))
+                and w.zone_of[level].get(n) == zone and n not in w.border[level]
+                and n not in self.occ.used[level] and n not in self.occ.blocked[level]]
+        if not free:
+            raise _Retry("no room for the arena Pandora's box")
+        # Away from the middle of the map, so the box sits behind the hero.
+        c = max(free, key=lambda n: math.hypot(w.visual[n][0] - 0.5, w.visual[n][1] - 0.5))
+        name = f"Arena box {color}"
+        raw = make_pandora_box(c[0], c[1], level, name)
+        self.occ.put_raw(raw, "pandoras_box", PANDORA_MODEL, c[0], c[1], level, keep=True)
+        lang = self.rc.language
+        text = ("Puszka daje twoim bohaterom doświadczenie przed pojedynkiem: "
+                "wybierz ich umiejętności." if lang == "pl" else
+                "The box gives your heroes experience before the duel: choose their skills.")
+        self.placed_events.append(pandora_levels_event(name, ARENA_LEVELS, 1 << color, text))
+
     def place_hero(self, spec: dict, cell, level: int = 0, *, arena: bool = False) -> bool:
         tmpl = _hero_template(self.cat, self.rng)
         if tmpl is None:
@@ -572,13 +607,29 @@ class Builder:
             return False
         faction = spec["faction"]
         cls = spec.get("hero_class")
+        if arena:
+            extras = self.rc.arena_extra
+            classes = hero_classes(faction, extras, cls, self.rng)
+            hero = [hero_record(tmpl, c, 1, self.rng) for c in classes]
+            stacks = arena_army(faction, extras, spec.get("arena_units"), self.rng,
+                                water=self.rc.arena_water)
+            boat = None
+            if self.world.is_water(level, cell):
+                boat = BOAT_BY_FACTION.get(faction, 0)
+            raw = make_army_object(cell[0], cell[1], level, spec["color"], stacks,
+                                   hero_raw=hero, boat=boat)
+            # A hero starting on water sails: the game puts the army in a boat.
+            self.occ.put_raw(raw, "__army__", "hero", cell[0], cell[1], level,
+                             blocking=False, keep=True)
+            self.heroes.setdefault(spec["color"], []).append((cell[0], cell[1], level))
+            self.starts.append((cell[0], cell[1], level))
+            self._arena_box(cell, level, spec["color"])
+            return True
         if cls in (None, "", "random"):
             cls = None if spec.get("random_town") else self.rng.choice(
                 FACTION_CLASSES.get(faction, ("knight",)))
-        hero = hero_record(tmpl, cls, 1 if arena else self.rc.hero_level, self.rng)
-        if arena:
-            stacks = arena_starting_army(faction, self.rng)
-        elif spec.get("random_town"):
+        hero = hero_record(tmpl, cls, self.rc.hero_level, self.rng)
+        if spec.get("random_town"):
             stacks = []        # the game gives the rolled faction's own troops
         else:
             stacks = starting_army(faction, 1, self.rng)
@@ -641,7 +692,7 @@ class Builder:
                     pools.setdefault(key, []).append((t, shape, weight))
         return pools
 
-    def decorate(self, density: float) -> None:
+    def decorate(self, density: float, water_border: bool = False) -> None:
         w = self.world
         occ = self.occ
         rng = self.rng
@@ -699,10 +750,16 @@ class Builder:
             rng.shuffle(band)
             for c in band:
                 if c not in occ.blocked[lv]:
-                    try_at(lv, c, pools.get(key_of(lv, c), []))
+                    if water_border and w.is_water(lv, c):
+                        try_at(lv, c, water_pool, water=True)
+                    else:
+                        try_at(lv, c, pools.get(key_of(lv, c), []))
             for c in band:
                 if c not in occ.blocked[lv]:
-                    try_at(lv, c, pools.get(key_of(lv, c), []), small=True)
+                    if water_border and w.is_water(lv, c):
+                        try_at(lv, c, water_pool, water=True, small=True)
+                    else:
+                        try_at(lv, c, pools.get(key_of(lv, c), []), small=True)
             free = [c for c in w.cells if w.is_open(lv, c) and c not in occ.used[lv]
                     and c not in occ.keep[lv] and c not in occ.blocked[lv]
                     and c not in w.border[lv]]
@@ -843,12 +900,12 @@ def _generate(
         water="none" if rc.arena else water,
         water_percent=0 if rc.arena else rc.water_percent,
         towns_per_player=1 if rc.arena else rc.town_count,
-        neutral_towns=0, arena=rc.arena,
+        neutral_towns=0, arena=rc.arena, arena_water=rc.arena_water,
     )
     zones = build_surface(w, plan, rng)
     if rc.arena:
         passages = []
-        _arena_border(w)
+        _arena_border(w, rc.arena_water)
     else:
         passages = build_passages(w, 0, zones, rng, avoid_player_links=True)
         b._passages = passages
@@ -860,10 +917,13 @@ def _generate(
     towns: dict[int, list[Placed]] = {}
     for spec in specs:
         z = player_zone.get(spec["color"])
-        if z is None or not z.cells:
+        if z is None or (not z.cells and not (rc.arena and rc.arena_water)):
             raise _Retry("a player has no land for a home zone")
         if rc.arena:
-            b.place_hero(spec, z.core, arena=True)
+            cell = _arena_start(w, z) if rc.arena_water else z.core
+            if cell is None:
+                raise _Retry("the water arena has no water for a hero")
+            b.place_hero(spec, cell, arena=True)
             continue
         town = b.place_town(z, spec, spec["color"])
         if town is None:
@@ -922,9 +982,11 @@ def _generate(
     b.link_dwellings()
     step("decoration")
     density = {"none": 0.0, "sparse": 0.02, "normal": 0.05, "dense": 0.1}.get(rc.decoration, 0.09)
-    b.decorate(0.04 if rc.arena else density)
+    b.decorate(0.04 if rc.arena else density, water_border=rc.arena and rc.arena_water)
     _seal_diagonals(b, warnings)
     if rc.arena:
+        if rc.arena_water and not _heroes_apart(b):
+            raise _Retry("the barrier in the water arena has a gap")
         _arena_barrier(b, rc.language)
 
     step("checking")
@@ -953,6 +1015,10 @@ def _generate(
         objects=objects, tiles=w.tiles(knowledge, rng),
         heights=bytes(h4map.vertex_count(rc.size, rc.levels)),
         timed_events=b.global_events,
+        placed_events=b.placed_events,
+        continuous_events=([arena_victory_event(specs[0]["color"], specs[1]["color"]),
+                            arena_victory_event(specs[1]["color"], specs[0]["color"])]
+                           if rc.arena else None),
     )
     check = h4map.parse(output_path)
     if len(check["objects"]) != len(objects):
@@ -960,6 +1026,8 @@ def _generate(
     # Last: move mines, dwellings and the like out of narrow passages.  Shrubs
     # left under a moved object are dropped, so this comes after the check.
     clear_passages(output_path, knowledge)
+    # Then no monster may stand within a few steps of a player's start.
+    clear_starts(output_path, knowledge)
     step("done")
     return GenerationResult(
         path=output_path, seed=rc.seed, size=rc.size, levels=rc.levels,
@@ -1943,16 +2011,57 @@ def _obelisks(b: Builder, zones) -> None:
                       blocking=False, keep=True)
 
 
-def _arena_border(w: World) -> None:
-    """Arena: a single wall between the two home zones."""
+def _arena_border(w: World, water: bool = False) -> None:
+    """Arena: a single wall between the two home zones.
+
+    In the water arena the wall runs across the lake, as a line of rocks.
+    """
     zo = w.zone_of[0]
+
+    def wall(c):
+        return w.is_water(0, c) if water else w.is_open(0, c)
+
     for c in w.cells:
         a = zo.get(c)
         for dx, dy in ((1, 0), (0, 1), (1, 1)):
             n = (c[0] + dx, c[1] + dy)
-            if n in w.cell_set and zo.get(n) != a and w.is_open(0, c):
+            if n in w.cell_set and zo.get(n) != a and wall(c):
                 w.border[0].add(c)
                 w.border[0].add(n)
+
+
+def _arena_start(w: World, zone) -> tuple[int, int] | None:
+    """Water arena: open water of the zone, a short sail from the barrier."""
+    zo = w.zone_of[0]
+    cu, cv = zone.center
+    # Halfway between the map centre and the zone's centre, so the duel is
+    # fought in the middle of the sea and not across all of it.
+    cu, cv = (cu + 0.5) / 2, (cv + 0.5) / 2
+    sea = [c for c in w.cells if zo.get(c) == zone.index and w.is_water(0, c)
+           and c not in w.border[0]
+           and all(w.is_water(0, n) for n in w.neighbours8(c))]
+    if not sea:
+        return None
+    return min(sea, key=lambda c: math.hypot(w.visual[c][0] - cu, w.visual[c][1] - cv))
+
+
+def _heroes_apart(b: "Builder") -> bool:
+    """Water arena: the rocks keep the two boats apart until they blow up."""
+    w = b.world
+    starts = [s for s in b.starts if s[2] == 0]
+    if len(starts) < 2:
+        return True
+    blocked = b.occ.blocked[0]
+    first = (starts[0][0], starts[0][1])
+    seen = {first}
+    todo = [first]
+    while todo:
+        c = todo.pop()
+        for n in w.neighbours8(c):
+            if n not in seen and w.is_water(0, n) and n not in blocked:
+                seen.add(n)
+                todo.append(n)
+    return all((x, y) not in seen for x, y, _ in starts[1:])
 
 
 def _arena_barrier(b: Builder, language: str) -> None:

@@ -21,6 +21,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from . import __version__, h4map, preview
+from .arena import EXTRA_OPTIONS, creature_label, creature_pool
 from .config import (
     DIFFICULTY_LABELS,
     FACTION_CHOICES,
@@ -432,6 +433,10 @@ class App(tk.Tk):
 
     def _init_vars(self):
         self.map_mode = tk.StringVar(value="classic")
+        # Arena: terrain, the two free army slots and each side's army.
+        self.arena_terrain = tk.StringVar(value="random")
+        self.arena_extra = [tk.StringVar(value="random"), tk.StringVar(value="random")]
+        self.arena_state = {slot: {"faction": "random", "units": {}} for slot in (0, 1)}
         self.single_hero = tk.BooleanVar(value=False)
         self.size = tk.StringVar(value="random")
         self.underground = tk.StringVar(value="random")
@@ -449,7 +454,6 @@ class App(tk.Tk):
         self.faction_mode = tk.StringVar(value="random_town")
         self.town_count = tk.StringVar(value="1")
         self.hero_level_mode = tk.StringVar(value="fixed")
-        self.start_mines = tk.BooleanVar(value=False)
         self.team_mode = tk.StringVar(value="ffa")
         self.team_count = tk.StringVar(value="2")
         self.generator_mode = tk.StringVar(value="balanced")
@@ -722,7 +726,106 @@ class App(tk.Tk):
         self._entry_field(box, tr(self.language, "description"), self.description)
         self._entry_field(box, tr(self.language, "notes"), self.notes)
         self._seed_field(box)
+        self._build_arena_armies(s)
         self._build_content(s)
+
+    # -- arena armies -----------------------------------------------------
+    def _extra_options(self):
+        lang = self.language
+        return [("random", tr(lang, "random_n")), ("hero", tr(lang, "arena_hero"))] + [
+            (str(n), tr(lang, "arena_level").format(level=n)) for n in range(1, 5)]
+
+    def _build_arena_armies(self, s):
+        box = Section(s, tr(self.language, "arena_section"))
+        box.pack(fill="x", pady=(0, 10))
+        self._seg_field(box, tr(self.language, "arena_terrain"), self.arena_terrain, [
+            ("random", tr(self.language, "random_m")),
+            ("land", tr(self.language, "arena_land")),
+            ("water", tr(self.language, "arena_water")),
+        ], wrap=3, command=self._refresh_arena_players)
+        for n in (0, 1):
+            self._seg_field(box, tr(self.language, "arena_extra").format(n=n + 1),
+                            self.arena_extra[n], self._extra_options(), wrap=6,
+                            command=lambda n=n: self._on_arena_extra(n))
+        ttk.Label(box, text=tr(self.language, "arena_extra_hint"), style="Sub.TLabel",
+                  wraplength=680).pack(anchor="w", pady=(4, 0))
+        self.arena_players = ttk.Frame(box)
+        self.arena_players.pack(fill="x", pady=(8, 0))
+        self._refresh_arena_players()
+
+    def _on_arena_extra(self, n: int):
+        # The two extras differ, so no option is taken three times.
+        other = self.arena_extra[1 - n]
+        if self.arena_extra[n].get() != "random" and other.get() == self.arena_extra[n].get():
+            other.set("random")
+        self._refresh_arena_players()
+
+    def _refresh_arena_players(self):
+        frame = getattr(self, "arena_players", None)
+        if frame is None or not frame.winfo_exists():
+            return
+        for child in frame.winfo_children():
+            child.destroy()
+        lang = self.language
+        water = self.arena_terrain.get() == "water"
+        extras = [v.get() for v in self.arena_extra]
+        for slot in (0, 1):
+            state = self.arena_state.setdefault(slot, {"faction": "random", "units": {}})
+            card = ttk.LabelFrame(frame, text=tr(lang, "arena_player").format(n=slot + 1),
+                                  padding=8)
+            card.pack(fill="x", pady=(0, 6))
+            row = ttk.Frame(card)
+            row.pack(fill="x", pady=2)
+            ttk.Label(row, text=tr(lang, "faction"), width=CARD_LABEL_WIDTH).pack(
+                side="left", anchor="n")
+            fvar = tk.StringVar(value=state.get("faction", "random"))
+
+            def set_faction(s=slot, v=fvar):
+                self.arena_state[s]["faction"] = v.get()
+                self.arena_state[s]["units"] = {}
+                self._refresh_arena_players()
+
+            Segmented(row, fvar, [("random", tr(lang, "random_f"))] + [
+                (f, h4map.FACTION_SHORT[f][_idx(lang)])
+                for f in FACTION_CHOICES if f != "random"
+            ], small=True, wrap=4, command=set_faction).pack(side="left")
+            faction = state.get("faction", "random")
+            if faction == "random":
+                ttk.Label(card, text=tr(lang, "arena_units_random"), style="Sub.TLabel",
+                          wraplength=640).pack(anchor="w", pady=(4, 0))
+                continue
+            for level in (1, 2, 3, 4):
+                stacks = 1 + extras.count(str(level))
+                pool = creature_pool(faction, level, water)
+                labels = [tr(lang, "random_f")] + [creature_label(k, lang) for k in pool]
+                lrow = ttk.Frame(card)
+                lrow.pack(fill="x", pady=1)
+                ttk.Label(lrow, text=tr(lang, "arena_level").format(level=level),
+                          width=CARD_LABEL_WIDTH).pack(side="left")
+                picks = state["units"].setdefault(str(level), [])
+                while len(picks) < stacks:
+                    picks.append("random")
+                del picks[stacks:]
+                for n in range(stacks):
+                    current = picks[n]
+                    value = labels[0]
+                    if current != "random" and int(current) in pool:
+                        value = creature_label(int(current), lang)
+                    var = tk.StringVar(value=value)
+                    box = ttk.Combobox(lrow, textvariable=var, values=labels,
+                                       state="readonly", width=20)
+                    box.pack(side="left", padx=(0, 6))
+
+                    def chosen(_e=None, s=slot, lv=level, i=n, v=var, p=pool, ls=labels):
+                        idx = ls.index(v.get()) if v.get() in ls else 0
+                        units = self.arena_state[s]["units"].setdefault(str(lv), [])
+                        units[i] = "random" if idx == 0 else str(p[idx - 1])
+                        # Two stacks of one level are two different creatures.
+                        if (len(units) > 1 and units[0] == units[1] and units[0] != "random"):
+                            units[1 - i] = "random"
+                            self._refresh_arena_players()
+
+                    box.bind("<<ComboboxSelected>>", chosen)
 
     def _build_content(self, s):
         box = Section(s, tr(self.language, "content_section"))
@@ -743,8 +846,6 @@ class App(tk.Tk):
             ("dense", tr(self.language, "deco_dense")),
         ], wrap=4)
         self._check_field(box, tr(self.language, "events"), self.events)
-        if not self.map_mode.get() == "arena":
-            self._check_field(box, tr(self.language, "start_mines"), self.start_mines)
 
     def _build_output(self, s):
         box = Section(s, tr(self.language, "output_section"))
@@ -1243,6 +1344,14 @@ class App(tk.Tk):
         playable = mode != "arena"
 
         players: list[PlayerConfig] = []
+        if mode == "arena":
+            for slot in (0, 1):
+                state = self.arena_state.get(slot, {})
+                players.append(PlayerConfig(
+                    slot=slot, human=slot == 0,
+                    faction=state.get("faction", "random"),
+                    arena_units={k: list(v) for k, v in state.get("units", {}).items()},
+                ))
         teams = None
         ffa = True
         human_count = None
@@ -1310,9 +1419,10 @@ class App(tk.Tk):
             town_count=("random" if self.town_count.get() == "random"
                         else int(self.town_count.get())),
             map_mode=mode,
+            arena_terrain=self.arena_terrain.get(),
+            arena_extra=[v.get() for v in self.arena_extra],
             single_hero=bool(self.single_hero.get()),
             hero_level_mode=self.hero_level_mode.get(),
-            start_mines=bool(self.start_mines.get()),
             generator_mode=self.generator_mode.get(),
             events=bool(self.events.get()),
             protect_events=True,

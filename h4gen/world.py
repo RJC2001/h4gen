@@ -230,6 +230,11 @@ class World:
 # ---------------------------------------------------------------------------
 # planning
 # ---------------------------------------------------------------------------
+# Radius of the land arena's island, as a share of the map: small, so the two
+# heroes meet soon after the barrier falls.
+ARENA_RADIUS = 0.15
+
+
 @dataclass
 class LayoutPlan:
     size: int
@@ -241,6 +246,7 @@ class LayoutPlan:
     towns_per_player: int
     neutral_towns: int
     arena: bool = False
+    arena_water: bool = False       # a lake duel: the heroes start on boats
 
 
 def _relax(points: list, fixed: int, rng: random.Random, min_gap: float) -> list:
@@ -700,18 +706,21 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
     _apply_water(world, plan, zones, rng)
     if plan.arena:
         # The arena is a compact island in a lake: nothing to explore, the
-        # two heroes only have each other.
+        # two heroes only have each other.  The water arena is open sea from
+        # edge to edge: the heroes start on boats and there is no shore to
+        # land on, so the duel is fought at sea.
         shore = Noise(rng, scale=6.0, octaves=2)
         for c in world.cells:
             u, v = world.visual[c]
             r = math.hypot(u - 0.5, v - 0.5) + (shore(u * plan.size, v * plan.size) - 0.5) * 0.06
-            if r > 0.21:
+            if plan.arena_water or r > ARENA_RADIUS:
                 world.terrain[0][c] = WATER
     min_lake = 12 if plan.water != "islands" else 30
-    _clean_water(world, 0, min_lake=min_lake, min_island=25,
-                 keep_islands=plan.water == "islands")
-    if plan.water != "islands":
-        _bridge_land(world)
+    if not (plan.arena and plan.arena_water):
+        _clean_water(world, 0, min_lake=min_lake, min_island=25,
+                     keep_islands=plan.water == "islands")
+        if plan.water != "islands":
+            _bridge_land(world)
     world.zones.extend(zones)
     _paint_zone_terrain(world, 0, zones, rng, SURFACE_BIOMES, BIOME_PATCHES)
     _beaches(world, rng)
@@ -721,7 +730,9 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
         z.cells = [c for c in world.cells if owner[c] == z.index and not world.is_water(0, c)]
     _merge_fragments(world, zones, 0, min_cells=max(60, plan.size * plan.size // 60))
     for z in zones:
-        if not z.cells and z.kind != "water":
+        # A home zone keeps its owner even at sea (the water arena); the
+        # generator decides whether it can live without land.
+        if not z.cells and z.kind not in ("water", "player"):
             z.kind = "water"
     _choose_cores(world, zones, 0)
     return zones

@@ -41,7 +41,7 @@ not require Python.
 - Balanced or object-heavy "fun" mode, readable monster-strength scale
   (weak/normal/strong/very strong or random), decoration density, mines,
   resource piles, treasures, artifacts, creature banks/dwellings and one-time
-  events. Everything of value is guarded by one level-tagged random monster
+  events. Mines always start neutral and guarded: players capture them. Everything of value is guarded by one level-tagged random monster
   (now and then the editor's general "Random Monster"); the guard size follows
   the value of the object, so a relic is guarded several times more strongly
   than a minor artifact. Nothing guarded stands within 9 tiles of a player's
@@ -50,9 +50,25 @@ not require Python.
   border gates and guards, huts of the magi, conservatories, potions, staffs,
   tomes) are part of the pools as well.
 - Map modes: Classic (with an optional Single hero rule) and Arena. Arena is
-  a 1v1 duel on a small island with nothing to explore: both heroes start
-  about ten tiles apart with an army of one stack per creature level,
-  separated by a barrier that is blown up on day 2.
+  a 1v1 duel with nothing to explore, on land (a small island) or at sea
+  (open water from edge to edge, both heroes start on ships and there is no
+  shore to land on). The two heroes start close to each other, separated by
+  a barrier that is blown up on day 2, and the game is won as soon as the
+  other player is eliminated.
+  - Army: the hero and one creature of each level 1-4 take 5 of the 7 slots.
+    The two free slots are chosen in the settings and are the same for both
+    players, so neither side gets the stronger mix: a second hero (then one
+    hero is a fighter and the other a spellcaster of the faction) or a second
+    stack of a level. Each slot is chosen differently, and two stacks of one
+    level are always two different creatures (Stronghold level 1: berserker
+    and centaur), so they never merge in battle.
+  - Creatures: random or picked per level, from the town's own creatures and
+    the faction's creatures from outside towns (Asylum level 1: bandit, orc,
+    pirate, troglodyte; Stronghold level 2: harpy, mermaid, nomad). Stack
+    sizes are left to the game.
+  - Skills: a Pandora's box next to each hero gives seven levels, so the
+    player chooses the hero's skills before the duel (a hero created at a
+    higher level would get random skills).
 - One-time mission huts: the guards in front of the hut must be defeated,
   after which the hut grants exactly one kind of reward, weaker than the
   guards.
@@ -146,7 +162,9 @@ density of the original maps, never where it would cut a path, and
 diagonal gaps that led past a guard are sealed. Objects stacked on each other
 (a sawmill on a town, piles on mines) are moved apart, and signs that only
 repeated the map's name or talked about players are gone; the rest tell
-the story of the place. Mines, dwellings and other buildings that blocked
+the story of the place. No monster stands within 9 steps of a player's
+starting hero or town, so nobody is attacked before moving; monsters that
+stood closer were moved a little further away. Mines, dwellings and other buildings that blocked
 a narrow passage or a way between two places are moved off it, as in the
 hand-made and generated maps. Their layouts, towns,
 heroes and stories are left as OpenCode drew them.

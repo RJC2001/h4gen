@@ -67,10 +67,12 @@ def _build_config(args) -> GenerationConfig:
             cfg.single_hero = True
         else:
             cfg.map_mode = args.map_mode
+    if args.arena_terrain:
+        cfg.arena_terrain = args.arena_terrain
+    if args.arena_extra:
+        cfg.arena_extra = list(args.arena_extra)
     if args.hero_level:
         cfg.hero_level_mode = args.hero_level
-    if args.start_mines:
-        cfg.start_mines = True
     if args.mode:
         cfg.generator_mode = args.mode
     if args.monsters is not None:
@@ -210,8 +212,15 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--template", choices=list(TEMPLATES))
     g.add_argument("--towns", type=int)
     g.add_argument("--map-mode", choices=["classic", "single_hero", "arena"])
+    g.add_argument("--arena-terrain", choices=["random", "land", "water"],
+                   help="arena: duel on land or on boats on a lake")
+    g.add_argument("--arena-extra", nargs=2, metavar=("SLOT", "SLOT"),
+                   choices=["random", "hero", "1", "2", "3", "4"],
+                   help="arena: the two free army slots (a second hero or a "
+                        "second stack of a creature level), the same for both "
+                        "players; creatures per level go in --config "
+                        "(players[].arena_units)")
     g.add_argument("--hero-level", choices=["fixed", "random"])
-    g.add_argument("--start-mines", action="store_true")
     g.add_argument("--mode", choices=["balanced", "fun"])
     g.add_argument("--monsters", type=float)
     g.add_argument("--decoration", choices=["none", "sparse", "normal", "dense"])
