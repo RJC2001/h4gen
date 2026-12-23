@@ -18,9 +18,13 @@ import struct
 import time
 from dataclasses import dataclass
 
-from . import h4map, names
+from . import extras, h4map, names
+from .biomes import suits
+from .pockets import open_pockets
 from .config import GenerationConfig, resolve
-from .data import CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, Catalog, Template, load_or_scan_catalog
+from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, Catalog, Template,
+                   load_artifact_names, load_or_scan_catalog)
+from .heroes import load_heroes
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
 from .knowledge import Knowledge, load_knowledge
 from .arena import arena_army, hero_classes
@@ -32,6 +36,11 @@ from .objects import (
     _set_hero_string,
     choose_mission_hut,
     PANDORA_MODEL,
+    TOWN_BLACKSMITH,
+    TOWN_TAVERN,
+    hero_loss_event,
+    make_quest_barrier,
+    set_town_buildings,
     arena_victory_event,
     make_army_object,
     make_pandora_box,
@@ -46,7 +55,7 @@ from .objects import (
 )
 from .placement import (Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours,
                         random_monster_raw)
-from .world import (LayoutPlan, World, build_passages, build_surface, build_underground,
+from .world import (FACTION_BIOMES, LayoutPlan, World, build_passages, build_surface, build_underground,
                     shortest_path)
 from .h4map import pi16
 
@@ -101,15 +110,14 @@ VISITABLE_TYPES = (
     "magic_gem", "mana_recharger", "movement_booster", "idol_of_fortune",
     "windmill", "weekly_material_generator", "random_weekly_material_generator",
     "tree_of_knowledge", "arena", "coliseum", "sanctuary", "faerie_ring",
-    "clover_field", "sacred_grove", "eye_of_the_magi", "trading_post",
-    "blacksmith", "cartographer", "mercenary_camp", "training_grounds",
+    "clover_field", "sacred_grove", "trading_post",
+    "blacksmith", "mercenary_camp", "training_grounds",
     "pathfinder", "rainbow", "medicine_wagon", "campfire", "corpse",
     "academy", "temple", "random_temple", "blattner_stone",
-    "tavern", "tower", "hut_of_the_magi", "victory_flag", "conservatory",
+    "tavern", "tower", "conservatory", "random_conservatory", "vein",
 )
-EVENT_TYPES = ("pandoras_box", "sphinx")
-WATER_TREASURE_TYPES = ("flotsam", "ocean_bottle", "shipwreck_survivor", "buoy", "treasure",
-                        "dolphin_school", "oyster")
+# Pandora's boxes need an event of their own: see extras.finds.
+EVENT_TYPES = ("sphinx",)
 
 ROAD = 1
 
@@ -122,6 +130,9 @@ BOAT_BY_FACTION = {"life": 0, "order": 1, "death": 2, "chaos": 3, "nature": 4, "
 
 
 def _creature_level(kind: int) -> int:
+    name = CREATURE_NAMES[kind]
+    if name in EXPANSION_LEVELS:
+        return EXPANSION_LEVELS[name]
     for pools in CREATURES_BY_FACTION_LEVEL.values():
         for lvl, pool in enumerate(pools):
             if kind in pool:
@@ -150,8 +161,10 @@ def _hero_template(catalog: Catalog, rng: random.Random) -> Template | None:
 
 
 def hero_record(tmpl: Template, cls: str | None, level: int = 1,
-                rng: random.Random | None = None) -> bytes:
-    """A hero with a random portrait and the given class (``None`` = any).
+                rng: random.Random | None = None, hero_name: str = "",
+                who: dict | None = None) -> bytes:
+    """A hero with a random portrait and the given class (``None`` = any), or
+    ``who`` from the game's own list.
 
     Byte 4 is the class, byte 5 the gender (1 male, 0 female) and byte 6 the
     starting level (0 = the default level 1), as in the installed maps.  The
@@ -165,10 +178,13 @@ def hero_record(tmpl: Template, cls: str | None, level: int = 1,
     hb[4] = class_id
     hb[5] = 255 if class_id == 255 else (rng.randint(0, 1) if rng else 1)
     hb[6] = level if level > 1 else 0
+    if who:
+        struct.pack_into("<h", hb, 2, who["portrait"])
+        hb[5] = 1 if who["male"] else 0
     bio, _ = _hero_string_offsets(bytes(hb))
-    _set_hero_string(hb, bio, "")
+    _set_hero_string(hb, bio, who["biography"] if who else "")
     _, name = _hero_string_offsets(bytes(hb))
-    _set_hero_string(hb, name, "")
+    _set_hero_string(hb, name, hero_name)
     return bytes(hb)
 
 
@@ -230,6 +246,20 @@ class Builder:
         self.prison_used = False
         self.key_colours: list[str] = []
         self._nets: dict[int, set] = {}
+        self.closed_water: set = set()        # bays behind a water outpost
+        self.leaders: dict[int, str] = {}     # colour -> name of the only hero
+        self._grounds: dict[int, set] = {}
+        self._artifact_names: dict[str, str] | None = None
+        self.creature_costs: dict | None = None
+        self._heroes: list[dict] | None = None
+        self.game_dir = ""
+        self.kin_affinity: dict | None = None
+        self.banned = tuple(n for n, off in (
+            (TOWN_BLACKSMITH, not rc.blacksmith), (TOWN_TAVERN, rc.single_hero)) if off)
+        self.visitables = [t for t in VISITABLE_TYPES
+                           if not (t == "blacksmith" and not rc.blacksmith)
+                           # No heroes or armies for hire with a single hero.
+                           and not (t in ("mercenary_camp", "tavern") and rc.single_hero)]
 
     # -- template choice ------------------------------------------------------
     def templates(self, *types: str, water: bool | None = False) -> list[Template]:
@@ -238,8 +268,48 @@ class Builder:
             out = [t for t in out if is_water_model(t) == water]
         return out
 
-    def pick(self, types, *, exclude_models=()) -> Template | None:
-        pool = [t for t in self.templates(*types) if t.model not in exclude_models]
+    def grounds(self, zone) -> set:
+        """Terrains that make up a good part of ``zone``."""
+        if zone.index not in self._grounds:
+            self._grounds[zone.index] = extras.zone_grounds(self.world, zone)
+        return self._grounds[zone.index]
+
+    def fitting(self, pool: list, zone) -> list:
+        """The templates of ``pool`` whose climate the zone has."""
+        if zone is None:
+            return pool
+        grounds = self.grounds(zone)
+        return [t for t in pool if any(suits(t.model, g) for g in grounds)]
+
+    def pick(self, types, *, zone=None, exclude_models=()) -> Template | None:
+        """A template of one of ``types`` that suits ``zone``.  The type is
+        drawn first, so a type with many models (25 shrines) does not crowd
+        out those with one."""
+        by_type: dict[str, list] = {}
+        for t in self.fitting(self.templates(*types), zone):
+            if t.model not in exclude_models and "water wheel" not in t.model.lower():
+                by_type.setdefault(t.type, []).append(t)
+        if not by_type:
+            return None
+        kinds = sorted(by_type)
+        kind = self.rng.choices(kinds, [len(by_type[k]) ** 0.5 for k in kinds])[0]
+        return self.rng.choice(by_type[kind])
+
+    def artifact_name(self, tmpl: Template) -> str:
+        """The artifact's name for a text on the map."""
+        if self.rc.language == "pl":
+            if self._artifact_names is None:
+                self._artifact_names = load_artifact_names(self.game_dir)
+            name = self._artifact_names.get((tmpl.major or "").lower())
+            if name:
+                return name
+        return (tmpl.major or "").replace("_", " ").capitalize()
+
+    def game_hero(self, cls: str) -> dict | None:
+        """One of the game's own heroes of the class, each at most once."""
+        if self._heroes is None:
+            self._heroes = load_heroes(self.game_dir)
+        pool = [h for h in self._heroes if h["cls"] == cls and h["name"] not in self.leaders.values()]
         return self.rng.choice(pool) if pool else None
 
     def mine(self, major: str) -> Template | None:
@@ -248,6 +318,12 @@ class Builder:
         return self.rng.choice(pool) if pool else None
 
     def artifact(self, grade: str) -> Template | None:
+        if self.rng.random() < 0.4:
+            # A certain artifact of the grade instead of a random one.
+            pool = [t for t in self.cat.of_type("artifact")
+                    if (t.artifact_level or "").lower() == grade]
+            if pool:
+                return self.rng.choice(pool)
         special = {"item": ("random_potion", 0.5), "major": ("random_staff", 0.25),
                    "relic": ("random_tome", 0.25)}.get(grade)
         if special and self.rng.random() < special[1]:
@@ -262,13 +338,16 @@ class Builder:
             pool = [t for t in self.cat.of_type("random_artifact") if (t.major or "") == "major"]
         return self.rng.choice(pool) if pool else None
 
-    def dwelling(self, level: int, *, random_kind: bool) -> Template | None:
+    def dwelling(self, level: int, *, random_kind: bool, zone=None) -> Template | None:
         if random_kind:
             pool = [t for t in self.cat.of_type("random_creature_dwelling")
                     if dwelling_level(t) == level]
         else:
             pool = [t for t in self.cat.of_type("creature_dwelling")
                     if dwelling_level(t) == level and not is_water_model(t)]
+            pool = self.fitting(pool, zone) or [
+                t for t in self.cat.of_type("random_creature_dwelling")
+                if dwelling_level(t) == level]
         return self.rng.choice(pool) if pool else None
 
     def guard_level(self, base: int) -> int:
@@ -293,8 +372,9 @@ class Builder:
         """True near a town gate or a hero's start: monsters there would
         attack the player as soon as the game starts (H4 stacks attack armies
         they can see, about five or six tiles away)."""
-        for x, y, lv in self.starts:
-            if lv == level and self.world.tile_distance(c, (x, y)) < SAFE_RADIUS:
+        x, y = c
+        for sx, sy, lv in self.starts:
+            if lv == level and -SAFE_RADIUS < x - sx < SAFE_RADIUS and -SAFE_RADIUS < y - sy < SAFE_RADIUS:
                 return True
         return False
 
@@ -309,6 +389,9 @@ class Builder:
         if tmpl is None or zone is None:
             return None
         cells = self.water_cells(zone) if water else self.zone_cells(zone)
+        if not water:
+            ground = self.world.terrain[zone.level]
+            cells = [c for c in cells if suits(tmpl.model, ground[c][0])]
         if guarded:
             cells = [c for c in cells if not self.safe_area(c, zone.level)]
         for attempt in range(6):
@@ -377,8 +460,28 @@ class Builder:
         tmpl = self.guards.get(lvl)
         if tmpl is None:
             return False
+        w = self.world
+        if (x, y) in w.rim:
+            # A unit at the edge looks half off the map: a step further in.
+            spots = [c for c in w.cells if w.tile_distance(c, (x, y)) <= 4 and c not in w.rim
+                     and w.is_open(lv, c) == w.is_open(lv, (x, y))
+                     and c not in self.occ.used[lv] and c not in self.occ.blocked[lv]
+                     and not (obj is None and self.safe_area(c, lv))]
+            if not spots:
+                return False
+            x, y = min(spots, key=lambda c: (w.tile_distance(c, (x, y)), c))
         weeks = GUARD_WEEKS[lvl] * value
-        if lvl <= 2 and value <= 1.0 and self.any_monster and self.rng.random() < 0.15:
+        if self.rng.random() < 0.14:
+            # Now and then a certain creature instead of a random one.
+            kinds = extras.creatures_of_level(lvl)
+            if value < 2.0:
+                kinds = [k for k in kinds if CREATURE_NAMES[k] != "mega dragon"]
+            kind = self.rng.choice(kinds)
+            count = 1 if CREATURE_NAMES[kind] == "mega dragon" else max(
+                1, round(CREATURE_GROWTH[lvl] * weeks * self.rng.uniform(0.8, 1.2)))
+            self.occ.put_raw(make_army_object(x, y, lv, 6, [(kind, count)]), "__army__", "monster",
+                             x, y, lv, blocking=False, keep=True)
+        elif lvl <= 2 and value <= 1.0 and self.any_monster and self.rng.random() < 0.15:
             # Now and then a plain "Random Monster" of any level, with the
             # game's own army size.
             raw = struct.pack("<iii", x, y, lv) + self.any_monster.raw[12:]
@@ -419,12 +522,17 @@ class Builder:
             if p:
                 self.guard(p, MINE_GUARD.get(major, 2))
         for level, (dmin, dmax), random_kind in recipe.get("dwellings", ()):
-            p = self.place(self.dwelling(level, random_kind=random_kind), zone,
+            # Out in the wild a certain dwelling, now and then a random one.
+            some = random_kind or rng.random() < 0.2
+            p = self.place(self.dwelling(level, random_kind=some, zone=zone), zone,
                            near=anchor, min_dist=dmin, max_dist=dmax, guarded=True)
             if p:
                 self.guard(p, level)
         for grade in recipe.get("artifacts", ()):
-            p = self.place(self.artifact(grade), zone, guarded=True)
+            tmpl = self.artifact(grade)
+            p = self.place(tmpl, zone, guarded=True,
+                           raw=extras.with_spell(self, tmpl) if tmpl is not None
+                           and tmpl.type == "artifact" else None)
             if p:
                 self.guard(p, ARTIFACT_GUARD.get(grade, 2), value=ARTIFACT_VALUE.get(grade, 1.0))
         for _ in range(recipe.get("free_resources", 0)):
@@ -450,23 +558,20 @@ class Builder:
                     self.guard(p, 3)
         for _ in range(recipe.get("banks", 0)):
             # Creature banks hold their own guards.
-            self.place(self.pick(("creature_bank",)), zone, guarded=True)
+            self.place(self.pick(("creature_bank",), zone=zone), zone, guarded=True)
         exclude: set = set()
-        types = list(VISITABLE_TYPES)
-        if self.rc.single_hero:
-            # No extra heroes or armies for hire with the single-hero rule.
-            for t in ("mercenary_camp", "tavern"):
-                types.remove(t)
+        types = self.visitables
         for _ in range(recipe.get("visitables", 0)):
-            p = self.place(self.pick(types, exclude_models=exclude), zone, guarded=True)
+            p = self.place(self.pick(types, zone=zone, exclude_models=exclude), zone, guarded=True)
             if p:
                 exclude.add(p.model)
                 self.guard(p, 1 if zone.richness <= 1 else 2)
         if self.rc.events:
             for _ in range(recipe.get("events", 0)):
-                p = self.place(self.pick(EVENT_TYPES), zone, guarded=True)
-                if p:
-                    self.guard(p, 3)
+                if self.rng.random() < 0.5:
+                    p = self.place(self.pick(EVENT_TYPES), zone, guarded=True)
+                    if p:
+                        self.guard(p, 3)
 
     def recipes(self) -> dict:
         m = 2 if self.fun else 1
@@ -479,7 +584,7 @@ class Builder:
         )
         normal = dict(
             mines=[("rare", (0, 999)), ("sawmill", (0, 999))],
-            dwellings=[(2, (0, 999), False)],
+            dwellings=[(self.rng.choice((1, 2)), (0, 999), False)],
             resources=3 * m, treasures=1 * m, visitables=2 * m, banks=1,
             artifacts=["minor"],
         )
@@ -504,15 +609,18 @@ class Builder:
         return {0: home, 1: normal, 2: rich, 3: centre, "cave": cave}
 
     # -- towns and heroes -----------------------------------------------------
-    def town_templates(self, faction: str, random_town: bool) -> list[Template]:
+    def town_templates(self, faction: str, random_town: bool,
+                       any_size: bool = False) -> list[Template]:
         if random_town:
             pool = list(self.cat.of_type("random_town"))
         else:
             word = FACTION_WORDS.get(faction, ("Haven",))[0].lower()
             pool = [t for t in self.cat.of_type("town")
-                    if word in t.model.lower() and "fort" in t.model.lower()]
+                    if word in t.model.lower() and (any_size or "fort" in t.model.lower())]
             pool = pool or [t for t in self.cat.of_type("town") if word in t.model.lower()]
         self.rng.shuffle(pool)
+        if any_size and self.rng.random() < 0.7:
+            pool.sort(key=lambda t: "village" not in t.model.lower())
         return pool
 
     def new_town_name(self, faction: str) -> str:
@@ -551,9 +659,10 @@ class Builder:
         else:
             cells = sorted(self.zone_cells(zone),
                            key=lambda c: w.tile_distance(c, zone.core) + self.rng.random() * 2)
-        for tmpl in self.town_templates(spec["faction"], spec.get("random_town", False)):
+        for tmpl in self.town_templates(spec["faction"], spec.get("random_town", False),
+                                        spec.get("any_size", False)):
             name = self.new_town_name("random" if spec.get("random_town") else spec["faction"])
-            raw = make_town(tmpl, 0, 0, zone.level, owner, name)
+            raw = make_town(tmpl, 0, 0, zone.level, owner, name, banned=self.banned)
             for c in cells[:800]:
                 x, y = c[0] - 3, c[1] - 3
                 acc = self.occ.fits(tmpl, x, y, zone.level, spacing=2)
@@ -564,6 +673,9 @@ class Builder:
                     continue
                 town = self.occ.put(tmpl, x, y, zone.level, acc, raw=raw, zone=zone.index)
                 self.town_names[id(town)] = name
+                if _town_on_coast(self, town):
+                    # Only a town by the water may build a shipyard.
+                    town.raw = set_town_buildings(town.raw, self.banned, coast=True)
                 if owner != 6:
                     self.starts.append((acc[0], acc[1], zone.level))
                     self.starts.append((x + 3, y + 3, zone.level))
@@ -628,7 +740,16 @@ class Builder:
         if cls in (None, "", "random"):
             cls = None if spec.get("random_town") else self.rng.choice(
                 FACTION_CLASSES.get(faction, ("knight",)))
-        hero = hero_record(tmpl, cls, self.rc.hero_level, self.rng)
+        name = (spec.get("hero_name") or "").strip()
+        who = None
+        if self.rc.single_hero:
+            # The defeat script names the hero, so it must be known here: one
+            # of the game's own, with the portrait, name and story it has there.
+            if not name or name in self.leaders.values():
+                who = self.game_hero(cls)
+                name = who["name"] if who else names.leader_name(spec["color"], self.rc.language)
+            self.leaders[spec["color"]] = name
+        hero = hero_record(tmpl, cls, self.rc.hero_level, self.rng, name, who)
         if spec.get("random_town"):
             stacks = []        # the game gives the rolled faction's own troops
         else:
@@ -658,38 +779,40 @@ class Builder:
         if two_way:
             pool = [t for t in self.cat.of_type("gateway") if (t.major or "") == str(number)]
             if pool:
-                for z in zones:
-                    self.place(pool[0], z)
+                placed = [p for p in (self.place(pool[0], z) for z in zones) if p]
+                if len(placed) == 1:
+                    self.remove(placed[0])
             return
         ins = [t for t in self.cat.of_type("teleporter_entrance") if (t.major or "") == str(number)]
         outs = [t for t in self.cat.of_type("teleporter_exit") if (t.major or "") == str(number)]
         if not ins or not outs:
             return
-        if self.place(ins[0], zones[0]) is None:
+        first = self.place(self.rng.choice(ins), zones[0])
+        if first is None:
             return
-        for z in zones[1:]:
-            self.place(outs[0], z)
+        if not any([self.place(self.rng.choice(outs), z) for z in zones[1:]]):
+            self.remove(first)           # an entrance that leads nowhere
 
     # -- decoration -------------------------------------------------------------------
-    def decor_pools(self) -> dict:
-        """Decorations by terrain key, from where they stand in the originals."""
+    def decor_pools(self, level: int = 0) -> dict:
+        """Decorations by terrain key, from where they stand in the originals.
+        Cave growth stays underground even where the ground is the same."""
         pools: dict[str, list] = {}
-        for t in self.cat.of_type("decorative"):
+        for t in self.cat.of_type("decorative", "nothing"):
             model = t.model.lower()
-            if model.startswith(CHAIN_ONLY):
+            if model.startswith(CHAIN_ONLY) or is_water_model(t):
                 continue
             shape = self.k.shape(model)
             if not shape.blocked or shape.width * shape.height > 36:
                 continue
-            aff = self.k.affinity.get(model)
+            aff = extras.affinity_of(self, model)
             if not aff:
                 continue
-            total = sum(aff.values())
-            for key, n in aff.items():
-                share = n / total
-                if share >= 0.25 and n >= 2:
-                    weight = share * min(30, n) * len(shape.blocked) ** 0.5
-                    pools.setdefault(key, []).append((t, shape, weight))
+            if level == 0 and ".subterranean" in model:
+                aff = {k: n for k, n in aff.items() if k.startswith("8.")}
+            for key, share, n in extras._best_ground(aff):
+                weight = share * min(30, n) * len(shape.blocked) ** 0.5
+                pools.setdefault(key, []).append((t, shape, weight))
         return pools
 
     def decorate(self, density: float, water_border: bool = False) -> None:
@@ -699,6 +822,17 @@ class Builder:
         pools = self.decor_pools()
         water_pool = [(t, self.k.shape(t.model), 1.0) for t in self.cat.of_type("decorative")
                       if is_water_model(t) and self.k.shape(t.model).blocked]
+        soft_water = [(t, self.k.shape(t.model), 1.0) for t in self.cat.of_type("decorative")
+                      if is_water_model(t) and not self.k.shape(t.model).blocked]
+
+        def sea_pool(c, pool):
+            """Ice drifts in cold seas, lilies grow in warm, still water."""
+            zi = w.zone_of[0].get(c)
+            biome = w.zones[zi].biome if zi is not None else ""
+            cold, warm = biome == "snow", biome in ("grass", "swamp", "dirt")
+            return [p for p in pool
+                    if (cold or ".ice" not in p[0].model.lower())
+                    and (warm or "lily pad" not in p[0].model.lower())]
 
         def key_of(lv, c):
             t, s = w.terrain[lv][c]
@@ -712,7 +846,7 @@ class Builder:
                 if not pool:
                     return False
             for tmpl, shape, _ in rng.choices(pool, [p[2] for p in pool], k=6):
-                bx, by = rng.choice(shape.blocked)
+                bx, by = rng.choice(shape.blocked or [(0, 0)])
                 x, y = c[0] - bx, c[1] - by
                 cells = [(x + dx, y + dy) for dx in range(shape.width) for dy in range(shape.height)]
                 blocked = [(x + dx, y + dy) for dx, dy in shape.blocked]
@@ -746,6 +880,7 @@ class Builder:
                     break
 
         for lv in range(w.levels):
+            pools = self.decor_pools(lv)
             band = [c for c in w.border[lv] if c not in occ.keep[lv] and c not in occ.used[lv]]
             rng.shuffle(band)
             for c in band:
@@ -791,7 +926,11 @@ class Builder:
                 sea = [c for c in w.cells if w.is_water(0, c) and c not in occ.used[0]
                        and c not in occ.keep[0]]
                 for _ in range(len(sea) // 150):
-                    try_at(0, rng.choice(sea), water_pool, water=True)
+                    c = rng.choice(sea)
+                    try_at(0, c, sea_pool(c, water_pool), water=True)
+                for _ in range(len(sea) // 120 if density else 0):
+                    c = rng.choice(sea)
+                    try_at(0, c, sea_pool(c, soft_water), water=True)
 
 
 CHAIN_ONLY = ("walls.", "farms.")
@@ -882,12 +1021,15 @@ def _generate(
     specs = []
     for spec in rc.player_specs:
         faction = spec["faction"]
-        random_town = faction == "random" and rc.faction_mode == "random_town" and not rc.arena
+        # An only hero is written into the map, so the faction has to be known too.
+        random_town = (faction == "random" and rc.faction_mode == "random_town"
+                       and not rc.arena and not rc.single_hero)
         if faction == "random":
             faction = rng.choice(FACTION_KEYS)
         specs.append(dict(spec, faction=faction, random_town=random_town))
 
     b = Builder(rc, catalog, knowledge, rng, warnings)
+    b.game_dir = game_dir
     w = b.world
     occ = b.occ
 
@@ -901,6 +1043,7 @@ def _generate(
         water_percent=0 if rc.arena else rc.water_percent,
         towns_per_player=1 if rc.arena else rc.town_count,
         neutral_towns=0, arena=rc.arena, arena_water=rc.arena_water,
+        biome=rc.biome,
     )
     zones = build_surface(w, plan, rng)
     if rc.arena:
@@ -934,9 +1077,20 @@ def _generate(
     if not rc.arena:
         if passages:
             _fortify(b, passages, zones)
+            for ps in passages:
+                if (ps.guard_cell and not ps.fortified and rng.random() < 0.3
+                        and _tent_zone(b, ps, zones) is not None):
+                    ps.keyed = _narrow(b, ps, zones)
         _extra_towns(b, zones, specs, player_zone, towns)
         _link_passages(b, passages, towns)
         _shipyards(b, zones, rc, warnings, towns)
+        # Structures that need a certain strip of shore come before the
+        # objects that could stand anywhere.
+        if rc.water in ("normal", "islands") and rc.water_percent > 0:
+            extras.water_outposts(b, zones)
+            extras.bridges(b)
+            extras.ferries(b)
+            extras.shore_buildings(b, zones)
         _gates(b, zones, caves, warnings)
         recipes = b.recipes()
         for z in zones:
@@ -962,6 +1116,13 @@ def _generate(
         _transport(b, zones, caves, rc, warnings)
         _missions(b, zones, rc)
         _obelisks(b, zones)
+        extras.magi(b, zones)
+        extras.victory_flags(b, player_zone)
+        extras.neutral_hero(b, zones)
+        if rc.events:
+            extras.finds(b, zones)
+        if rc.water in ("normal", "islands") and rc.water_percent > 0:
+            extras.fill_sea(b, zones)
 
     # Paths: every access cell and every passage linked to its zone's paths.
     for p in list(occ.objects):
@@ -980,10 +1141,15 @@ def _generate(
     _roads(b, passages, towns)
 
     b.link_dwellings()
+    if not rc.arena:
+        extras.signs(b, zones)
     step("decoration")
     density = {"none": 0.0, "sparse": 0.02, "normal": 0.05, "dense": 0.1}.get(rc.decoration, 0.09)
+    if not rc.arena:
+        extras.fields(b, zones, density)
     b.decorate(0.04 if rc.arena else density, water_border=rc.arena and rc.arena_water)
     _seal_diagonals(b, warnings)
+    extras.ground_cover(b, 0.04 if rc.arena else density)
     if rc.arena:
         if rc.arena_water and not _heroes_apart(b):
             raise _Retry("the barrier in the water arena has a gap")
@@ -1009,7 +1175,7 @@ def _generate(
         output_path,
         size=rc.size, levels=rc.levels, seed=rc.seed, players=players_header,
         name=rc.title, difficulty=rc.difficulty, description=rc.description,
-        teams=teams, notes=rc.notes, loss=names.loss_text(lang),
+        teams=teams, notes=rc.notes, loss=names.loss_text(lang, rc.single_hero),
         victory=names.arena_victory_text(lang) if rc.arena else names.victory_text(lang),
         flag_a=True, flag_b=len(players_header) > 1,
         objects=objects, tiles=w.tiles(knowledge, rng),
@@ -1018,7 +1184,8 @@ def _generate(
         placed_events=b.placed_events,
         continuous_events=([arena_victory_event(specs[0]["color"], specs[1]["color"]),
                             arena_victory_event(specs[1]["color"], specs[0]["color"])]
-                           if rc.arena else None),
+                           if rc.arena else
+                           [hero_loss_event(c, n) for c, n in sorted(b.leaders.items())] or None),
     )
     check = h4map.parse(output_path)
     if len(check["objects"]) != len(objects):
@@ -1026,6 +1193,9 @@ def _generate(
     # Last: move mines, dwellings and the like out of narrow passages.  Shrubs
     # left under a moved object are dropped, so this comes after the check.
     clear_passages(output_path, knowledge)
+    # Scenery must not wall anything off (an arena is walled in on purpose).
+    if not rc.arena:
+        open_pockets(output_path, knowledge)
     # Then no monster may stand within a few steps of a player's start.
     clear_starts(output_path, knowledge)
     step("done")
@@ -1052,36 +1222,108 @@ def _tent_zone(b: Builder, ps, zones):
     return best if exits[best.index] else None
 
 
+def _narrow(b: Builder, ps, zones) -> bool:
+    """Leave a path one tile wide through an opening, straight at the guard's
+    cell, so the guard cannot be walked round."""
+    w = b.world
+    za, zb = zones[ps.a], zones[ps.b]
+    mid = ps.guard_cell
+    if not w.is_open(0, mid):
+        return False
+    inner = [{c for c in z.cells if c not in w.border[0] and c not in ps.cells
+              and w.is_open(0, c)} for z in (za, zb)]
+    area = set(ps.cells) | {mid}
+    best = None
+    for dx, dy in ((1, 0), (0, 1)):
+        for one, two in ((inner[0], inner[1]), (inner[1], inner[0])):
+            p, q = (mid[0] - dx, mid[1] - dy), (mid[0] + dx, mid[1] + dy)
+            way = []
+            for start, goal in ((p, one), (q, two)):
+                prev, stack, end = {start: None}, [start], None
+                ok = w.is_open(0, start) and (start in area or start in goal)
+                while ok and stack:
+                    c = stack.pop(0)
+                    if c in goal:
+                        end = c
+                        break
+                    for n in orth_neighbours(w, c):
+                        if n not in prev and n != mid and w.is_open(0, n) and (n in area or n in goal):
+                            prev[n] = c
+                            stack.append(n)
+                if end is None:
+                    break
+                while end is not None:
+                    way.append(end)
+                    end = prev[end]
+            else:
+                if best is None or len(way) < len(best):
+                    best = way
+    if best is None:
+        return False
+    path = set(best) | {mid}
+    closed = {c for c in ps.cells if c not in path and w.is_open(0, c)}
+    # Nobody may get from one side to the other without passing the guard.
+    free = (inner[0] | inner[1] | path) - {mid}
+    starts = [c for c in best if c in inner[0]][:1]
+    seen, stack = set(starts), list(starts)
+    while stack:
+        for n in w.neighbours8(stack.pop()):
+            if n in free and n not in seen:
+                if n in inner[1]:
+                    return False
+                seen.add(n)
+                stack.append(n)
+    if not starts:
+        return False
+    w.border[0] |= closed
+    ps.cells = [c for c in ps.cells if c in path] or [mid]
+    return True
+
+
 def _border_guard(b: Builder, ps, zones) -> bool:
     """Now and then a border guard of some colour holds a passage; the
-    keymaster's tent of that colour stands in one of the two zones."""
+    keymaster's tent of that colour stands in one of the two zones.  A grey
+    quest guard sets a task of its own instead of asking for a password."""
     rng = b.rng
-    if rng.random() > 0.12:
-        return False
     w = b.world
     # Only a one-tile opening: a wider one would let heroes walk past.
-    if any(c != ps.guard_cell and w.is_open(0, c) and c not in w.border[0] for c in ps.cells):
+    if not ps.keyed:
         return False
-    tents = {t.model.lower().rsplit(".", 1)[-1]: t for t in b.cat.of_type("keymaster_tent")}
-    guards = {t.model.lower(): t for t in b.cat.of_type("border_guard")}
-    free = [c for c in ("green", "teal", "red", "blue", "purple")
-            if c not in b.key_colours and c in tents and f"borderguard-bordergate.b guard {c}" in guards]
-    if not free:
-        return False
-    colour = rng.choice(free)
-    za = zones[ps.a]
+    za, zb = zones[ps.a], zones[ps.b]
     tz = _tent_zone(b, ps, zones)
     if tz is None:
         return False
-    tent = b.place(tents[colour], tz, guarded=True)
+    x, y = ps.guard_cell
+    sa, sb = w.storage(*za.center), w.storage(*zb.center)
+    along_y = abs(sb[0] - sa[0]) >= abs(sb[1] - sa[1])
+    evil = w.terrain[0][(x, y)][0] in extras.EVIL_GROUND
+    if b.rc.events and rng.random() < 0.45:
+        greys = extras.by_model(b, "quest_guard")
+        name = ("miscellaneous.evil_quest_guard" + ("" if along_y else "_r") if evil
+                else "miscellaneous.quest guard" + ("" if along_y else " r"))
+        if name in greys:
+            raw = make_quest_barrier(greys[name], *extras.quest_task(
+                b, tz, guard=True, tier=ps.strength))
+            b.occ.put(greys[name], x, y, 0, None, raw=raw, zone=za.index)
+            b.occ.blocked[0].discard((x, y))      # opens for whoever pays
+            return True
+    free = extras.free_colours(b)
+    if not free:
+        return False
+    colour = rng.choice(free)
+    g = extras.border_guard_model(b, colour, evil, along_y)
+    if g is None:
+        return False
+    tent = b.place(extras.tent_of(b, colour), tz, guarded=True)
     if tent is None:
         return False
     b.guard(tent, 3)
     b.key_colours.append(colour)
-    g = guards[f"borderguard-bordergate.b guard {colour}"]
-    x, y = ps.guard_cell
     b.occ.put(g, x, y, 0, None, zone=za.index)
+    b.occ.blocked[0].discard((x, y))              # opens for whoever has the password
     return True
+
+
 
 
 def _with_random_link(raw: bytes, link: bytes) -> bytes | None:
@@ -1229,14 +1471,22 @@ def _fortify(b: Builder, passages, zones) -> None:
         tmpl = garrisons.get(g_name)
         colour = None
         gates = {t.model.lower(): t for t in b.cat.of_type("border_gate")}
-        tents = {t.model.lower().rsplit(".", 1)[-1]: t for t in b.cat.of_type("keymaster_tent")}
-        free = [c for c in ("green", "teal", "red", "blue", "purple") if c not in b.key_colours
-                and c in tents]
-        if free and rng.random() < 0.3:
+        free = extras.free_colours(b)
+        quest = False
+        roll = rng.random()
+        if roll > 0.75 and b.rc.events and _tent_zone(b, ps, zones) is not None:
+            # A grey gate with a task instead of an army or a password.
+            name = ("miscellaneous.evil_toll_gate" + ("" if along_y else "_r") if evil
+                    else "miscellaneous.toll gate" + ("" if along_y else " r"))
+            grey = extras.by_model(b, "quest_gate").get(name)
+            if grey is not None:
+                tmpl, quest = grey, True
+        elif free and roll < 0.35:
             # A border gate opened by the keymaster's tent of its colour.
             colour = rng.choice(free)
-            name = (f"borderguard-bordergate.evil.{colour}" if evil
-                    else f"borderguard-bordergate.b gate {colour}") + ("" if along_y else " r")
+            word = extras.KEY_COLOURS[colour]
+            name = (f"borderguard-bordergate.evil.{word}" if evil
+                    else f"borderguard-bordergate.b gate {word}") + ("" if along_y else " r")
             if name in gates:
                 tmpl = gates[name]
             else:
@@ -1323,7 +1573,7 @@ def _fortify(b: Builder, passages, zones) -> None:
         # of the passage's level, scaled by the chosen monster strength.
         stacks = []
         for lvl in {1: (1, 1, 2), 2: (2, 2, 1), 3: (3, 2, 2), 4: (4, 3, 3)}[tier]:
-            kind = rng.choice(levels[lvl - 1])
+            kind = rng.choice([k for k in levels[lvl - 1] if k not in extras.SEA_CREATURES])
             weeks = rng.uniform(3.0, 4.0) * b.rc.monster_strength
             stacks.append((kind, max(1, round(CREATURE_GROWTH[lvl] * weeks))))
         # Some garrisons of the original maps leave the numbers blank (0):
@@ -1332,12 +1582,15 @@ def _fortify(b: Builder, passages, zones) -> None:
             stacks = [(kind, 0) for kind, _ in stacks]
         if colour:
             tent_zone = _tent_zone(b, ps, zones)
-            tent = b.place(tents[colour], tent_zone, guarded=True) if tent_zone else None
+            tent = b.place(extras.tent_of(b, colour), tent_zone, guarded=True) if tent_zone else None
             if tent is None:
                 continue
             b.guard(tent, 3)
             b.key_colours.append(colour)
             raw = None
+        elif quest:
+            task = extras.quest_task(b, _tent_zone(b, ps, zones), guard=False, tier=tier)
+            raw = make_quest_barrier(tmpl, *task)
         else:
             raw = _garrison_raw(tmpl, stacks)
             if raw is None:
@@ -1534,15 +1787,16 @@ def _seal_diagonals(b: Builder, warnings) -> None:
     """Close every diagonal gap that leads from one area into another."""
     w = b.world
     occ = b.occ
-    pools = b.decor_pools()
-    singles = {key: [p for p in pool if len(p[1].blocked) == 1] for key, pool in pools.items()}
-    anywhere = [p for pool in singles.values() for p in pool]
     left = 0
     for lv in range(w.levels):
+        pools = b.decor_pools(lv)
+        singles = {key: [p for p in pool if len(p[1].blocked) == 1] for key, pool in pools.items()}
+        anywhere = [p for pool in singles.values() for p in pool]
         free = {c for c in w.cells if w.is_open(lv, c) and c not in occ.blocked[lv]}
         barrier = set()
         for p in occ.objects:
-            if p.level == lv and (p.type in ("random_monster", "random_random_monster")
+            if p.level == lv and (p.type in ("random_monster", "random_random_monster",
+                                             "border_guard", "quest_guard")
                                   or (len(p.raw) > 12 and p.raw[12])):
                 for dx in (-1, 0, 1):
                     for dy in (-1, 0, 1):
@@ -1559,6 +1813,13 @@ def _seal_diagonals(b: Builder, warnings) -> None:
             tmpl, shape, _ = b.rng.choices(pool, [p[2] for p in pool])[0]
             bx, by = shape.blocked[0]
             x, y = c[0] - bx, c[1] - by
+            if (x, y) not in w.cell_set:
+                fitting = [p for p in anywhere if p[1].blocked[0] == (0, 0)]
+                if not fitting:
+                    left += 1
+                    continue
+                tmpl, shape, _ = b.rng.choice(fitting)
+                x, y = c
             raw = struct.pack("<iii", x, y, lv) + tmpl.raw[12:]
             cells_ = [(x + dx, y + dy) for dx in range(shape.width) for dy in range(shape.height)]
             occ.objects.append(Placed(raw, "decorative", tmpl.model, x, y, lv,
@@ -1631,7 +1892,22 @@ def _extra_towns(b: Builder, zones, specs, player_zone, towns) -> None:
         b.warn.append(f"Not enough room: {keep_n} town(s) per player.")
     centre = [z for z in zones if z.kind == "neutral" and z.richness >= 3 and z.cells]
     if centre and rc.size >= 152:
-        b.place_town(centre[0], dict(faction=rng.choice(FACTION_KEYS), random_town=True), 6)
+        b.place_town(centre[0], _neutral_town(b, centre[0]), 6)
+    if rc.size >= 228 and neutral:
+        spare = [z for z in neutral if z.index not in taken]
+        if spare and rng.random() < 0.7:
+            z = rng.choice(spare)
+            b.place_town(z, _neutral_town(b, z), 6)
+
+
+def _neutral_town(b: Builder, zone) -> dict:
+    """A random town, or a village or fort of a faction at home in the zone."""
+    fitting = [f for f, biomes in FACTION_BIOMES.items() if zone.biome in biomes]
+    if fitting and b.rng.random() < 0.65:
+        # A faction with few homelands comes first there.
+        weights = [1 / len(FACTION_BIOMES[f]) for f in fitting]
+        return dict(faction=b.rng.choices(fitting, weights)[0], any_size=True)
+    return dict(faction=b.rng.choice(FACTION_KEYS), random_town=True)
 
 
 def _town_on_coast(b: Builder, town: Placed) -> bool:
@@ -1921,17 +2197,9 @@ def _place_shipyard(b: Builder, tmpl: Template, coast_cell, zone,
 
 
 def _transport(b: Builder, zones, caves, rc, warnings) -> None:
-    """Treasures at sea and teleport links between neutral zones."""
+    """Teleport links between neutral zones."""
     rng = b.rng
     land = [z for z in zones if z.cells and z.kind != "water"]
-    if rc.water in ("normal", "islands") and rc.water_percent > 0:
-        pool = [t for t in b.cat.of_type(*WATER_TREASURE_TYPES) if is_water_model(t)]
-        for z in zones:
-            sea = b.water_cells(z)
-            if len(sea) < 60 or not pool:
-                continue
-            for _ in range(max(1, len(sea) // 500)):
-                b.occ.place_in(rng.choice(pool), sea, 0, water=True, zone=z.index)
     neutral = [z for z in land if z.kind == "neutral"]
     if len(neutral) >= 2:
         b.teleport_network(rng.sample(neutral, 2), two_way=True, number=rng.randint(1, 6))
@@ -1958,6 +2226,14 @@ def _missions(b: Builder, zones, rc) -> None:
         tmpl = choose_mission_hut(b.cat, terrain, rng, exclude=used)
         if tmpl is None:
             return
+        used.add(tmpl.model)
+        if rng.random() < 0.35:
+            # A hut is either a mission or a service, never both.
+            raw, level = extras.service_hut(b, tmpl)
+            p = b.place(tmpl, z, raw=raw, guarded=True)
+            if p:
+                b.guard(p, level, value=1.5)
+            continue
         faction = mission_hut_faction(tmpl.model, rng)
         base_faction = "death" if faction == "death_demon" else faction
         stacks, reward_creature = mission_guard_army(base_faction, terrain, rc.monster_strength, rng)
@@ -1979,7 +2255,6 @@ def _missions(b: Builder, zones, rc) -> None:
         gx, gy = hut.access
         graw = make_mission_guard(gx, gy, 0, stacks, var, texts["guard"])
         b.occ.put_raw(graw, "__army__", "mission guard", gx, gy, 0, blocking=False, keep=True)
-        used.add(tmpl.model)
 
 
 def _obelisks(b: Builder, zones) -> None:
@@ -2004,7 +2279,10 @@ def _obelisks(b: Builder, zones) -> None:
         return
     cells = [c for c in b.zone_cells(treasure_zone)
              if c not in b.occ.used[0] and c not in b.occ.blocked[0]]
-    if cells:
+    if not cells:
+        for p in [o for o in b.occ.objects if o.type == "obelisk"]:
+            b.remove(p)
+    else:
         c = rng.choice(cells)
         raw = struct.pack("<iii", c[0], c[1], 0) + marker.raw[12:]
         b.occ.put_raw(raw, "obelisk_marker", marker.model, c[0], c[1], 0,
@@ -2095,6 +2373,12 @@ def _verify(b: Builder, specs, warnings) -> None:
             continue
         x, y, lv = starts[0]
         reach = occ.reachable(lv, (x, y))
+        todo = list(reach)
+        while todo:                    # a hero also steps diagonally
+            for n in w.neighbours8(todo.pop()):
+                if n not in reach and w.is_open(lv, n) and n not in occ.blocked[lv]:
+                    reach.add(n)
+                    todo.append(n)
         missing = [p for p in occ.objects if p.access and p.level == lv
                    and p.access not in reach and not w.is_water(lv, p.access)]
         if missing:

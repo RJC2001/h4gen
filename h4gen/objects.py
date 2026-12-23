@@ -143,11 +143,73 @@ def replace_string(raw: bytes, off: int | None, text: str) -> bytes:
     return bytes(b)
 
 
-def make_town(tmpl: Template, x: int, y: int, level: int, owner: int, name: str) -> bytes:
+# Town buildings by their number in the game (the bit order of a town record).
+# Every faction has its own name for the potion seller, but it is one building:
+# Order of Paladins, Alchemist Shop, Armory, Thieves' Guild, Hunters' Guild,
+# Arsenal.
+TOWN_SHIPYARD, TOWN_TAVERN, TOWN_BLACKSMITH = 6, 9, 10
+TOWN_BUILDINGS = 43
+# Built in a town left at the editor's default: town hall, fort, tavern, the
+# first dwellings and mage guild, as most original towns state it outright.
+DEFAULT_BUILT = 0x10320A
+
+
+def town_buildings(raw: bytes) -> tuple[int, int, int, int] | None:
+    """``(offset, length, built, allowed)`` of a town record's building sets."""
+    r = h4map.R(raw)
+    try:
+        r.pos = 13
+        r.s16()
+        r.u16()
+        r.u16()
+        kind = r.s16()
+        for _ in range(2):
+            r.u16()
+            r.s16()
+        r.u16()
+        if kind == "town":
+            h4map.read_spell_set(r)
+            h4map.read_spell_set(r)
+        else:
+            h4map.read_random_kind(r)
+        r.u16()
+        r.u8()
+        r.text()
+        if r.u8() != 0:
+            h4map.read_army(r)
+        at = r.pos
+        if r.u8() == 0:
+            return at, 2, DEFAULT_BUILT, (1 << TOWN_BUILDINGS) - 1
+        sets = r.take(12)
+    except Exception:
+        return None
+    return at, 13, int.from_bytes(sets[:6], "little"), int.from_bytes(sets[6:], "little")
+
+
+def set_town_buildings(raw: bytes, banned=(), *, coast: bool = False) -> bytes:
+    """Let a town build everything except ``banned`` (and a shipyard inland).
+
+    This is how the original maps forbid a building: its bit is cleared in
+    the town's set of allowed buildings, so it is not even offered.
+    """
+    found = town_buildings(raw)
+    if found is None:
+        raise ValueError("unreadable town record")
+    at, length, built, _ = found
+    allowed = (1 << TOWN_BUILDINGS) - 1
+    for number in (*banned, *(() if coast else (TOWN_SHIPYARD,))):
+        allowed &= ~(1 << number)
+    built &= allowed
+    return (raw[:at] + p8(1) + built.to_bytes(6, "little") + allowed.to_bytes(6, "little")
+            + raw[at + length:])
+
+
+def make_town(tmpl: Template, x: int, y: int, level: int, owner: int, name: str,
+              *, banned=(), coast: bool = False) -> bytes:
     raw = patch_position(tmpl.raw, x, y, level)
     raw = patch_owner(raw, tmpl.owner_off, owner)
     raw = replace_string(raw, tmpl.name_off, name)
-    return raw
+    return set_town_buildings(raw, banned, coast=coast)
 
 
 def make_army_object(x: int, y: int, level: int, owner: int,
@@ -280,10 +342,26 @@ def hero_bytes(
     return bytes(hb)
 
 
-def make_sign(x: int, y: int, level: int, text: str) -> bytes:
+def hero_loss_event(color: int, hero: str) -> bytes:
+    """Map continuous event: the player loses with the one hero ``hero``.
+
+    The hero may fall for good or be carried off to an enemy prison; either
+    way there is no second hero to play on with.
+    """
+    lost = (ps16("or") + ps16("is_dead") + ps16(hero)
+            + ps16("is_imprisoned") + ps16(hero))
+    action = (ps16("if") + lost
+              + ps16("seq") + p16(2) + ps16("rem_event")
+              + ps16("lose") + p8(script_player(color))
+              + ps16("seq") + p16(0))
+    return p16(0) + p16(2) + action + ps16(f"last hero {color}")
+
+
+def make_sign(x: int, y: int, level: int, text: str,
+              model: str = "miscellaneous.Sign") -> bytes:
     out = bytearray()
     out += pi32(x) + pi32(y) + pi32(level) + p8(0)
-    out += ps16("miscellaneous.Sign")
+    out += ps16(model)
     out += p16(0) + p16(0x52) + ps16("sign")
     out += p16(0) + ps16("") + p16(0) + ps16("")
     out += p16(1) + ps16(text)
@@ -312,8 +390,9 @@ def _action_give_material(player: int, amounts: list[int]) -> bytes:
     return out
 
 
-def _action_give_creature(player: int, kind: int, count: int) -> bytes:
-    return (ps16("give_creature") + p8(player & 0xFF)
+def _action_give_creature(army: int, kind: int, count: int) -> bytes:
+    """``army`` 0 is the visiting army; 1 is a town's own (as in the originals)."""
+    return (ps16("give_creature") + p8(army & 0xFF)
             + p16(kind & 0xFFFF) + p16(max(1, count) & 0xFFFF))
 
 
@@ -341,6 +420,151 @@ def pandora_levels_event(name: str, levels: int, players_mask: int, text: str) -
               + ps16("rem_this"))
     return (p16(1) + script + ps16(text) + pi32(0) * 7
             + p8(players_mask & 0x3F) + p8(3) + ps16(name))
+
+
+def reward_event(name: str, actions: list[bytes], text: str) -> bytes:
+    """Placed event of a Pandora's box or an event trigger: whoever comes
+    first gets the reward and the object is gone."""
+    script = _script_seq([*actions, ps16("rem_this")])
+    return p16(1) + script + ps16(text) + pi32(0) * 7 + p8(0x3F) + p8(3) + ps16(name)
+
+
+def make_event_trigger(tmpl: Template, x: int, y: int, level: int, name: str) -> bytes:
+    """An invisible event spot; the map's placed event ``name`` says what
+    happens there."""
+    r = h4map.R(tmpl.raw)
+    r.pos = 13
+    r.s16()
+    r.u16()
+    for _ in range(3):
+        r.u16()
+        r.s16()
+    return patch_position(tmpl.raw[:r.pos], x, y, level) + p16(1) + ps16(name)
+
+
+# ---------------------------------------------------------------------------
+# quest gates and guards, and huts that work on every visit
+# ---------------------------------------------------------------------------
+# The game numbers materials gold, wood, ore, crystal, sulfur, mercury, gems.
+def _lit(value: int) -> bytes:
+    return ps16("lit") + pi32(int(value))
+
+
+def _var(name: str) -> bytes:
+    return ps16("var") + ps16(name)
+
+
+def has_material(kind: int, amount: int) -> bytes:
+    """The visiting player owns at least ``amount`` of material ``kind``."""
+    return ps16(">=") + ps16("materials") + p8(1) + p8(kind) + _lit(amount)
+
+
+def has_level(level: int) -> bytes:
+    """A hero of the visiting army has reached ``level``."""
+    return ps16(">=") + ps16("exp_level") + p8(4) + _lit(level)
+
+
+def has_won(var_name: str) -> bytes:
+    """The visiting player beat the guard that sets ``var_name``."""
+    return ps16("==") + ps16("player") + p8(1) + _var(var_name)
+
+
+def take_material(kind: int, amount: int) -> bytes:
+    amounts = [0] * 7
+    amounts[kind] = int(amount)
+    return ps16("take_material") + p8(1) + b"".join(pi32(v) for v in amounts)
+
+
+def make_quest_barrier(tmpl: Template, texts: tuple[str, str, str, str],
+                       condition: bytes, offer: str = "",
+                       price: list[bytes] | None = None) -> bytes:
+    """A grey quest gate or quest guard with its own task.
+
+    A gate looks at the condition every time an army passes; a guard asks for
+    the price once and goes away.
+    """
+    raw = tmpl.raw
+    r = h4map.R(raw)
+    r.pos = 13
+    r.s16()
+    r.u16()
+    for _ in range(3):
+        r.u16()
+        r.s16()
+    guard = tmpl.type == "quest_guard"
+    out = raw[:r.pos] + p16(2 if guard else 1)
+    for text in texts:
+        out += ps16(text)
+    out += _script_seq([]) + p16(2) + condition
+    if guard:
+        out += ps16(offer) + _script_seq(price or [])
+    return out
+
+
+def _seq(actions: list[bytes]) -> bytes:
+    return ps16("seq") + p16(len(actions)) + b"".join(actions)
+
+
+def _if(condition: bytes, yes: list[bytes], no: list[bytes]) -> bytes:
+    return ps16("if") + condition + _seq(yes) + _seq(no)
+
+
+def _set_num(name: str, value: bytes) -> bytes:
+    return ps16("set_num") + ps16(name) + value
+
+
+def _sale(offer: str, price: dict[int, int], goods: list[bytes], after: list[bytes],
+          poor: str) -> bytes:
+    """Ask, take the price ``{material: amount}`` and hand over the goods."""
+    can_pay, pay = b"", []
+    for kind, amount in sorted(price.items()):
+        test = has_material(kind, amount)
+        can_pay = ps16("and") + can_pay + test if can_pay else test
+        pay.append(take_material(kind, amount))
+    buy = _if(can_pay, [*pay, *goods, *after],
+              [_action_text(poor)])
+    return ps16("ask") + ps16(offer) + buy + _seq([])
+
+
+def make_service_hut(tmpl: Template, x: int, y: int, level: int, title: str,
+                     visit: bytes) -> bytes:
+    """A seer's hut that is no mission: it does ``visit`` on every visit.
+
+    Its quest can never be completed (the condition is plain "false", as in
+    the original maps), so the hut never pays a reward, never closes and never
+    renews; a hut is either a mission or a service, not both.
+    """
+    out = bytearray(_quest_header(tmpl.model, "seers_hut", tmpl.major, tmpl.minor, x, y, level))
+    out += p16(2) + ps16(title) + ps16("") * 3
+    out += p16(2) + visit
+    out += p16(2) + ps16("false")
+    out += ps16("") + _script_seq([]) + ps16("")
+    return bytes(out)
+
+
+def dwelling_visit(var: str, kind: int, count: int, price: dict[int, int], texts: dict) -> bytes:
+    """Creatures for hire, a fresh group every seven days."""
+    ready = ps16(">=") + ps16("day") + _var(var)
+    after = [_set_num(var, ps16("+") + ps16("day") + _lit(7))]
+    return _if(ready, [_sale(texts["offer"], price, [_action_give_creature(0, kind, count)],
+                             after, texts["poor"])],
+               [_action_text(texts["empty"])])
+
+
+def shop_visit(var: str, wares: list[tuple[int, int, str]], texts: dict) -> bytes:
+    """Artifacts for sale one after another: ``(artifact id, price, offer)``.
+
+    ``var`` counts what has been sold; when the shelf is empty the hut only
+    says so.
+    """
+    action = _seq([_action_text(texts["empty"])])
+    for n in range(len(wares) - 1, -1, -1):
+        artifact, price, offer = wares[n]
+        action = (ps16("if") + ps16("==") + _var(var) + _lit(n)
+                  + _seq([_sale(offer, {0: price}, [_action_give_artifact(1, [artifact])],
+                                [_set_num(var, _lit(n + 1))], texts["poor"])])
+                  + action)
+    return action
 
 
 def script_player(color: int) -> int:
@@ -373,8 +597,9 @@ def _action_give_artifact(player: int, artifacts: list[int]) -> bytes:
     return out
 
 
-def _action_inc_exp(player: int, amount: int) -> bytes:
-    return (ps16("inc_exp") + p8(player & 0xFF)
+def _action_inc_exp(hero: int, amount: int) -> bytes:
+    """``hero`` 4 is the visiting hero, like the level tests use."""
+    return (ps16("inc_exp") + p8(hero & 0xFF)
             + struct.pack("<I", max(0, int(amount)) & 0xFFFFFFFF))
 
 
@@ -468,9 +693,9 @@ def mission_reward(stacks: list[tuple[int, int]], faction: str,
     if category == "artifact" and artifact_ids:
         actions.append(_action_give_artifact(1, [rng.choice(artifact_ids)]))
     elif category == "units":
-        actions.append(_action_give_creature(1, kind, creatures))
+        actions.append(_action_give_creature(0, kind, creatures))
     elif category == "experience":
-        actions.append(_action_inc_exp(1, max(400, min(12000, total * 90))))
+        actions.append(_action_inc_exp(4, max(400, min(12000, total * 90))))
     else:
         actions.append(_action_give_material(1, [gold]))
         if rng.random() < 0.5:
@@ -539,8 +764,11 @@ MISSION_HUT_TERRAINS = {
     "dillapidated house": (1, 2, 7),
     "mansion": (1, 7),
     "shop": (1, 2, 7),
-    "cave": (2, 7, 4),
+    "cave": (2, 7, 4, 8),
     "earthy": (7, 1, 6),
+    "bone": (4, 7, 8),
+    "evil temple": (4, 7, 3),
+    "sun_temple": (6, 2),
     "point of power": (1, 2, 3, 4, 5, 6, 7, 11),
 }
 MISSION_HUT_FACTIONS = {
@@ -556,6 +784,9 @@ MISSION_HUT_FACTIONS = {
     "shop": "life",
     "cave": "chaos",
     "earthy": "might",
+    "bone": "death",
+    "evil temple": "chaos",
+    "sun_temple": "order",
     "point of power": "order",
 }
 

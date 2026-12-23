@@ -63,11 +63,18 @@ WATER_LABELS = {
     "normal": ("Normal", "Normalna"),
     "islands": ("Islands", "Wyspy"),
 }
-GENERATOR_MODES = ("balanced", "fun")
+GENERATOR_MODES = ("balanced", "fun", "random")
 MODE_LABELS = {
+    "random": ("Random", "Losowy"),
     "balanced": ("Balanced", "Zbalansowany"),
     "fun": ("Rich", "Bogaty"),
 }
+# Every switch has three states: the feature is on, off, or left to chance.
+TRI_STATES = ("no", "yes", "random")
+DECORATION_LEVELS = ("none", "sparse", "normal", "dense", "random")
+# One biome for the whole surface, a different one per zone, or left to chance.
+BIOME_MODES = ("one", "many", "random")
+BIOME_CHOICES = ("random", "grass", "rough", "swamp", "volcanic", "snow", "sand", "dirt")
 FACTION_CHOICES = ("random", "life", "order", "death", "chaos", "nature", "might")
 WINDOWS_FORBIDDEN = '\\/:*?"<>|'
 WINDOWS_RESERVED = {
@@ -101,6 +108,21 @@ def filename_errors(name: str) -> list[str]:
     if len(clean) > 120:
         errors.append("too_long")
     return errors
+
+
+def tri(value: Any, default: str = "no") -> str:
+    """``value`` as "yes", "no" or "random"; older settings stored booleans."""
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool) or value in (0, 1):
+        return "yes" if value else "no"
+    text = str(value).strip().lower()
+    return {"true": "yes", "false": "no"}.get(text, text)
+
+
+def _roll(value: str, rng: random.Random) -> bool:
+    """A three-state switch turned into a decision."""
+    return rng.random() < 0.5 if value == "random" else value == "yes"
 
 
 def _coerce_int(value: Any, default=None):
@@ -148,9 +170,10 @@ class GenerationConfig:
     notes: str = ""
     language: str = "pl"                # language of in-map text
 
-    # Classic or compact arena.  Single hero is a Classic option, not a mode.
+    # Classic, compact arena or random.  Single hero is a Classic option, not
+    # a mode: "yes", "no" or "random".
     map_mode: str = "classic"
-    single_hero: bool = False
+    single_hero: Any = "no"
     # Arena: land or water duel, and the two free army slots (the same for
     # both players): "hero", a creature level "1".."4", or "random".
     arena_terrain: str = "random"
@@ -162,12 +185,14 @@ class GenerationConfig:
     difficulty: Any = "auto"            # "auto" or 0..4
     water: str = "random"               # random/none/normal/islands/percent
     water_percent: Any = None           # optional 0..100, overrides water mode
+    biome_mode: str = "random"          # one / many / random
+    biome: str = "random"               # the one biome, or "random"
 
     # players / teams
     player_count: Any = None            # None = random 1..6
     human_count: Any = None             # None = random
-    faction_mode: str = "random_town"   # random_town / concrete
-    ffa: bool = True
+    faction_mode: str = "random_town"   # random_town / concrete / random
+    ffa: Any = True                     # True / False (see teams) / "random"
     teams: Any = None                   # list[list[int]] or None
     players: list[PlayerConfig] = field(default_factory=list)
 
@@ -179,13 +204,16 @@ class GenerationConfig:
 
     # content
     town_count: Any = 1                 # towns per player (int or "random")
-    hero_level_mode: str = "fixed"      # fixed (level 1) / random (same for all)
-    generator_mode: str = "balanced"
-    events: bool = True
+    hero_level_mode: str = "fixed"      # fixed (level 1) / veteran (3-6) / random, same for all
+    generator_mode: str = "balanced"    # balanced / fun / random
+    events: Any = "yes"                 # yes / no / random
+    # Arsenals: the town building that sells potions (each faction has its own
+    # name for it) and its adventure-map version.  yes / no / random
+    blacksmith: Any = "yes"
     protect_events: bool = True
     monster_strength: Any = 1.0
     mixed_monsters: bool = True
-    decoration: str = "normal"          # none / sparse / normal / dense
+    decoration: str = "normal"          # none / sparse / normal / dense / random
     max_objects: Any = None
 
     def __post_init__(self):
@@ -193,7 +221,10 @@ class GenerationConfig:
         # Classic option so saved settings keep loading.
         if self.map_mode == "single_hero":
             self.map_mode = "classic"
-            self.single_hero = True
+            self.single_hero = "yes"
+        self.single_hero = tri(self.single_hero, "no")
+        self.events = tri(self.events, "yes")
+        self.blacksmith = tri(self.blacksmith, "yes")
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -223,9 +254,18 @@ class GenerationConfig:
             errors.extend(messages[code] for code in filename_errors(self.filename))
         if self.language not in ("pl", "en"):
             errors.append(f"unknown language: {self.language!r}")
-        if self.map_mode not in ("classic", "arena"):
+        if self.map_mode not in ("classic", "arena", "random"):
             errors.append(f"unknown map mode: {self.map_mode!r}")
-        if self.single_hero and self.map_mode == "arena":
+        for key in ("single_hero", "events", "blacksmith"):
+            value = tri(getattr(self, key))
+            setattr(self, key, value)
+            if value not in TRI_STATES:
+                errors.append(f"{key} must be yes, no or random, not {value!r}")
+        if self.biome_mode not in BIOME_MODES:
+            errors.append(f"unknown biome mode: {self.biome_mode!r}")
+        if self.biome not in BIOME_CHOICES:
+            errors.append(f"unknown biome: {self.biome!r}")
+        if self.single_hero == "yes" and self.map_mode == "arena":
             errors.append("single-hero cannot be combined with an arena map")
         if self.arena_terrain not in ARENA_TERRAINS:
             errors.append(f"unknown arena terrain: {self.arena_terrain!r}")
@@ -252,7 +292,7 @@ class GenerationConfig:
                     errors.append("water_percent must be between 0 and 100")
             except (TypeError, ValueError):
                 errors.append("water_percent must be a number or 'random'")
-        if self.hero_level_mode not in ("fixed", "random"):
+        if self.hero_level_mode not in ("fixed", "veteran", "random"):
             errors.append(f"unknown hero level mode: {self.hero_level_mode!r}")
         if self.player_count is not None:
             try:
@@ -268,7 +308,7 @@ class GenerationConfig:
                     errors.append("human_count must be between 0 and 6")
             except (TypeError, ValueError):
                 errors.append("human_count must be a number")
-        if self.faction_mode not in ("random_town", "concrete"):
+        if self.faction_mode not in ("random_town", "concrete", "random"):
             errors.append(f"unknown faction mode: {self.faction_mode!r}")
         if self.template not in TEMPLATES:
             self.template = "random"
@@ -281,8 +321,10 @@ class GenerationConfig:
                     errors.append("monster_strength must be between 0.2 and 4.0")
             except (TypeError, ValueError):
                 errors.append("monster_strength must be a number or 'random'")
-        if self.decoration not in ("none", "sparse", "normal", "dense"):
+        if self.decoration not in DECORATION_LEVELS:
             errors.append(f"unknown decoration level: {self.decoration!r}")
+        if self.ffa not in (True, False, "random"):
+            errors.append(f"ffa must be true, false or 'random', not {self.ffa!r}")
         if not self.ffa and self.teams:
             seen_team_slots = set()
             for group in self.teams:
@@ -332,6 +374,8 @@ class ResolvedConfig:
     single_hero: bool
     hero_level: int
     events: bool
+    blacksmith: bool
+    biome: str | None               # the one biome of the surface, None = many
     protect_events: bool
     monster_strength: float
     mixed_monsters: bool
@@ -358,6 +402,29 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         seed = int(cfg.seed) if cfg.seed not in (None, "") else random.SystemRandom().randint(0, 0xFFFFFFFF)
     seed = int(seed) & 0xFFFFFFFF
     rng = random.Random(seed)
+    # The three-state switches roll on their own stream, so turning one of
+    # them on or off does not change the rest of the map's settings.
+    dice = random.Random(seed ^ 0x3D5A7E11)
+    rolled = {key: _roll(tri(getattr(cfg, key)), dice)
+              for key in ("single_hero", "events", "blacksmith")}
+    one_biome = cfg.biome_mode == "one" or (cfg.biome_mode == "random" and dice.random() < 0.5)
+    biome = cfg.biome if cfg.biome != "random" else dice.choice(BIOME_CHOICES[1:])
+    random_teams = cfg.ffa == "random" and dice.random() < 0.5
+    generator_mode = cfg.generator_mode
+    if generator_mode == "random":
+        generator_mode = dice.choice(("balanced", "fun"))
+    decoration = cfg.decoration
+    if decoration == "random":
+        decoration = dice.choice(("none", "sparse", "normal", "dense"))
+    faction_mode = cfg.faction_mode
+    if faction_mode == "random":
+        faction_mode = dice.choice(("random_town", "concrete"))
+    map_mode = cfg.map_mode
+    if map_mode == "random":
+        # An arena has no towns and nothing to explore, so it comes up less
+        # often than a full map, and never against a chosen single hero.
+        arena = dice.random() < 0.25 and cfg.single_hero != "yes"
+        map_mode = "arena" if arena else "classic"
 
     size_key = cfg.size
     if size_key == "random":
@@ -370,14 +437,14 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     else:
         monster_strength = float(monster_strength)
 
-    arena_mode = cfg.map_mode == "arena"
-    # Backwards compatibility with older saved settings that had a separate
-    # single-hero mode.
-    single_hero = bool(cfg.single_hero) or cfg.map_mode == "single_hero"
+    arena_mode = map_mode == "arena"
+    single_hero = rolled["single_hero"] and not arena_mode
 
     hero_level = 1
     if cfg.hero_level_mode == "random" and not arena_mode:
-        hero_level = rng.randint(1, 4)
+        hero_level = rng.randint(1, 6)
+    elif cfg.hero_level_mode == "veteran" and not arena_mode:
+        hero_level = rng.randint(3, 6)
 
     arena_water = False
     arena_extra: list[str] = []
@@ -492,7 +559,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
             towns = 1
         elif override and override.towns != "random":
             towns = int(override.towns)
-        elif cfg.generator_mode == "balanced" or cfg.town_count != "random":
+        elif generator_mode == "balanced" or cfg.town_count != "random":
             towns = global_towns
         else:
             towns = rng.randint(1, 3)
@@ -514,7 +581,13 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
 
     # Teams: FFA by default; otherwise group the players.
     teams: list[int]
-    if cfg.ffa or not cfg.teams:
+    if random_teams and len(colors) >= 3 and not arena_mode:
+        # Two or three teams of (nearly) equal size.
+        order = list(colors)
+        dice.shuffle(order)
+        n_teams = 3 if len(order) >= 6 and dice.random() < 0.5 else 2
+        teams = [sum(1 << c for c in order[i::n_teams]) for i in range(n_teams)]
+    elif cfg.ffa or not cfg.teams:
         teams = [1 << p["color"] for p in player_specs]
     else:
         used_slots: set[int] = set()
@@ -583,17 +656,19 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         water_percent=water_percent,
         player_count=player_count,
         human_count=human_count,
-        faction_mode=cfg.faction_mode,
+        faction_mode=faction_mode,
         template=template,
-        generator_mode=cfg.generator_mode,
+        generator_mode=generator_mode,
         town_count=town_count,
         single_hero=single_hero,
         hero_level=hero_level,
-        events=cfg.events,
+        events=rolled["events"],
+        blacksmith=rolled["blacksmith"],
+        biome=biome if one_biome else None,
         protect_events=cfg.protect_events,
         monster_strength=monster_strength,
         mixed_monsters=bool(cfg.mixed_monsters),
-        decoration=cfg.decoration,
+        decoration=decoration,
         arena=arena_mode,
         arena_water=arena_water,
         arena_extra=arena_extra,

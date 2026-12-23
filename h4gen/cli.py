@@ -10,10 +10,15 @@ from pathlib import Path
 
 from . import __version__, h4map
 from .config import (
+    BIOME_CHOICES,
+    BIOME_MODES,
+    DECORATION_LEVELS,
+    GENERATOR_MODES,
     GenerationConfig,
     PlayerConfig,
     SIZES,
     TEMPLATES,
+    TRI_STATES,
     WATER_MODES,
 )
 from .data import catalog_summary, find_game_dir, load_or_scan_catalog, maps_dir
@@ -64,7 +69,7 @@ def _build_config(args) -> GenerationConfig:
     if args.map_mode:
         if args.map_mode == "single_hero":
             cfg.map_mode = "classic"
-            cfg.single_hero = True
+            cfg.single_hero = "yes"
         else:
             cfg.map_mode = args.map_mode
     if args.arena_terrain:
@@ -80,7 +85,15 @@ def _build_config(args) -> GenerationConfig:
     if args.decoration:
         cfg.decoration = args.decoration
     if args.no_events:
-        cfg.events = False
+        cfg.events = "no"
+    for key in ("events", "blacksmith", "single_hero", "biome_mode", "biome"):
+        value = getattr(args, key)
+        if value:
+            setattr(cfg, key, value)
+    if args.biome and args.biome != "random" and not args.biome_mode:
+        cfg.biome_mode = "one"
+    if args.random_teams:
+        cfg.ffa = "random"
     if args.team:
         groups = []
         for spec in args.team:
@@ -205,13 +218,22 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--water-percent", type=int)
     g.add_argument("--players", type=int)
     g.add_argument("--humans", type=int)
-    g.add_argument("--faction-mode", choices=["random_town", "concrete"])
+    g.add_argument("--faction-mode", choices=["random_town", "concrete", "random"])
     g.add_argument("--ffa", action="store_true")
+    g.add_argument("--random-teams", action="store_true",
+                   help="roll between free-for-all and random teams")
     g.add_argument("--team", action="append",
                    help="team colours, e.g. --team 0,1 --team 2,3")
     g.add_argument("--template", choices=list(TEMPLATES))
     g.add_argument("--towns", type=int)
-    g.add_argument("--map-mode", choices=["classic", "single_hero", "arena"])
+    g.add_argument("--map-mode", choices=["classic", "single_hero", "arena", "random"])
+    g.add_argument("--single-hero", choices=list(TRI_STATES),
+                   help="one hero per player, no way to get another; losing it loses the game")
+    g.add_argument("--blacksmith", choices=list(TRI_STATES),
+                   help="arsenals (potion sellers) in towns and on the map")
+    g.add_argument("--biome-mode", choices=list(BIOME_MODES),
+                   help="one biome for the whole surface or a different one per zone")
+    g.add_argument("--biome", choices=list(BIOME_CHOICES), help="the biome of a one-biome map")
     g.add_argument("--arena-terrain", choices=["random", "land", "water"],
                    help="arena: duel on land or on boats on a lake")
     g.add_argument("--arena-extra", nargs=2, metavar=("SLOT", "SLOT"),
@@ -220,10 +242,12 @@ def build_parser() -> argparse.ArgumentParser:
                         "second stack of a creature level), the same for both "
                         "players; creatures per level go in --config "
                         "(players[].arena_units)")
-    g.add_argument("--hero-level", choices=["fixed", "random"])
-    g.add_argument("--mode", choices=["balanced", "fun"])
+    g.add_argument("--hero-level", choices=["fixed", "veteran", "random"])
+    g.add_argument("--mode", choices=list(GENERATOR_MODES))
     g.add_argument("--monsters", type=float)
-    g.add_argument("--decoration", choices=["none", "sparse", "normal", "dense"])
+    g.add_argument("--decoration", choices=list(DECORATION_LEVELS))
+    g.add_argument("--events", choices=list(TRI_STATES),
+                   help="missions, Pandora's boxes, quest gates and map events")
     g.add_argument("--no-events", action="store_true")
     g.add_argument("--no-remember", action="store_true")
     g.add_argument("--quiet", action="store_true")

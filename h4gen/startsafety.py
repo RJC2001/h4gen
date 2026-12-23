@@ -22,6 +22,7 @@ from collections import deque
 
 from . import h4map
 from .data import _army_hero_info
+from .world import RIM
 from .objects import patch_position
 from .passages import N8, PICKUPS, _Shapes, _is_army, _is_bridge, _terrain
 
@@ -63,7 +64,8 @@ def clear_starts(path: str, knowledge) -> int:
     data = m["data"]
     objs = m["objects"]
     sh = _Shapes(knowledge)
-    walk, _ = _terrain(m, sh)
+    walk, kind = _terrain(m, sh)
+    board = {(x, y) for lv, x, y in kind if lv == 0}
     raws = [bytes(data[o["start"]:o["end"]]) for o in objs]
     colors = {p["color"] for p in m["players"]}
 
@@ -83,6 +85,7 @@ def clear_starts(path: str, knowledge) -> int:
             busy[lv].add((x, y))
             continue
         if _is_bridge(o):
+            busy[lv].update(sh.full(o, x, y))      # crossed, not camped on
             continue
         full = sh.full(o, x, y)
         busy[lv].update(full)
@@ -112,6 +115,8 @@ def clear_starts(path: str, knowledge) -> int:
         others = {(a, b) for (l2, a, b), j in monster_at.items() if l2 == lv and j != i}
 
         def free(c):
+            if any((c[0] + dx, c[1] + dy) not in board for dx in (-RIM, 0, RIM) for dy in (-RIM, 0, RIM)):
+                return False           # not half off the edge of the map
             return (c in ground[lv] and c not in busy[lv] and c not in doors[lv]
                     and c not in near_start[lv]
                     and not any(max(abs(c[0] - a), abs(c[1] - b)) <= GUARD_GAP for a, b in others))

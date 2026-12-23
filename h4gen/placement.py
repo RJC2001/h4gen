@@ -19,6 +19,7 @@ import struct
 from collections import deque
 from dataclasses import dataclass, field
 
+from .biomes import climate, suits
 from .data import Template
 from .objects import patch_owner, patch_position
 from .world import ORTHO, World, shortest_path
@@ -54,12 +55,20 @@ WATER_TYPES = {
     "flotsam", "ocean_bottle", "sea_monster", "shipwreck_survivor",
 }
 WATER_MODEL_PREFIXES = ("water objects", "rocks.water", "water.", "boats.")
+# Water objects whose model name does not say so: the original maps have
+# every one of them on open water.
+WATER_MODELS = {
+    "shroud removers.cartographer", "creature generators.pirates cove",
+    "seer's hut.houseboat", "miscellaneous.quest guard water",
+}
 COAST_TYPES = {"shipyard"}
 
 
 def is_water_model(tmpl: Template) -> bool:
     model = (tmpl.model or "").lower()
-    if tmpl.type in WATER_TYPES:
+    if tmpl.type in WATER_TYPES or model in WATER_MODELS:
+        return True
+    if tmpl.type == "border_guard" and model.endswith(" water"):
         return True
     if tmpl.type == "creature_bank" and any(k in model for k in ("shipwreck", "derelict", "pirate islands")):
         return True
@@ -95,6 +104,9 @@ class Occupancy:
         w = self.world
         s, cells, blocked = self._cells(tmpl.model, x, y)
         coast = tmpl.type in COAST_TYPES
+        if not water and climate(tmpl.model) is not None and not all(
+                suits(tmpl.model, w.terrain[level].get(c, (0, 0))[0]) for c in cells):
+            return None
         for c in cells:
             if c not in w.cell_set:
                 return None
@@ -129,6 +141,8 @@ class Occupancy:
             e = (x + dx, y + dy)
             if e not in w.cell_set or e in self.blocked[level] or e in self.used[level]:
                 continue
+            if e in w.rim:
+                continue               # visitors and guards stay on the board
             if e in self.decor[level]:
                 continue
             if water:

@@ -26,6 +26,7 @@ from .transitions import NEIGHBOURS
 
 WATER = (0, 0)
 DEEP_WATER = (0, 1)
+RIM = 2                  # width of the edge of the map without units and doors
 ORTHO = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 # Terrain keys ``(terrain, variant)`` as listed by the map editor.
@@ -48,6 +49,16 @@ BIOME_PATCHES = {
     "snow": [(5, 1), (5, 0), (7, 0), (12, 0)],
     "sand": [(6, 0), (7, 0), (2, 0), (6, 1)],
     "dirt": [(7, 1), (1, 0), (2, 0), (15, 0), (14, 0)],
+}
+# On a one-biome map only the varieties of the same ground are mixed in.
+ONE_BIOME_PATCHES = {
+    "grass": [(1, 1), (1, 0), (13, 0), (17, 0)],
+    "rough": [(2, 1), (2, 0)],
+    "swamp": [(3, 0), (3, 1)],
+    "volcanic": [(4, 0), (4, 1), (16, 0), (15, 0)],
+    "snow": [(5, 1), (5, 0), (12, 0)],
+    "sand": [(6, 0), (6, 1)],
+    "dirt": [(7, 1), (7, 0), (14, 0)],
 }
 UNDERGROUND_BIOMES = {
     "cave": [((8, 0), 5), ((8, 1), 3), ((7, 0), 2)],
@@ -142,6 +153,7 @@ class Passage:
     strength: int = 1               # guard level 1..4 (0 = unguarded)
     water: bool = False
     fortified: bool = False         # a garrison with walls holds the opening
+    keyed: bool = False             # one tile wide, for a border or quest guard
 
 
 class World:
@@ -153,6 +165,10 @@ class World:
         self.rows = h4map.row_ranges(size)
         self.cells = [(x, y) for x, (s, e) in enumerate(self.rows) for y in range(s, e)]
         self.cell_set = set(self.cells)
+        # Cells by the edge of the map: a unit there looks half off the board.
+        self.rim = {(x, y) for x, y in self.cells
+                    if any((x + dx, y + dy) not in self.cell_set
+                           for dx in (-RIM, 0, RIM) for dy in (-RIM, 0, RIM))}
         self.terrain = [dict.fromkeys(self.cells, (1, 0)) for _ in range(levels)]
         self.rock = [dict.fromkeys(self.cells, 0) for _ in range(levels)]
         self.road = [dict.fromkeys(self.cells, 0) for _ in range(levels)]
@@ -247,6 +263,7 @@ class LayoutPlan:
     neutral_towns: int
     arena: bool = False
     arena_water: bool = False       # a lake duel: the heroes start on boats
+    biome: str | None = None        # one biome for the whole surface
 
 
 def _relax(points: list, fixed: int, rng: random.Random, min_gap: float) -> list:
@@ -285,7 +302,7 @@ def plan_surface_zones(plan: LayoutPlan, rng: random.Random) -> list[Zone]:
                           owner=p["color"], faction=p.get("faction"),
                           biome=biome, richness=0))
     if plan.arena:
-        return zones
+        return _set_biomes(zones, plan, rng)
 
     # Neutral zones: one per player on the way to the others, the centre, and
     # more on bigger maps.
@@ -304,6 +321,16 @@ def plan_surface_zones(plan: LayoutPlan, rng: random.Random) -> list[Zone]:
         richness = 3 if central else (2 if rng.random() < 0.35 else 1)
         zones.append(Zone(len(zones), 0, "neutral", c, weight=0.95 if not central else 1.05,
                           biome=rng.choice(BIOME_NAMES), richness=richness))
+    return _set_biomes(zones, plan, rng)
+
+
+def _set_biomes(zones: list[Zone], plan: LayoutPlan, rng: random.Random) -> list[Zone]:
+    """One biome everywhere, or at least two when the map should mix them."""
+    if plan.biome:
+        for z in zones:
+            z.biome = plan.biome
+    elif len(zones) > 2 and len({z.biome for z in zones}) == 1:
+        zones[-1].biome = rng.choice([b for b in BIOME_NAMES if b != zones[-1].biome])
     return zones
 
 
@@ -722,8 +749,10 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
         if plan.water != "islands":
             _bridge_land(world)
     world.zones.extend(zones)
-    _paint_zone_terrain(world, 0, zones, rng, SURFACE_BIOMES, BIOME_PATCHES)
-    _beaches(world, rng)
+    _paint_zone_terrain(world, 0, zones, rng, SURFACE_BIOMES,
+                        ONE_BIOME_PATCHES if plan.biome else BIOME_PATCHES)
+    if not plan.biome:
+        _beaches(world, rng)
     _smooth_terrain(world, 0)
     _deep_water(world)
     for z in zones:
@@ -841,7 +870,8 @@ def build_passages(world: World, level: int, zones: list[Zone], rng: random.Rand
         # The opening sits near the middle of the shared border.
         mu = sum(world.visual[c][0] for c in cells) / len(cells)
         mv = sum(world.visual[c][1] for c in cells) / len(cells)
-        mid = min(cells, key=lambda c: (world.visual[c][0] - mu) ** 2 + (world.visual[c][1] - mv) ** 2)
+        inner = [c for c in cells if c not in world.rim] or cells
+        mid = min(inner, key=lambda c: (world.visual[c][0] - mu) ** 2 + (world.visual[c][1] - mv) ** 2)
         opening = [c for c in band if world.tile_distance(c, mid) <= width // 2 + 1]
         for c in opening:
             band.discard(c)

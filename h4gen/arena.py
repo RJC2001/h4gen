@@ -55,7 +55,7 @@ CREATURE_NAMES_PL = {
     "ballista": "balista", "pikeman": "pikinier", "crusader": "krzyżowiec",
     "monk": "mnich", "archangel": "anioł", "champion": "czempion",
     "berserker": "berserker", "centaur": "centaur", "harpy": "harpia",
-    "mermaid": "syrena", "nomad": "nomad", "cyclops": "cyklop",
+    "mega dragon": "demosmok", "mermaid": "syrena", "nomad": "nomad", "cyclops": "cyklop",
     "ogre mage": "ogrzy mag", "behemoth": "behemot", "sea monster": "potwór morski",
     "thunderbird": "ptak gromu",
     "leprechaun": "leprekaun", "sprite": "rusałka", "wolf": "wilk", "elf": "elf",

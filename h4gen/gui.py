@@ -26,6 +26,7 @@ from .config import (
     DIFFICULTY_LABELS,
     FACTION_CHOICES,
     HERO_CLASS_CHOICES,
+    BIOME_CHOICES,
     MODE_LABELS,
     PlayerConfig,
     SIZE_LABELS,
@@ -437,7 +438,10 @@ class App(tk.Tk):
         self.arena_terrain = tk.StringVar(value="random")
         self.arena_extra = [tk.StringVar(value="random"), tk.StringVar(value="random")]
         self.arena_state = {slot: {"faction": "random", "units": {}} for slot in (0, 1)}
-        self.single_hero = tk.BooleanVar(value=False)
+        self.single_hero = tk.StringVar(value="no")
+        self.biome_mode = tk.StringVar(value="random")
+        self.biome = tk.StringVar(value="random")
+        self.blacksmith = tk.StringVar(value="yes")
         self.size = tk.StringVar(value="random")
         self.underground = tk.StringVar(value="random")
         self.water = tk.StringVar(value="random")
@@ -459,7 +463,7 @@ class App(tk.Tk):
         self.generator_mode = tk.StringVar(value="balanced")
         self.monster_strength = tk.StringVar(value="normal")
         self.decoration = tk.StringVar(value="normal")
-        self.events = tk.BooleanVar(value=True)
+        self.events = tk.StringVar(value="yes")
         self.game_dir = tk.StringVar(
             value=normalize_path(self.settings.get("game_dir", "")))
         self.output_dir = tk.StringVar(
@@ -589,6 +593,7 @@ class App(tk.Tk):
         right = ttk.Frame(body)
         right.grid(row=0, column=1, sticky="nsew")
 
+        self._settings_scroll = left
         self._build_settings(left.inner)
         self._build_preview(right)
 
@@ -631,6 +636,7 @@ class App(tk.Tk):
         Segmented(box, self.map_mode, [
             ("classic", tr(self.language, "mode_classic")),
             ("arena", tr(self.language, "mode_arena")),
+            ("random", tr(self.language, "random_f")),
         ], command=self._on_mode_change).pack(anchor="w")
         ttk.Label(box, text=tr(self.language, "map_mode_hint"),
                   style="Sub.TLabel", wraplength=680).pack(anchor="w", pady=(6, 0))
@@ -661,10 +667,18 @@ class App(tk.Tk):
         self.water_spin.pack(side="left")
         ttk.Label(holder, text="%", style="Sub.TLabel").pack(side="left", padx=(4, 0))
 
+        self._seg_field(box, tr(self.language, "biome_mode"), self.biome_mode, [
+            ("random", tr(self.language, "random_adv")),
+            ("one", tr(self.language, "biome_one")),
+            ("many", tr(self.language, "biome_many"))], command=self._sync_biome)
+        self.biome_row = self._seg_field(box, tr(self.language, "biome"), self.biome, [
+            ("random", tr(self.language, "random_m"))] + [
+            (k, tr(self.language, f"biome_{k}")) for k in BIOME_CHOICES if k != "random"], wrap=4)
         self.difficulty_row = self._seg_field(box, tr(self.language, "difficulty"),
                                               self.difficulty, [
             ("auto", tr(self.language, "random_m"))] + [(str(k), self._difficulty_label(k))
                                for k in sorted(DIFFICULTY_LABELS)], wrap=6)
+        self._sync_biome()
         self._sync_water_state()
         self._entry_field(box, tr(self.language, "title"), self.title_var)
         self._entry_field(box, tr(self.language, "description"), self.description)
@@ -689,13 +703,19 @@ class App(tk.Tk):
         # ---- players -----------------------------------------------------
         box = Section(s, tr(self.language, "players_section"))
         box.pack(fill="x", pady=(0, 10))
-        self._check_field(box, tr(self.language, "mode_single_hero"),
-                          self.single_hero, self._on_player_change)
+        self._seg_field(box, tr(self.language, "mode_single_hero"), self.single_hero, [
+            ("random", tr(self.language, "random_adv")),
+            ("no", tr(self.language, "heroes_many")),
+            ("yes", tr(self.language, "heroes_one"))], command=self._on_heroes_change)
+        if self.single_hero.get() == "yes":
+            ttk.Label(box, text=tr(self.language, "single_hero_hint"), style="Sub.TLabel",
+                      wraplength=680).pack(anchor="w", pady=(0, 4))
         self._seg_field(box, tr(self.language, "faction_mode"), self.faction_mode, [
             ("random_town", tr(self.language, "faction_random_town")),
             ("concrete", tr(self.language, "faction_concrete")),
-        ], wrap=2)
-        if not self.single_hero.get():
+            ("random", tr(self.language, "faction_mode_random")),
+        ], wrap=3)
+        if self.single_hero.get() != "yes":
             self._seg_field(box, tr(self.language, "towns_per_player"),
                             self.town_count, [
                                 ("random", tr(self.language, "random_f"))]
@@ -704,8 +724,9 @@ class App(tk.Tk):
         self._seg_field(box, tr(self.language, "hero_level"),
                         self.hero_level_mode, [
                             ("fixed", tr(self.language, "hero_level_fixed")),
+                            ("veteran", tr(self.language, "hero_level_veteran")),
                             ("random", tr(self.language, "hero_level_random")),
-                        ], wrap=2)
+                        ], wrap=3)
         self._seg_field(box, tr(self.language, "player_count"), self.player_count, [
             ("random", tr(self.language, "random_f"))] + [(str(n), str(n)) for n in range(1, 7)],
             wrap=7, command=self._on_player_change)
@@ -833,19 +854,25 @@ class App(tk.Tk):
         self._seg_field(box, tr(self.language, "generator_mode"),
                         self.generator_mode, [
                             (k, MODE_LABELS[k][_idx(self.language)])
-                            for k in ("balanced", "fun")], wrap=2)
+                            for k in ("random", "balanced", "fun")], wrap=3)
         self._seg_field(box, tr(self.language, "monster_strength"),
                         self.monster_strength, [
                             (key, tr(self.language, label))
                             for key, label in MONSTER_SCALE
                         ], wrap=5)
         self._seg_field(box, tr(self.language, "decoration"), self.decoration, [
+            ("random", tr(self.language, "random_f")),
             ("none", tr(self.language, "deco_none")),
             ("sparse", tr(self.language, "deco_sparse")),
             ("normal", tr(self.language, "deco_normal")),
             ("dense", tr(self.language, "deco_dense")),
-        ], wrap=4)
-        self._check_field(box, tr(self.language, "events"), self.events)
+        ], wrap=5)
+        if self.map_mode.get() == "arena":
+            return                 # no towns and nothing to visit there
+        for key, variable in (("events", self.events), ("blacksmith", self.blacksmith)):
+            self._seg_field(box, tr(self.language, key), variable, [
+                ("random", tr(self.language, "random_adv")),
+                ("no", tr(self.language, "no")), ("yes", tr(self.language, "yes"))])
 
     def _build_output(self, s):
         box = Section(s, tr(self.language, "output_section"))
@@ -929,7 +956,8 @@ class App(tk.Tk):
                             self.team_mode, [
                                 ("ffa", tr(self.language, "ffa")),
                                 ("teams", tr(self.language, "teams_mode")),
-                            ], wrap=2, command=self._refresh_players)
+                                ("random", tr(self.language, "random_adv")),
+                            ], wrap=3, command=self._refresh_players)
         else:
             self.team_mode.set("ffa")
         if len(slots) >= 2 and self.team_mode.get() == "teams":
@@ -959,7 +987,7 @@ class App(tk.Tk):
         ttk.Checkbutton(top, text=tr(self.language, "human"), variable=human,
                         command=lambda s=slot, v=human: self._set_player(s, "human", v.get())
                         ).pack(side="left")
-        if not self.single_hero.get():
+        if self.single_hero.get() != "yes":
             towns_row = ttk.Frame(card)
             towns_row.pack(fill="x", pady=2)
             ttk.Label(towns_row, text=tr(self.language, "towns"),
@@ -1146,7 +1174,7 @@ class App(tk.Tk):
         raw_players = str(self.player_count.get())
         players = int(raw_players) if raw_players.isdigit() else 4
         players = max(1, min(6, players))
-        if self.single_hero.get():
+        if self.single_hero.get() == "yes":
             return players, 1
         raw_towns = str(self.town_count.get())
         towns = int(raw_towns) if raw_towns.isdigit() else 2
@@ -1157,7 +1185,7 @@ class App(tk.Tk):
         raw_players = str(self.player_count.get())
         players = raw_players if raw_players.isdigit() else tr(
             self.language, "random_f").lower()
-        if self.single_hero.get():
+        if self.single_hero.get() == "yes":
             return players, "1"
         raw_towns = str(self.town_count.get())
         towns = raw_towns if raw_towns.isdigit() else tr(
@@ -1207,6 +1235,24 @@ class App(tk.Tk):
             self._refresh_gallery()
         else:
             self._update_gallery_caption()
+
+    def _on_heroes_change(self):
+        # The number of towns applies only to players with many heroes, so
+        # the form changes; it stays scrolled where it was.
+        at = self._settings_scroll.canvas.yview()[0]
+        self._rebuild_ui()
+        self.update_idletasks()
+        self._settings_scroll.canvas.yview_moveto(at)
+
+    def _sync_biome(self):
+        """The biome can be chosen unless the map mixes several."""
+        row = getattr(self, "biome_row", None)
+        if row is None or not row.winfo_exists():
+            return
+        if self.biome_mode.get() == "one":
+            row.pack(fill="x", pady=3, before=self.difficulty_row)
+        else:
+            row.pack_forget()
 
     def _on_player_change(self):
         self._refresh_players()
@@ -1381,6 +1427,8 @@ class App(tk.Tk):
                     groups[t].append(slot)
                 teams = [g for g in groups if g]
                 ffa = False
+            elif self.team_mode.get() == "random":
+                ffa = "random"
 
         template_key = self.template.get()
         template = template_key if playable else "random"
@@ -1421,10 +1469,13 @@ class App(tk.Tk):
             map_mode=mode,
             arena_terrain=self.arena_terrain.get(),
             arena_extra=[v.get() for v in self.arena_extra],
-            single_hero=bool(self.single_hero.get()),
+            single_hero=self.single_hero.get() if playable else "no",
+            blacksmith=self.blacksmith.get(),
+            biome_mode=self.biome_mode.get(),
+            biome=self.biome.get() if self.biome_mode.get() == "one" else "random",
             hero_level_mode=self.hero_level_mode.get(),
             generator_mode=self.generator_mode.get(),
-            events=bool(self.events.get()),
+            events=self.events.get(),
             protect_events=True,
             monster_strength=monster_strength,
             decoration=self.decoration.get(),

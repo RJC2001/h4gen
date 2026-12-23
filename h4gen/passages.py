@@ -31,7 +31,9 @@ import struct
 from collections import defaultdict, deque
 
 from . import h4map
+from .biomes import suits
 from .data import _army_hero_info
+from .world import RIM
 from .objects import patch_position
 from .terrain import TerrainMap
 
@@ -133,18 +135,30 @@ def _clearance(walk: set) -> dict:
     return d
 
 
-def _distances(walk: set, start, limit: int) -> dict:
+def _distances(walk: set, start, limit: int, targets=()) -> dict:
+    """Steps from ``start`` to every cell within ``limit``.  With ``targets``
+    the search ends as soon as all of them have been reached."""
     dist = {start: 0}
-    q = deque([start])
-    while q:
-        c = q.popleft()
-        if dist[c] >= limit:
-            continue
-        for dx, dy in N8:
-            n = (c[0] + dx, c[1] + dy)
-            if n in walk and n not in dist:
-                dist[n] = dist[c] + 1
-                q.append(n)
+    left = set(targets)
+    left.discard(start)
+    if targets and not left:
+        return dist
+    front = [start]
+    for d in range(1, limit + 1):
+        ahead = []
+        for x, y in front:
+            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1),
+                      (x + 1, y + 1), (x + 1, y - 1), (x - 1, y + 1), (x - 1, y - 1)):
+                if n in walk and n not in dist:
+                    dist[n] = d
+                    ahead.append(n)
+        if not ahead:
+            break
+        if left:
+            left.difference_update(ahead)
+            if not left:
+                break
+        front = ahead
     return dist
 
 
@@ -299,10 +313,13 @@ def _crossing_detour(free: set, cells: list, way: set) -> int:
     ring = {(a + p, b + q) for a, b in cells for p in range(-2, 3) for q in range(-2, 3)} - set(cells)
     ends = [c for c in ring if c in way and c in after]
     worst = 0
-    for a in ends:
-        d0 = _distances(free, a, 40)
-        d1 = _distances(after, a, 60)
-        for b in ends:
+    for i, a in enumerate(ends):
+        rest = ends[i + 1:]              # the way back is as long
+        if not rest:
+            break
+        d0 = _distances(free, a, 40, rest)
+        d1 = _distances(after, a, 60, rest)
+        for b in rest:
             if b in d0:
                 worst = max(worst, d1.get(b, 99) - d0[b])
     return worst
@@ -415,10 +432,13 @@ def _clear_once(path: str, knowledge, plan: dict) -> int:
 
     def routes_kept(level, before, after, x, y, keys):
         near = [c for c in keys if c in before and max(abs(c[0] - x), abs(c[1] - y)) <= ROUTE_RADIUS]
-        for a in near:
-            d0 = _distances(before, a, ROUTE_LIMIT)
-            d1 = _distances(after, a, ROUTE_LIMIT) if a in after else {}
-            for b in near:
+        for i, a in enumerate(near):
+            rest = near[i + 1:] if a in after else near
+            if not rest:
+                continue
+            d0 = _distances(before, a, ROUTE_LIMIT, rest)
+            d1 = _distances(after, a, ROUTE_LIMIT, rest) if a in after else {}
+            for b in rest:
                 if b in d0 and d1.get(b, ROUTE_LIMIT * 2) > d0[b] + 2:
                     return False
         return True
@@ -467,6 +487,9 @@ def _clear_once(path: str, knowledge, plan: dict) -> int:
         g = objs[j]
         return g["type"] == "decorative" and not sh.get(g).blocked if sh.get(g) else False
 
+    board = {(x, y) for lv, x, y in kind if lv == 0}
+    rim = {(x, y) for x, y in board
+           if any((x + a, y + b) not in board for a in (-RIM, 0, RIM) for b in (-RIM, 0, RIM))}
     moved = 0
     stuck: list = []
     dropped: set[int] = set()
@@ -615,6 +638,13 @@ def _clear_once(path: str, knowledge, plan: dict) -> int:
                         if _detour(edge, left) >= 6:
                             continue
                         terr = {kind.get((level,) + c) for c in cells}
+                        # Never off its own climate, unless it stood there already.
+                        if (not all(suits(o.get("model") or "", t) for t in terr if t is not None)
+                                and suits(o.get("model") or "", t0 or 0)):
+                            continue
+                        # Its guards stand at the door: keep that off the edge of the map.
+                        if guards and ent[0] in rim:
+                            continue
                         score = (r + (0 if terr == {t0} else 3 if t0 in terr else 6)
                                  + (4 if r > MAX_SHIFT else 0) + len(gone) + 2 * len(pushed)
                                  + (8 if on_way(level, blk, 1) else 0))
@@ -649,7 +679,7 @@ def _clear_once(path: str, knowledge, plan: dict) -> int:
             gx, gy, _ = pos[j]
 
             def ok(c):
-                return (c in walk[level] and c not in taken and c not in busy[level]
+                return (c in walk[level] and c not in rim and c not in taken and c not in busy[level]
                         and c not in solid[level] and c not in new_cells)
 
             target = (gx + x - x0, gy + y - y0)

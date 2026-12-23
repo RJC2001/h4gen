@@ -18,9 +18,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import h4map
-from .h4map import R, row_ranges
+from .h4map import R, p16, ps16, row_ranges
 
-CATALOG_VERSION = 9
+CATALOG_VERSION = 10
 FOOTPRINT_VERSION = 1
 ROSTER_VERSION = 2
 ARTIFACT_LEVELS_VERSION = 1
@@ -49,7 +49,16 @@ CREATURE_NAMES = [
     "skeleton", "squire", "sprite", "thunderbird", "titan", "troglodyte",
     "troll", "unicorn", "vampire", "water elemental", "white tiger", "wolf",
     "zombie", "waspwort",
+    # The two expansions add these; no town builds a dwelling for them.
+    "goblin knight", "evil sorceress", "gargantuan", "dark champion",
+    "catapult", "frenzied gnasher", "mega dragon",
 ]
+
+# Level of every expansion creature (the game's creature table).
+EXPANSION_LEVELS = {
+    "goblin knight": 3, "evil sorceress": 4, "gargantuan": 4, "dark champion": 4,
+    "catapult": 4, "frenzied gnasher": 4, "mega dragon": 4,
+}
 
 _FACTION_LEVEL_NAMES = {
     "chaos": [["bandit", "orc", "pirate", "troglodyte"],
@@ -573,6 +582,67 @@ def extract_artifact_levels(game_dir: str) -> dict[str, str]:
     return levels
 
 
+def load_creature_costs(game_dir: str) -> dict[str, tuple[int, dict[int, int]]]:
+    """Creature -> (weekly growth, {material: amount} for one)."""
+    order = ("gold", "wood", "ore", "crystal", "sulfur", "mercury", "gems")
+    for name in ("updates.h4r", "text.h4r"):
+        archive = Path(game_dir) / "Data" / name
+        if not archive.exists():
+            continue
+        try:
+            raw = next(gzip.decompress(payload) for entry, alias, payload in h4r_entries(archive)
+                       if not alias and entry.lower() == "table.creatures.h4d")
+        except (StopIteration, OSError):
+            continue
+        rows, pos = [], 4
+        for _ in range(struct.unpack_from("<I", raw, 0)[0]):
+            fields, row = struct.unpack_from("<H", raw, pos)[0], []
+            pos += 2
+            for _ in range(fields):
+                size = struct.unpack_from("<H", raw, pos)[0]
+                row.append(raw[pos + 2:pos + 2 + size].decode("cp1250", "replace"))
+                pos += 2 + size
+            rows.append(row)
+        head = next((r for r in rows if r and r[0] == "Keyword"), None)
+        if head is None:
+            continue
+        at = {title.strip().lower(): i for i, title in enumerate(head)}
+        out = {}
+        for row in rows:
+            if len(row) < len(head) or not row[at["gold"]].isdigit():
+                continue
+            price = {i: int(row[at[m]]) for i, m in enumerate(order) if row[at[m]].isdigit()}
+            out[row[0].strip().lower()] = (int(row[at["weekly growth"]] or 1),
+                                           {k: v for k, v in price.items() if v})
+        if out:
+            return out
+    return {}
+
+
+def load_artifact_names(game_dir: str) -> dict[str, str]:
+    """Artifact keyword -> its name in the installed game's language."""
+    root = Path(game_dir) / "Data"
+    out: dict[str, str] = {}
+    for name in ("updates.h4r", "text.h4r", "x2_override.h4r", "x2.h4r", "storm.h4r",
+                 "heroes4.h4r"):
+        archive = root / name
+        if not archive.exists():
+            continue
+        try:
+            for entry, alias, payload in h4r_entries(archive):
+                if alias or entry.lower() != "table.artifacts.h4d":
+                    continue
+                for row in _decode_h4_table(gzip.decompress(payload)):
+                    key = (row.get("Keyword") or "").strip().lower()
+                    text = (row.get("Name") or "").strip()
+                    if key and text:
+                        # The table is read byte for byte; its text is Central European.
+                        out.setdefault(key, text.encode("latin-1", "replace").decode("cp1250", "replace"))
+        except Exception:
+            continue
+    return out
+
+
 def load_artifact_levels(game_dir: str, app_data_dir: str) -> dict[str, str]:
     cache = Path(app_data_dir) / "artifact_levels.json"
     if cache.exists():
@@ -615,6 +685,128 @@ def artifact_id_from_raw(raw: bytes) -> int | None:
         return struct.unpack_from("<H", raw, off)[0]
     except struct.error:
         return None
+
+
+# Editor entries that share one stand-in picture (a compass on a white field):
+# the game has the name but no graphics, so the original maps never use them.
+_PLACEHOLDER_ART = b"0.0;0..00000"
+# Types whose missing models may be added to the catalogue from the game data.
+_COMPLETE_TYPES = {
+    "artifact", "abandoned_mine", "border_gate", "border_guard", "bridge",
+    "creature_dwelling", "decorative", "ferry", "obelisk", "obelisk_marker",
+    "quest_guard", "random_conservatory", "seers_hut", "teleporter_entrance",
+    "teleporter_exit", "tower", "victory_flag",
+}
+# Quest items and test objects of single scenarios, not meant for a random map.
+_COMPLETE_SKIP = ("internal.", "castle.", "default", "spell.")
+
+
+def _object_header(d: bytes, width: int, height: int):
+    """``((id, type), (id, major), (id, minor))`` of an ``adv_object`` file.
+
+    The three pairs follow the access arrays; the distance varies a little
+    between file versions, so the first place where all three read as plain
+    words is taken.
+    """
+    n = width * height
+    version = struct.unpack_from("<H", d, 0)[0]
+    base = 3 + (2 if version >= 3 else 0) + 4 + (n + 7) // 8 + 2 * ((2 * n + 7) // 8)
+
+    def pair(at):
+        number, length = struct.unpack_from("<HH", d, at)
+        text = d[at + 4:at + 4 + length]
+        if len(text) != length or not all(32 < c < 127 for c in text):
+            raise ValueError
+        return (number, text.decode("ascii")), at + 4 + length
+
+    for shift in range(60):
+        try:
+            kind, at = pair(base + shift)
+            if kind[0] >= 160 or len(kind[1]) < 4 or not kind[1].replace("_", "").isalpha():
+                continue
+            major, at = pair(at)
+            minor, at = pair(at)
+        except (struct.error, ValueError):
+            continue
+        return kind, major, minor
+    return None
+
+
+def complete_catalog(cat: Catalog, game_dir: str, artifact_levels: dict[str, str],
+                     footprints: dict[str, list[int]] | None = None) -> int:
+    """Add the editor's objects that no installed map happens to use.
+
+    The game's archives describe every object (type, kind, size).  A record is
+    built from that description and the tail of a real record of the same
+    type.  Returns the number of templates added.
+    """
+    have = {t.model.lower() for items in cat.templates.values() for t in items}
+    root = Path(game_dir) / "Data"
+    order = ["x2_override.h4r", "storm_override.h4r", "updates.h4r", "x2.h4r",
+             "storm.h4r", "heroes4.h4r"]
+    seen: set[str] = set()
+    added = 0
+    for archive in (root / name for name in order):
+        if not archive.exists():
+            continue
+        for name, alias, payload in h4r_entries(archive):
+            low = name.lower()
+            if alias or not low.startswith("adv_object.") or not low.endswith(".h4d"):
+                continue
+            model = name[len("adv_object."):-len(".h4d")]
+            key = model.lower()
+            if key in seen or key in have or key.startswith(_COMPLETE_SKIP):
+                continue
+            seen.add(key)
+            try:
+                d = gzip.decompress(payload)
+                off = 3 + (2 if struct.unpack_from("<H", d, 0)[0] >= 3 else 0)
+                width, height = struct.unpack_from("<HH", d, off)
+                info = _object_header(d, width, height)
+            except Exception:
+                continue
+            if info is None or _PLACEHOLDER_ART in d:
+                continue
+            (tid, kind), (mid, major), (nid, minor) = info
+            if kind not in _COMPLETE_TYPES:
+                continue
+            donors = [t for t in cat.of_type(kind) if t.source != "game data"]
+            tail = p16(0)
+            owner = owner_off = None
+            head = _record_header(model, tid, kind, mid, major, nid, minor)
+            if donors:
+                donor = min(donors, key=lambda t: len(t.raw) - _header_length(t.raw))
+                cut = _header_length(donor.raw)
+                tail = donor.raw[cut:]
+                owner = donor.owner
+                if donor.owner_off is not None:
+                    owner_off = donor.owner_off - cut + len(head)
+            if kind in ("artifact", "seers_hut", "quest_guard"):
+                tail = p16(0)          # nothing set: the plain object
+            cat.add(Template(
+                type=kind, model=model, major=major, minor=minor, raw=head + tail,
+                owner=owner, owner_off=owner_off, source="game data",
+                footprint=(footprints or {}).get(key),
+                artifact_id=mid if kind == "artifact" else None,
+                artifact_level=artifact_levels.get(major.lower(), "") if kind == "artifact" else ""))
+            added += 1
+    return added
+
+
+def _record_header(model, tid, kind, mid, major, nid, minor) -> bytes:
+    return (bytes(12) + b"\0" + ps16(model) + p16(0) + p16(tid) + ps16(kind)
+            + p16(mid) + ps16(major) + p16(nid) + ps16(minor))
+
+
+def _header_length(raw: bytes) -> int:
+    r = R(raw)
+    r.pos = 13
+    r.s16()
+    r.u16()
+    for _ in range(3):
+        r.u16()
+        r.s16()
+    return r.pos
 
 
 def scan_catalog(root: str | os.PathLike, progress=None,
@@ -734,6 +926,8 @@ def load_or_scan_catalog(game_dir: str, app_data_dir: str, *,
     cat = scan_catalog(root, progress=progress,
                        footprints=load_footprints(game_dir, app_data_dir),
                        artifact_levels=load_artifact_levels(game_dir, app_data_dir))
+    complete_catalog(cat, game_dir, load_artifact_levels(game_dir, app_data_dir),
+                     load_footprints(game_dir, app_data_dir))
     try:
         cp.parent.mkdir(parents=True, exist_ok=True)
         cp.write_text(json.dumps(cat.to_json(), ensure_ascii=False), encoding="utf-8")

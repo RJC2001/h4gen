@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from . import h4map
+from .data import Template
+from .placement import is_water_model
 from .terrain import TerrainMap
 
 
@@ -98,14 +100,15 @@ def validate_map(path: str) -> list[str]:
     water_types = {
         "buoy", "dolphin_school", "kelp_beds", "oyster", "ship", "whirlpool",
         "flotsam", "ocean_bottle", "sea_monster", "shipwreck_survivor",
-        "__army__", "deletion_marker", "pandoras_box",
+        "__army__", "deletion_marker", "pandoras_box", "bridge", "chain", "ferry", "port",
     }
     shore_types = {"shipyard", "lighthouse", "ferry"}
     for o in m["objects"]:
         if o["type"] in water_types:
             continue
         model = (o.get("model") or "").lower()
-        if model.startswith(("water objects", "rocks.water")):
+        if model.startswith(("water objects", "rocks.water")) or is_water_model(
+                Template(type=o["type"], model=o.get("model") or "", raw=b"")):
             continue
         if not grid.in_bounds(o["x"], o["y"]):
             issues.append(f"object {o['type']} outside map at {o['x']},{o['y']}")
@@ -148,7 +151,7 @@ def validate_map(path: str) -> list[str]:
     seen = set()
     for o in m["objects"]:
         key = (o["x"], o["y"], o["level"])
-        if key in seen and o["type"] not in ("decorative", "deletion_marker"):
+        if key in seen and o["type"] not in ("decorative", "nothing", "deletion_marker"):
             issues.append(f"two objects share position {key}")
         seen.add(key)
     return issues

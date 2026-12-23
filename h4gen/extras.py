@@ -1,0 +1,1025 @@
+"""Rarer map features: water outposts, bridges, ferries, shore buildings,
+quest gates, service huts, neutral heroes and everything that only makes
+sense together with something else.
+
+Every function takes the :class:`generator.Builder`.  An object that needs a
+partner (a hut of the magi and its eyes, a keymaster's tent and its guard, two
+ferry landings, two whirlpools) is only kept when the partner found a place
+too; otherwise both are taken off the map again.
+"""
+
+from __future__ import annotations
+
+import struct
+from collections import Counter
+
+from . import h4map, names
+from .arena import creature_label
+from .biomes import suits
+from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS,
+                   load_creature_costs)
+from .h4map import p16, pi32
+from .objects import (
+    PANDORA_MODEL, _action_give_creature, _action_give_material, _action_inc_exp,
+    dwelling_visit, has_level, has_material, has_won, make_army_object, make_event_trigger,
+    make_mission_guard, make_pandora_box, make_quest_barrier, make_service_hut, make_sign,
+    mission_hut_faction, reward_event, shop_visit, take_material,
+)
+from .placement import Placed, is_water_model
+from .world import ORTHO
+
+# Colour of a keymaster set -> the word the guard and gate models use for it.
+KEY_COLOURS = {"green": "green", "teal": "teal", "red": "red", "blue": "blue",
+               "purple": "purple", "yellow": "orange"}
+EVIL_GROUND = (3, 4, 7)           # swamp, volcanic, dirt: the darker model set
+NEUTRAL = 6
+ON_FOOT_AT_SEA = 0xFF             # "no fixed boat": the game picks one
+
+# Price of an artifact in a shop, by the game's own class.
+ARTIFACT_PRICE = {"item": 750, "treasure": 1500, "minor": 3000, "major": 7000, "relic": 16000}
+# Creatures no building offers: (group size, price of the group by material).
+# Sizes are the game's weekly growth, prices its own price with a fee on top.
+HIRE = {
+    "mermaid": (8, {0: 1200}), "sea monster": (2, {0: 6500}), "pirate": (10, {0: 900}),
+    # 1000 hit points to a black dragon's 400 and better in attack and defence:
+    # about twice its worth, so twice its 8000 gold and 4 sulfur.
+    "mega dragon": (1, {0: 16000, 4: 8}),
+}
+SEA_CREATURES = {CREATURE_NAMES.index(n) for n in ("mermaid", "sea monster")}
+# Spells the original maps put on scrolls and parchments.
+SCROLL_ARTIFACTS = {124, 166}
+SCROLL_SPELLS = (8, 10, 18, 155)
+
+
+# ---------------------------------------------------------------------------
+# creatures and artifacts
+# ---------------------------------------------------------------------------
+def creatures_of_level(level: int, *, sea: bool = False) -> list[int]:
+    out = {k for pools in CREATURES_BY_FACTION_LEVEL.values() for k in pools[level - 1]}
+    out |= {CREATURE_NAMES.index(n) for n, lvl in EXPANSION_LEVELS.items() if lvl == level}
+    if not sea:
+        out -= set(SEA_CREATURES)
+    return sorted(out)
+
+
+def artifact_raw(tmpl) -> bytes | None:
+    """A scroll needs a spell on it; other artifacts are used as they are."""
+    return None if tmpl.artifact_id not in SCROLL_ARTIFACTS else tmpl.raw[:_head(tmpl.raw)]
+
+
+def _head(raw: bytes) -> int:
+    r = h4map.R(raw)
+    r.pos = 13
+    r.s16()
+    r.u16()
+    for _ in range(3):
+        r.u16()
+        r.s16()
+    return r.pos
+
+
+def with_spell(b, tmpl) -> bytes | None:
+    head = artifact_raw(tmpl)
+    if head is None:
+        return None
+    return head + p16(1) + pi32(b.rng.choice(SCROLL_SPELLS))
+
+
+# ---------------------------------------------------------------------------
+# keymaster sets
+# ---------------------------------------------------------------------------
+def free_colours(b) -> list[str]:
+    tents = {t.major for t in b.cat.of_type("keymaster_tent")}
+    return [c for c in KEY_COLOURS if c not in b.key_colours and c in tents]
+
+
+def tent_of(b, colour: str):
+    return next(t for t in b.cat.of_type("keymaster_tent") if t.major == colour)
+
+
+def by_model(b, *types) -> dict:
+    return {t.model.lower(): t for t in b.cat.of_type(*types)}
+
+
+def border_guard_model(b, colour: str, evil: bool, along_y: bool):
+    word = KEY_COLOURS[colour]
+    models = by_model(b, "border_guard")
+    side = "" if along_y else " r"
+    names_ = [f"borderguard-bordergate.{'evil_guards.' if evil else 'b guard '}{word}{side}",
+              f"borderguard-bordergate.b guard {word}{side}",
+              f"borderguard-bordergate.b guard {word}"]
+    return next((models[n] for n in names_ if n in models), None)
+
+
+def quest_task(b, tent_zone, *, guard: bool, tier: int = 2):
+    """``(texts, condition, offer, price)`` of a grey gate or guard."""
+    rng = b.rng
+    lang = b.rc.language
+    kinds = ["gold", "level"] + (["goods"] if guard else [])
+    if tent_zone is not None:
+        kinds.append("hunt")
+    kind = rng.choice(kinds)
+    if kind == "hunt":
+        var = _hunt(b, tent_zone)
+        if var is None:
+            kind = "gold"
+        else:
+            t = names.quest_barrier_texts(lang, "hunt")
+            return t[:4], has_won(var), t[4], []
+    if kind == "gold":
+        amount = rng.randrange(3, 7 + 2 * tier) * 500 + 1000
+        t = names.quest_barrier_texts(lang, "gold", amount)
+        return t[:4], has_material(0, amount), t[4], [take_material(0, amount)]
+    if kind == "goods":
+        what, amount = rng.choice((1, 2)), rng.randrange(10, 31, 5)
+        t = names.quest_barrier_texts(lang, "goods", amount, what)
+        return t[:4], has_material(what, amount), t[4], [take_material(what, amount)]
+    level = rng.randint(4, 6 + 2 * tier)
+    t = names.quest_barrier_texts(lang, "level", level)
+    return t[:4], has_level(level), t[4], []
+
+
+def _hunt(b, zone) -> str | None:
+    """A band of creatures to beat somewhere in ``zone``; sets a variable."""
+    spot = open_spot(b, zone, guarded=True)
+    if spot is None:
+        return None
+    b.var_index += 1
+    var = f"H4GenHunt{b.var_index}"
+    level = b.rng.choice((2, 3))
+    kind = b.rng.choice(creatures_of_level(level))
+    count = max(2, round({2: 16, 3: 8}[level] * max(0.5, b.rc.monster_strength)))
+    raw = make_mission_guard(spot[0], spot[1], zone.level, [(kind, count)], var,
+                             names.find_texts(b.rc.language)["band"])
+    b.occ.put_raw(raw, "__army__", "quest band", spot[0], spot[1], zone.level,
+                  blocking=False, keep=True)
+    b.guard_spots.append((spot[0], spot[1], zone.level))
+    return var
+
+
+def open_spot(b, zone, *, guarded: bool = False, spacing: int = 1):
+    """A free single cell of ``zone`` that is linked to its paths."""
+    w, occ, lv = b.world, b.occ, zone.level
+    cells = list(b.zone_cells(zone))
+    b.rng.shuffle(cells)
+    for c in cells[:250]:
+        if (not w.is_open(lv, c) or c in w.rim or c in occ.used[lv] or c in occ.keep[lv]
+                or c in occ.blocked[lv]):
+            continue
+        if guarded and (b.safe_area(c, lv) or b.near_guard(c, lv)):
+            continue
+        if any((c[0] + dx, c[1] + dy) in occ.used[lv]
+               for dx in range(-spacing, spacing + 1) for dy in range(-spacing, spacing + 1)):
+            continue
+        if b.link(zone, c):
+            return c
+    return None
+
+
+# ---------------------------------------------------------------------------
+# the sea
+# ---------------------------------------------------------------------------
+def water_bodies(w, min_size: int = 40) -> list[set]:
+    """Seas and lakes of the surface; ships move diagonally too."""
+    water = {c for c in w.cells if w.is_water(0, c)}
+    out = []
+    while water:
+        start = water.pop()
+        comp, stack = {start}, [start]
+        while stack:
+            c = stack.pop()
+            for n in w.neighbours8(c):
+                if n in water:
+                    water.discard(n)
+                    comp.add(n)
+                    stack.append(n)
+        if len(comp) >= min_size:
+            out.append(comp)
+    out.sort(key=len, reverse=True)
+    return out
+
+
+def straits(b, body: set, lo: int, hi: int) -> list[tuple]:
+    """Straight stretches of ``lo``..``hi`` water cells with free land at both
+    ends: ``(axis, [cells])``; axis 0 runs along x, 1 along y."""
+    w, occ = b.world, b.occ
+    out = []
+    for axis, (dx, dy) in enumerate(((1, 0), (0, 1))):
+        for c in body:
+            p = (c[0] - dx, c[1] - dy)
+            if p in body or not w.is_open(0, p):
+                continue
+            run = [c]
+            while len(run) <= hi:
+                n = (run[-1][0] + dx, run[-1][1] + dy)
+                if n not in body:
+                    break
+                run.append(n)
+            end = (run[-1][0] + dx, run[-1][1] + dy)
+            if lo <= len(run) <= hi and w.is_open(0, end) and not any(q in occ.used[0] for q in run):
+                out.append((axis, run))
+    b.rng.shuffle(out)
+    return out
+
+
+def _cut(w, body: set, line: list, axis: int):
+    """The smaller part of ``body`` that a barrier on ``line`` closes off."""
+    wall = set(line)
+    dx, dy = (0, 1) if axis == 0 else (1, 0)
+    mid = line[len(line) // 2]
+    a, c = (mid[0] + dx, mid[1] + dy), (mid[0] - dx, mid[1] - dy)
+    if a not in body or c not in body:
+        return None
+
+    def flood(start, stop):
+        seen, stack = {start}, [start]
+        while stack:
+            q = stack.pop()
+            for n in w.neighbours8(q):
+                if n in body and n not in wall and n not in seen:
+                    if n == stop:
+                        return None
+                    seen.add(n)
+                    stack.append(n)
+        return seen
+    one = flood(a, c)
+    if one is None:
+        return None
+    two = flood(c, a)
+    return min(one, two, key=len) if two is not None else None
+
+
+def water_outposts(b, zones, limit: int = 2) -> int:
+    """Chains across a strait with a guard on them, closing off a bay.
+
+    A coloured guard lets ships with the keymaster's password through; a grey
+    one sets its own task.  A bay with a player's shore is never closed.
+    """
+    w, occ, rng = b.world, b.occ, b.rng
+    chain = by_model(b, "chain")
+    guards = by_model(b, "border_guard", "quest_guard")
+    made = 0
+    pre = "borderguard-bordergate."
+    for body in water_bodies(w, 120)[:3]:
+        for axis, run in straits(b, body, 3, 12)[:140]:
+            if made >= limit:
+                return made
+            bay = _cut(w, body, run, axis)
+            if bay is None or len(bay) < 18 or len(bay) > len(body) * 0.45:
+                continue
+            shore = {w.zone_of[0].get(n) for c in bay for n in w.neighbours8(c)
+                     if w.is_open(0, n)}
+            if any(i is not None and w.zones[i].kind == "player" for i in shore):
+                continue
+            if any(c in occ.used[0] or c in occ.keep[0] for c in run):
+                continue
+            outer = body - bay - set(run)
+            colours = free_colours(b)
+            quest = b.rc.events and rng.random() < 0.35
+            tent_zones = [z for z in zones if z.kind == "neutral" and z.cells and
+                          (z.index not in shore or b.rc.water != "islands") and
+                          (b.rc.water != "islands" or any(n in outer for c in z.cells
+                                                          for n in w.neighbours8(c)))]
+            if not tent_zones:
+                continue
+            tent = None
+            if not quest and colours:
+                colour = rng.choice(colours)
+                tmpl = guards.get(f"{pre}b guard {KEY_COLOURS[colour]} water")
+                tent = b.place(tent_of(b, colour), rng.choice(tent_zones), guarded=True)
+                if tmpl is None or tent is None:
+                    if tent is not None:
+                        b.remove(tent)
+                    continue
+                b.guard(tent, 3)
+                b.key_colours.append(colour)
+                raw = None
+            elif b.rc.events and "miscellaneous.quest guard water" in guards:
+                tmpl = guards["miscellaneous.quest guard water"]
+                raw = make_quest_barrier(tmpl, *quest_task(b, None, guard=True))
+            else:
+                continue
+            # Posts on both shores, chain links between them, the guard on
+            # the middle link.
+            side = "" if axis == 0 else " r"
+            first, last = ("post ul", "post dl") if axis == 0 else ("post ur", "post dr")
+            mid = len(run) // 2
+            for i, c in enumerate(run):
+                if i == mid:
+                    occ.put(tmpl, c[0], c[1], 0, None, raw=raw)
+                    continue
+                part = first if i == 0 else last if i == len(run) - 1 else \
+                    f"chain{side}{'2' if i % 2 else ''}"
+                piece = chain[pre + part] if pre + part in chain else chain[pre + "chain" + side]
+                occ.put(piece, c[0], c[1], 0, None)
+            dx, dy = (0, 1) if axis == 0 else (1, 0)
+            for s in (-1, 1):
+                for k in (1, 2):
+                    occ.keep[0].add((run[mid][0] + s * k * dx, run[mid][1] + s * k * dy))
+            b.closed_water |= bay
+            _bay_treasure(b, bay)
+            made += 1
+            break
+    return made
+
+
+def _bay_treasure(b, bay: set) -> None:
+    rng = b.rng
+    pool = [t for t in b.cat.of_type("treasure", "flotsam", "shipwreck_survivor")
+            if is_water_model(t)]
+    banks = [t for t in b.cat.of_type("creature_bank") if is_water_model(t)
+             and "shipwreck" not in t.model.lower()]
+    cells = sorted(bay)
+    if banks and len(bay) >= 40:
+        b.occ.place_in(rng.choice(banks), cells, 0, water=True, spacing=1)
+    for _ in range(max(2, min(5, len(bay) // 25))):
+        b.occ.place_in(rng.choice(pool), cells, 0, water=True, spacing=1)
+
+
+def sea_army(b, cell, level: int = 1) -> None:
+    """Sailors and sea creatures lying in wait on the water."""
+    rng = b.rng
+    pool = {1: ("pirate",), 2: ("mermaid", "pirate"), 3: ("mermaid", "pirate", "sea monster")}[level]
+    name = rng.choice(pool)
+    size = {"pirate": 22, "mermaid": 14, "sea monster": 2}[name] * level / 2
+    count = max(1, round(size * b.rc.monster_strength * rng.uniform(0.8, 1.2)))
+    raw = make_army_object(cell[0], cell[1], 0, NEUTRAL, [(CREATURE_NAMES.index(name), count)],
+                           boat=ON_FOOT_AT_SEA)
+    b.occ.put_raw(raw, "__army__", "sea monsters", cell[0], cell[1], 0, blocking=False, keep=True)
+    b.guard_spots.append((cell[0], cell[1], 0))
+
+
+def fill_sea(b, zones) -> None:
+    """Treasure, banks, dwellings, whirlpools and beasts on open water."""
+    w, occ, rng = b.world, b.occ, b.rng
+    bodies = water_bodies(w)
+    if not bodies:
+        return
+    sea = bodies[0] - b.closed_water
+    size = len(sea)
+    cells = sorted(sea)
+    water = {}
+    for t in b.cat.of_type(*SEA_TREASURE, "creature_bank", "creature_dwelling", "cartographer",
+                           "port", "whirlpool"):
+        if is_water_model(t):
+            water.setdefault(t.type, []).append(t)
+
+    def put(type_, spacing=2):
+        pool = water.get(type_)
+        return occ.place_in(rng.choice(pool), cells, 0, water=True, spacing=spacing) if pool else None
+
+    if size >= 500 and rng.random() < 0.7:
+        first, second = put("whirlpool"), put("whirlpool")
+        if first and (second is None or w.tile_distance((first.x, first.y), (second.x, second.y)) < 12):
+            b.remove(first)
+            if second:
+                b.remove(second)
+    if size >= 300:
+        for type_, chance in (("cartographer", 0.5), ("port", 0.35), ("creature_dwelling", 0.55)):
+            if rng.random() < chance:
+                p = put(type_)
+                if p and type_ == "creature_dwelling" and p.access:
+                    sea_army(b, p.access, 1)
+    for _ in range(min(5, size // 700 + (rng.random() < 0.6))):
+        bank = rng.choice(water["creature_bank"]) if water.get("creature_bank") else None
+        if bank is None:
+            break
+        if "shipwreck" in bank.model.lower():
+            _shipwreck(b, bank, sea)
+        else:
+            occ.place_in(bank, cells, 0, water=True)
+    types = [t for t in SEA_TREASURE if t in water]
+    for body in bodies:
+        spots = sorted(body - b.closed_water)
+        for _ in range(max(1, len(spots) // 450)):
+            p = occ.place_in(rng.choice(water[rng.choice(types)]), spots, 0, water=True)
+            if (p and p.access and p.type in ("treasure", "shipwreck_survivor")
+                    and len(body) >= 150 and rng.random() < 0.4):
+                sea_army(b, p.access, rng.choice((1, 2, 2, 3)))
+    if b.rc.events and size >= 300 and rng.random() < 0.6:
+        _houseboat(b, cells)
+
+
+SEA_TREASURE = ("flotsam", "ocean_bottle", "shipwreck_survivor", "buoy", "treasure",
+                "dolphin_school", "oyster")
+
+
+def _shipwreck(b, tmpl, sea: set):
+    """A wreck run aground: the raised bow rests on the shore, the side where
+    the waves break and the way in are in the water.  Without such a shore it
+    drifts on the open sea, like most wrecks in the original maps."""
+    w, occ = b.world, b.occ
+    s = b.k.shape(tmpl.model)
+    # Seen on the screen, +x runs down-left and +y down-right.  The bow of the
+    # short wreck points right, that of the long one up-left.
+    if s.height > s.width:
+        dry = ((0, -1), (1, -1))
+        wet = ((-1, 0), (-1, 1), (-1, 2), (0, 2), (0, 3), (1, 1), (1, 2), (-1, 3), (1, 3))
+    else:
+        dry = ((-1, 0), (-1, 1))
+        wet = ((0, -1), (1, -1), (1, 0), (1, 1), (2, 0), (2, -1), (1, -2), (2, -2), (0, -2))
+    near = [(dx, dy) for dx in range(-2, s.width + 2) for dy in range(-2, s.height + 2)]
+
+    def at(c, cells):
+        return [(c[0] + dx, c[1] + dy) for dx, dy in cells]
+
+    def ashore(c) -> bool:
+        return (all(w.is_open(0, q) and q not in occ.used[0] for q in at(c, dry))
+                and all(q in w.cell_set and w.is_water(0, q) for q in at(c, wet)))
+
+    cells = sorted(sea)
+    spots = [c for c in cells if ashore(c)]
+    b.rng.shuffle(spots)
+    adrift = [c for c in cells if all(q in w.cell_set and w.is_water(0, q) for q in at(c, near))]
+    b.rng.shuffle(adrift)
+    for c in spots[:300] + adrift[:100]:
+        acc = occ.fits(tmpl, c[0], c[1], 0, water=True)
+        if acc is not None:
+            return occ.put(tmpl, c[0], c[1], 0, acc)
+    return None
+
+
+def _houseboat(b, cells) -> None:
+    tmpl = next((t for t in b.cat.of_type("seers_hut") if "houseboat" in t.model.lower()), None)
+    if tmpl is None:
+        return
+    raw = _hire_hut(b, tmpl, b.rng.choice(("mermaid", "sea monster", "pirate")))
+    p = b.occ.place_in(tmpl, cells, 0, water=True, raw=raw)
+    if p and p.access:
+        sea_army(b, p.access, 2)
+
+
+# ---------------------------------------------------------------------------
+# huts that offer a service on every visit
+# ---------------------------------------------------------------------------
+HIRE_FEE = 1.25
+
+
+def _market_price(b, creature: str) -> tuple[int, dict[int, int]]:
+    """A week's growth of a common creature at the town price and a fee."""
+    if b.creature_costs is None:
+        b.creature_costs = load_creature_costs(b.game_dir)
+    growth, one = b.creature_costs.get(creature, (2, {0: 2500}))
+    price = {kind: amount * growth for kind, amount in one.items()}
+    price[0] = round(price.get(0, 0) * HIRE_FEE / 50) * 50
+    return growth, price
+
+
+def _hireling(b, tmpl) -> str:
+    """Who can be hired in a hut, going by its looks."""
+    if "cave" in tmpl.model.lower():
+        return "mega dragon"
+    faction = mission_hut_faction(tmpl.model, b.rng)
+    if faction == "death_demon":
+        return b.rng.choice(("imp", "cerberus", "venom spawn", "archdevil"))
+    levels = CREATURES_BY_FACTION_LEVEL[faction]
+    return CREATURE_NAMES[b.rng.choice([k for k in (*levels[2], *levels[3])
+                                        if k not in SEA_CREATURES])]
+
+
+def _hire_hut(b, tmpl, creature: str) -> bytes:
+    count, price = HIRE.get(creature) or _market_price(b, creature)
+    b.var_index += 1
+    kind = CREATURE_NAMES.index(creature)
+    texts = names.dwelling_texts(b.rc.language, creature_label(kind, b.rc.language), count, price)
+    return make_service_hut(tmpl, 0, 0, 0, texts["title"],
+                            dwelling_visit(f"H4GenHire{b.var_index}", kind, count, price, texts))
+
+
+def service_hut(b, tmpl) -> tuple[bytes, int]:
+    """``(record, guard level)`` of a land hut: rare hirelings or a shop."""
+    rng = b.rng
+    if rng.random() < (0.75 if "cave" in tmpl.model.lower() else 0.5):
+        creature = _hireling(b, tmpl)
+        return _hire_hut(b, tmpl, creature), 4 if creature == "mega dragon" else 3
+    pool = {}
+    for t in b.cat.of_type("artifact"):
+        level = (t.artifact_level or "").lower()
+        if level in ARTIFACT_PRICE and t.artifact_id not in SCROLL_ARTIFACTS and t.major != "grail":
+            pool.setdefault(level, {})[t.artifact_id] = t
+    levels = rng.choice((("item", "treasure", "minor"), ("treasure", "minor", "major"),
+                         ("item", "minor", "major", "relic")))
+    texts = names.shop_texts(b.rc.language)
+    wares = []
+    for level in levels:
+        if pool.get(level):
+            t = pool[level][rng.choice(sorted(pool[level]))]
+            price = ARTIFACT_PRICE[level]
+            title = b.artifact_name(t)
+            wares.append((t.artifact_id, price, texts["offer"].format(name=title, price=price)))
+    b.var_index += 1
+    return make_service_hut(tmpl, 0, 0, 0, texts["title"],
+                            shop_visit(f"H4GenShop{b.var_index}", wares, texts)), 3
+
+
+# ---------------------------------------------------------------------------
+# shore buildings, ferries and bridges
+# ---------------------------------------------------------------------------
+def _free_land(b, c) -> bool:
+    w, occ = b.world, b.occ
+    return (w.is_open(0, c) and c not in occ.used[0] and c not in occ.keep[0]
+            and c not in occ.blocked[0] and c not in w.border[0])
+
+
+def _free_water(b, c) -> bool:
+    w, occ = b.world, b.occ
+    return (c in w.cell_set and w.is_water(0, c) and c not in occ.used[0]
+            and c not in occ.keep[0] and c not in occ.blocked[0])
+
+
+def _roomy(b, cells) -> bool:
+    used = b.occ.used[0]
+    return not any((x + dx, y + dy) in used for x, y in cells
+                   for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+
+
+def shore_buildings(b, zones) -> None:
+    """Mills with their wheel in the water and lighthouses by the sea."""
+    rng, w = b.rng, b.world
+    wheels = [t for t in b.cat.of_type("weekly_material_generator") if "water wheel" in t.model.lower()]
+    lights = b.cat.of_type("lighthouse")
+    land = [z for z in zones if z.cells and z.kind == "neutral"]
+    rng.shuffle(land)
+    left = {"wheel": rng.choice((1, 1, 2)), "light": 1 if rng.random() < 0.7 else 0}
+    for z in land:
+        coast = [c for c in z.cells if any(w.is_water(0, n) for n in w.neighbours8(c))]
+        rng.shuffle(coast)
+        if left["wheel"] and coast and wheels:
+            left["wheel"] -= any(_mill(b, rng.choice(wheels), c, z) for c in coast[:200])
+        if left["light"] and coast and lights:
+            left["light"] -= any(_lighthouse(b, lights[0], c, z) for c in coast[:200])
+
+
+def _mill(b, tmpl, c, zone) -> bool:
+    """The wheel hangs on the +x side (on +y for the mirrored model)."""
+    mirrored = tmpl.model.lower().endswith(" r")
+    x, y = c
+    cells = [(x + dx, y + dy) for dx in (0, 1) for dy in (0, 1)]
+    wheel = [(x, y + 2), (x + 1, y + 2)] if mirrored else [(x + 2, y), (x + 2, y + 1)]
+    doors = [(x + 2, y), (x + 2, y + 1)] if mirrored else [(x, y + 2), (x + 1, y + 2)]
+    if not (all(_free_land(b, q) for q in cells) and all(_free_water(b, q) for q in wheel)
+            and _roomy(b, cells)):
+        return False
+    for door in doors:
+        if _free_land(b, door) and not b.safe_area(door, 0) and not b.near_guard(door, 0):
+            p = b.occ.put(tmpl, x, y, 0, door, zone=zone.index)
+            if b.link(zone, door):
+                b.occ.keep[0].update(wheel)
+                b.guard(p, 2)
+                return True
+            b.remove(p)
+    return False
+
+
+def _lighthouse(b, tmpl, c, zone) -> bool:
+    if not _free_land(b, c):
+        return False
+    acc = b.occ.fits(tmpl, c[0], c[1], 0)
+    if acc is None or b.safe_area(acc, 0):
+        return False
+    p = b.occ.put(tmpl, c[0], c[1], 0, acc, zone=zone.index)
+    if b.link(zone, acc):
+        return True
+    b.remove(p)
+    return False
+
+
+def _land_zone(b, c):
+    i = b.world.zone_of[0].get(c)
+    z = b.world.zones[i] if i is not None else None
+    return z if z is not None and z.kind == "neutral" else None
+
+
+def ferries(b) -> int:
+    """Two landings facing each other across the water.  A hero walks onto one
+    from the land and comes off at the other."""
+    occ, rng = b.occ, b.rng
+    models = {t.major: t for t in b.cat.of_type("ferry")}
+    pairs = {0: ("1", "3"), 1: ("2", "4")}
+    done = set()
+    for body in water_bodies(b.world):
+        for axis, run in straits(b, body, 4, 34):
+            if axis in done or rng.random() < 0.3:
+                continue
+            dx, dy = ((1, 0), (0, 1))[axis]
+            a, z = (run[0][0] - dx, run[0][1] - dy), (run[-1][0] + dx, run[-1][1] + dy)
+            in_a, in_z = (a[0] - dx, a[1] - dy), (z[0] + dx, z[1] + dy)
+            za, zz = _land_zone(b, in_a), _land_zone(b, in_z)
+            if za is None or zz is None or set(run) & b.closed_water:
+                continue
+            spots = [a, z, in_a, in_z]
+            if not all(_free_land(b, q) for q in spots) or not _roomy(b, spots):
+                continue
+            if not (_free_water(b, run[0]) and _free_water(b, run[-1])):
+                continue
+            if not _far_on_foot(b, in_a, in_z, len(run) + 6):
+                continue
+            first = occ.put(models[pairs[axis][0]], a[0], a[1], 0, in_a, zone=za.index)
+            second = occ.put(models[pairs[axis][1]], run[-1][0], run[-1][1], 0, in_z, zone=zz.index)
+            if not (b.link(za, in_a) and b.link(zz, in_z)):
+                b.remove(second)
+                b.remove(first)
+                continue
+            if za is not zz and not b.near_guard(in_a, 0):
+                b.guard(first, 2)
+            done.add(axis)
+            if len(done) == 2:
+                return 2
+    return len(done)
+
+
+def _far_on_foot(b, a, z, steps: int) -> bool:
+    """Whether the walk from ``a`` to ``z`` by land is longer than ``steps``."""
+    w = b.world
+    seen, front = {a}, [a]
+    for _ in range(steps):
+        ahead = []
+        for c in front:
+            for n in w.neighbours8(c):
+                # Zone borders grow over with mountains and forest later.
+                if (n not in seen and w.is_open(0, n) and n not in b.occ.blocked[0]
+                        and n not in w.border[0]):
+                    if n == z:
+                        return False
+                    seen.add(n)
+                    ahead.append(n)
+        front = ahead
+    return True
+
+
+def bridges(b, limit: int = 2) -> int:
+    """Wooden bridges over narrow water and stone ones over wider water."""
+    w, occ, rng = b.world, b.occ, b.rng
+    m = by_model(b, "bridge")
+    pre = "movement modifiers.bridge."
+    made = 0
+    for body in water_bodies(w, 12):
+        for axis, run in straits(b, body, 2, 8)[:200]:
+            if made >= limit:
+                return made
+            dx, dy = ((1, 0), (0, 1))[axis]
+            n = len(run)
+            a, z = (run[0][0] - dx, run[0][1] - dy), (run[-1][0] + dx, run[-1][1] + dy)
+            wood = n == 2
+            in_a = a if wood else (a[0] - dx, a[1] - dy)
+            in_z = z if wood else (z[0] + dx, z[1] + dy)
+            za, zz = _land_zone(b, in_a), _land_zone(b, in_z)
+            ends = {a, z, in_a, in_z}
+            if (za is None or zz is None or not all(_free_land(b, q) for q in ends)
+                    or not all(_free_water(b, q) for q in run) or not _roomy(b, list(ends) + run)):
+                continue
+            # A bridge never splits a sea that ships use.
+            part = _cut(w, body, run, axis)
+            if part is not None and len(part) > 60:
+                continue
+            if za is not zz and (b.near_guard(in_a, 0) or b.safe_area(in_a, 0)):
+                continue
+            # Pointless where the shore is as good a way round.
+            if not _far_on_foot(b, in_a, in_z, n + 9):
+                continue
+            if wood:
+                parts = [(m[pre + ("wood.l" if axis == 0 else "wood.r")], run[0])]
+            else:
+                evil = w.terrain[0][in_a][0] in EVIL_GROUND
+                if evil:
+                    low, high, spans = (("evil.ramp 3", "evil.ramp 1", ("evil.piece 1", "evil.center 1"))
+                                        if axis == 0 else
+                                        ("evil.ramp 4", "evil.ramp 2", ("evil.piece 2", "evil.center 2")))
+                elif axis == 0:
+                    low, high, spans = "ramp 2", "ramp 4", (rng.choice(("bridge  2", "bridge 2")), "bridge 2a")
+                else:
+                    low, high, spans = "ramp 3", "ramp 1", ("bridge 1", "bridge 1a")
+                parts = [(m[pre + low], a), (m[pre + high], run[-1])]
+                parts += [(m[pre + spans[i % 2]], c) for i, c in enumerate(run[1:-1])]
+            placed = []
+            for tmpl, c in parts:
+                p = occ.put(tmpl, c[0], c[1], 0, None, zone=za.index)
+                occ.blocked[0] -= set(p.blocked)      # walked over, not round
+                p.blocked = []
+                placed.append(p)
+            if not (b.link(za, in_a) and b.link(zz, in_z)):
+                for p in placed:
+                    b.remove(p)
+                continue
+            occ.keep[0].update((in_a, in_z))
+            if za is not zz:
+                b.guard(None, 2, cell=(in_a[0], in_a[1], 0))
+            made += 1
+            break
+    return made
+
+
+# ---------------------------------------------------------------------------
+# things on land
+# ---------------------------------------------------------------------------
+def magi(b, zones) -> None:
+    """A hut of the magi with two or three eyes of its colour, or nothing."""
+    rng = b.rng
+    neutral = [z for z in zones if z.kind == "neutral" and z.cells]
+    if not neutral or rng.random() > 0.6:
+        return
+    huts = {t.major: t for t in b.cat.of_type("hut_of_the_magi")}
+    eyes = {t.major: t for t in b.cat.of_type("eye_of_the_magi")}
+    colours = sorted(set(huts) & set(eyes))
+    if not colours:
+        return
+    colour = rng.choice(colours)
+    placed = []
+    for _ in range(rng.choice((2, 3))):
+        p = b.place(eyes[colour], rng.choice(neutral))
+        if p:
+            placed.append(p)
+    hut = b.place(huts[colour], rng.choice(neutral), guarded=True) if placed else None
+    if hut is None:
+        for p in placed:
+            b.remove(p)
+        return
+    b.guard(hut, 2)
+
+
+def victory_flags(b, player_zone) -> None:
+    """A flag lifts the morale of one colour: every player gets one, or none."""
+    if b.rng.random() > 0.35:
+        return
+    words = {0: "red", 1: "blue", 2: "green", 3: "orange", 4: "purple", 5: "teal"}
+    flags = {t.major: t for t in b.cat.of_type("victory_flag")}
+    placed = []
+    for colour, zone in player_zone.items():
+        p = b.place(flags.get(words[colour]), zone, near=zone.core, min_dist=4, max_dist=20)
+        if p is None:
+            for q in placed:
+                b.remove(q)
+            return
+        placed.append(p)
+
+
+def finds(b, zones) -> None:
+    """Pandora's boxes and hidden finds, each with its own event."""
+    rng, lang = b.rng, b.rc.language
+    texts = names.find_texts(lang)
+    neutral = [z for z in zones if z.cells and z.kind == "neutral"]
+    if not neutral:
+        return
+    for _ in range(rng.choice((0, 1, 1, 2)) * (2 if b.fun else 1)):
+        spot = open_spot(b, rng.choice(neutral), guarded=True)
+        if spot is None:
+            continue
+        name = f"H4Gen box {len(b.placed_events) + 1}"
+        raw = make_pandora_box(spot[0], spot[1], 0, name)
+        p = b.occ.put_raw(raw, "pandoras_box", PANDORA_MODEL, spot[0], spot[1], 0, keep=True)
+        front = next((n for n in ((spot[0] + 1, spot[1]), (spot[0], spot[1] + 1),
+                                  (spot[0] - 1, spot[1]), (spot[0], spot[1] - 1))
+                      if n in b.occ.keep[0] and n not in b.occ.used[0]), None)
+        if front:
+            b.guard(None, 3, cell=(front[0], front[1], 0))
+        b.placed_events.append(reward_event(name, _gift(b, big=True), texts["box"]))
+        p.guarded = True
+    triggers = b.cat.of_type("event_trigger")
+    for _ in range(rng.choice((0, 1, 2, 3)) if triggers else 0):
+        tmpl = rng.choice(triggers)
+        zone = rng.choice(neutral)
+        c = open_spot(b, zone)
+        if c is None:
+            continue
+        s = b.k.shape(tmpl.model)
+        cells = [(c[0] + dx, c[1] + dy) for dx in range(s.width) for dy in range(s.height)]
+        if not all(b.world.is_open(0, q) and q not in b.occ.used[0] and q not in b.occ.blocked[0]
+                   for q in cells):
+            continue
+        name = f"H4Gen find {len(b.placed_events) + 1}"
+        b.occ.put_raw(make_event_trigger(tmpl, c[0], c[1], 0, name), "event_trigger", tmpl.model,
+                      c[0], c[1], 0, blocking=False, keep=True)
+        b.occ.used[0].update(cells)
+        b.occ.keep[0].update(cells)
+        b.placed_events.append(reward_event(name, _gift(b, big=False), rng.choice(texts["spot"])))
+
+
+def _gift(b, *, big: bool) -> list[bytes]:
+    rng = b.rng
+    kind = rng.choice(("gold", "goods", "exp") + (("troops",) if big else ()))
+    if kind == "gold":
+        return [_action_give_material(1, [rng.randrange(8, 17) * 250 if big else rng.randrange(2, 7) * 125])]
+    if kind == "goods":
+        amounts = [0] * 7
+        amounts[rng.randint(1, 6)] = rng.randint(8, 14) if big else rng.randint(2, 5)
+        return [_action_give_material(1, amounts)]
+    if kind == "exp":
+        return [_action_inc_exp(4, rng.randrange(6, 13) * 250 if big else 400)]
+    level = rng.choice((1, 2, 3))
+    return [_action_give_creature(0, rng.choice(creatures_of_level(level)), {1: 20, 2: 9, 3: 4}[level])]
+
+
+def neutral_hero(b, zones) -> bool:
+    """A wandering hero with an army who owes nobody anything."""
+    from .generator import CREATURE_GROWTH, FACTION_CLASSES, _hero_template, hero_record
+    if b.rc.single_hero or b.rng.random() > 0.6:
+        return False
+    rng = b.rng
+    neutral = sorted((z for z in zones if z.kind == "neutral" and z.cells),
+                     key=lambda z: -z.richness)
+    tmpl = _hero_template(b.cat, rng)
+    if not neutral or tmpl is None:
+        return False
+    zone = rng.choice(neutral[:3])
+    spot = open_spot(b, zone, guarded=True, spacing=2)
+    if spot is None:
+        return False
+    faction = rng.choice(sorted(CREATURES_BY_FACTION_LEVEL))
+    hero = hero_record(tmpl, rng.choice(FACTION_CLASSES[faction]), rng.randint(3, 8), rng)
+    stacks = []
+    for level in (1, 2, 3):
+        pool = [k for k in CREATURES_BY_FACTION_LEVEL[faction][level - 1] if k not in SEA_CREATURES]
+        stacks.append((rng.choice(pool),
+                       max(1, round(CREATURE_GROWTH[level] * 2.5 * b.rc.monster_strength))))
+    raw = make_army_object(spot[0], spot[1], 0, NEUTRAL, stacks, hero_raw=hero)
+    b.occ.put_raw(raw, "__army__", "neutral hero", spot[0], spot[1], 0, blocking=False, keep=True)
+    b.guard_spots.append((spot[0], spot[1], 0))
+    return True
+
+
+def signs(b, zones) -> None:
+    """Signposts by the towns' roads and skulls where the danger starts."""
+    rng, lang = b.rng, b.rc.language
+    towns = [p for p in b.occ.objects if id(p) in b.town_names and p.level == 0 and p.access]
+    rng.shuffle(towns)
+    for town in towns[:rng.choice((0, 1, 2, 3))]:
+        near = [c for c in b.world.cells if 3 <= b.world.tile_distance(c, town.access) <= 7]
+        _sign(b, near, names.sign_text(lang, b.town_names[id(town)], rng), "miscellaneous.Sign")
+    wild = [z for z in zones if z.cells and z.kind == "neutral" and z.richness >= 2]
+    if wild and rng.random() < 0.6:
+        _sign(b, b.zone_cells(rng.choice(wild)), names.danger_text(lang, rng),
+              "miscellaneous.Sign Skull")
+
+
+def _sign(b, cells, text: str, model: str) -> None:
+    w, occ = b.world, b.occ
+    cells = list(cells)
+    b.rng.shuffle(cells)
+    # Next to a road or a path, never on it, and read from there.
+    front = [e for e in b.k.shape(model).entrance_cells() if e != (0, 0)] or ORTHO
+    for c in cells[:400]:
+        if (_free_land(b, c) and c not in occ.decor[0] and not w.road[0].get(c)
+                and suits(model, w.terrain[0][c][0]) and _roomy(b, [c])
+                and any((c[0] + dx, c[1] + dy) in occ.keep[0] for dx, dy in front)):
+            occ.put_raw(make_sign(c[0], c[1], 0, text, model), "sign", model, c[0], c[1], 0)
+            return
+
+
+# ---------------------------------------------------------------------------
+# ground cover
+# ---------------------------------------------------------------------------
+def affinity_of(b, model: str) -> dict:
+    """Where a decoration stands in the original maps; one they never use
+    goes where the rest of its family does."""
+    aff = b.k.affinity.get(model)
+    if aff:
+        return aff
+    if b.kin_affinity is None:
+        kin: dict[str, Counter] = {}
+        for other, uses in b.k.affinity.items():
+            kin.setdefault(other.rsplit(".", 1)[0], Counter()).update(uses)
+        b.kin_affinity = kin
+    uses = b.kin_affinity.get(model.rsplit(".", 1)[0])
+    # A modest weight: about as common as a rarely used sibling.
+    return {k: max(1, round(4 * n / max(uses.values()))) for k, n in uses.items()} if uses else {}
+
+
+def _best_ground(aff: dict) -> list[tuple[str, float, int]]:
+    """Terrain keys a decoration belongs to: a quarter of its uses, or, for
+    one that is spread thin, the ground it is used on most."""
+    total = sum(aff.values())
+    keys = [(k, n / total, n) for k, n in aff.items() if n / total >= 0.25]
+    if not keys and aff:
+        k = max(aff, key=aff.get)
+        keys = [(k, aff[k] / total, aff[k])]
+    return keys
+
+
+def ground_cover(b, density: float) -> None:
+    """Flowers, grass, mushrooms, reeds and fields: scenery to walk through."""
+    if density <= 0:
+        return
+    w, occ, rng = b.world, b.occ, b.rng
+    pools: dict[str, list] = {}
+    for t in b.cat.of_type("decorative", "nothing"):
+        model = t.model.lower()
+        shape = b.k.shape(model)
+        aff = affinity_of(b, model)
+        if shape.blocked or not aff or is_water_model(t) or model.startswith(("farms.", "walls.")):
+            continue
+        for key, share, n in _best_ground(aff):
+            pools.setdefault(key, []).append((t, shape, share * min(30, n) ** 0.5))
+    families: dict[tuple, list] = {}
+    for key, pool in pools.items():
+        for item in pool:
+            families.setdefault((key, item[0].model.lower().rsplit(".", 1)[0]), []).append(item)
+
+    def lay(lv, c, tmpl, shape) -> bool:
+        cells = [(c[0] + dx, c[1] + dy) for dx in range(shape.width) for dy in range(shape.height)]
+        for q in cells:
+            if (not w.is_open(lv, q) or q in occ.used[lv] or q in occ.decor[lv]
+                    or q in occ.blocked[lv] or w.road[lv].get(q)):
+                return False
+        raw = struct.pack("<iii", c[0], c[1], lv) + tmpl.raw[12:]
+        occ.objects.append(Placed(raw, tmpl.type, tmpl.model, c[0], c[1], lv, None, cells, [],
+                                  decor=True))
+        occ.decor[lv] |= set(cells)
+        return True
+
+    for lv in range(w.levels):
+        free = [c for c in w.cells if w.is_open(lv, c) and c not in occ.used[lv]
+                and c not in occ.decor[lv] and c not in occ.blocked[lv]]
+        target = int(len(free) * density * 0.8)
+        placed = tries = 0
+        while free and placed < target and tries < target * 4:
+            tries += 1
+            c = rng.choice(free)
+            t, sub = w.terrain[lv][c]
+            pool = pools.get(f"{t}.{sub}") or pools.get(f"{t}.0") or pools.get(f"{t}.1")
+            if not pool:
+                continue
+            tmpl, shape, _ = rng.choices(pool, [p[2] for p in pool])[0]
+            if not lay(lv, c, tmpl, shape):
+                continue
+            placed += 1
+            # Plants of one kind grow together.
+            kin = families.get((f"{t}.{sub}", tmpl.model.lower().rsplit(".", 1)[0]), [])
+            for _ in range(rng.randint(0, 4) if kin else 0):
+                q = (c[0] + rng.randint(-2, 2), c[1] + rng.randint(-2, 2))
+                if q in w.cell_set and w.terrain[lv][q][0] == t:
+                    other = rng.choice(kin)
+                    placed += lay(lv, q, other[0], other[1])
+
+
+def fields(b, zones, density: float) -> None:
+    """Farm fields of one crop, some of them fenced, on grass and snow."""
+    if density <= 0:
+        return
+    w, occ, rng = b.world, b.occ, b.rng
+    crops: dict[tuple, dict] = {}
+    for t in b.cat.of_type("decorative"):
+        model = t.model.lower()
+        if model.startswith("farms."):
+            s = b.k.shape(model)
+            crops.setdefault((model.split(".")[1], t.minor), {})[(s.width, s.height)] = t
+    fence = {t.model.lower().rsplit(".", 1)[1]: t for t in b.cat.of_type("nothing")
+             if t.model.lower().startswith("walls.fence")}
+    ground = {"green": (1,), "snow": (5,)}
+    wanted = max(1, round(len(w.cells) / 2500 * density / 0.05))
+    kinds = sorted(crops)
+    for _ in range(wanted * 40):
+        if wanted <= 0:
+            return
+        style = rng.choice(kinds)
+        land = [z for z in zones if z.cells and w.terrain[0][z.core or z.cells[0]][0] in ground[style[0]]]
+        if not land:
+            continue
+        x, y = rng.choice(rng.choice(land).cells)
+        width, height = rng.randint(3, 6), rng.randint(3, 6)
+        area = [(x + dx, y + dy) for dx in range(-1, width + 1) for dy in range(-1, height + 1)]
+        if not all(w.is_open(0, c) and c not in occ.used[0] and c not in occ.keep[0]
+                   and c not in occ.blocked[0] and c not in occ.decor[0] and c not in w.border[0]
+                   and w.terrain[0][c][0] in ground[style[0]] for c in area):
+            continue
+        wanted -= 1
+        left = {(x + dx, y + dy) for dx in range(width) for dy in range(height)}
+
+        def lay(tmpl, c, cells, blocked):
+            raw = struct.pack("<iii", c[0], c[1], 0) + tmpl.raw[12:]
+            occ.objects.append(Placed(raw, tmpl.type, tmpl.model, c[0], c[1], 0, None, cells,
+                                      blocked, decor=True))
+            occ.decor[0] |= set(cells)
+            occ.blocked[0] |= set(blocked)
+
+        for c in sorted(left):
+            if c not in left:
+                continue
+            shapes = [s for s in crops[style] if all((c[0] + i, c[1] + j) in left
+                                                     for i in range(s[0]) for j in range(s[1]))]
+            if not shapes:
+                left.discard(c)
+                continue
+            s = rng.choice(shapes)
+            cells = [(c[0] + i, c[1] + j) for i in range(s[0]) for j in range(s[1])]
+            left -= set(cells)
+            lay(crops[style][s], c, cells, [])
+        if rng.random() < 0.6 and len(fence) >= 8:
+            x0, y0, x1, y1 = x - 1, y - 1, x + width, y + height
+            ring = {(x0, y0): "top", (x1, y0): "left", (x0, y1): "right", (x1, y1): "bottom"}
+            for i in range(x0 + 1, x1):
+                ring[(i, y0)], ring[(i, y1)] = "nw", "se"
+            for j in range(y0 + 1, y1):
+                ring[(x0, j)], ring[(x1, j)] = "ne", "sw"
+            # A gap wide enough to drive a cart through.
+            gate = rng.randint(x0 + 1, x1 - 2)
+            for c in ((gate, y1), (gate + 1, y1)):
+                ring.pop(c, None)
+            for c, part in ring.items():
+                lay(fence[part], c, [c], [c])
+
+
+def zone_grounds(w, zone) -> set[int]:
+    """Terrains that make up at least a fifth of a zone."""
+    count = Counter(w.terrain[zone.level][c][0] for c in zone.cells[::3])
+    total = sum(count.values()) or 1
+    return {t for t, n in count.items() if n / total >= 0.2}

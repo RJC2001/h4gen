@@ -34,6 +34,20 @@ not require Python.
   Scattered (towns at random positions) and templates A–L, with square
   thumbnails in the style of the game minimap that follow the chosen player
   and town counts.
+- Almost every setting is a three-state choice: off, on or random (map mode,
+  heroes, arsenals, biomes, missions and events, factions, hero levels, teams,
+  generator mode, decoration).
+- Biomes: one for the whole surface (rolled or chosen: grass, rough, swamp,
+  volcanic, snow, sand, dirt), many, or random. Creature banks, dwellings,
+  huts and movement modifiers appear only on ground they belong to, so a swamp
+  hut never stands in the snow.
+- Heroes: many, or a single hero per player. In single-hero mode there is no
+  tavern in any town, no tavern, prison or neutral hero on the map, and losing
+  the hero loses the game.
+- Arsenals (potion sellers) can be left out, in every town and on the map:
+  Order of Paladins, Alchemist, Armoury, Rogues' Guild, Hunters' Guild,
+  Arsenal and the Blacksmith of the adventure map.
+- Heroes keep their own portrait, name and biography from the game.
 - Water: random, none, normal or islands, with an optional water percentage
   (empty = random). Islands give every player an island; shipyards are added
   only where a player's towns cannot build one themselves.
@@ -72,6 +86,16 @@ not require Python.
 - One-time mission huts: the guards in front of the hut must be defeated,
   after which the hut grants exactly one kind of reward, weaker than the
   guards.
+- Huts with a service on every visit: rare creatures for hire (mermaids, sea
+  monsters and pirates at sea, mega dragons in caves) or an artifact shop. A
+  hut is either a one-time mission or a service, never both.
+- Quest gates and quest guards that ask for a level, resources or a won
+  battle, Pandora's boxes, map events, signs and obelisks. Linked objects
+  (magi huts and eyes, ferries, whirlpools, teleporters, keymaster tents with
+  their gates and guards) are placed together or not at all.
+- At sea: keyed border guards on chains, whirlpools, ferries, bridges where
+  the way round is long, wrecks with the bow on the shore, lighthouses,
+  cartographers, ports, sea treasure and armies on ships.
 - Zone-based layout: every player has a home zone, neutral zones in between
   and guarded passages; some passages are held by a garrison (or a keyed
   border gate) with walls running to the mountains and ending in a tower,
@@ -82,7 +106,7 @@ not require Python.
   Each zone is filled from the same recipe, and paths
   from town gates to every object and passage are reserved before
   decorations are placed, so everything stays reachable on foot.
-  As a last step, mines, dwellings, shrines and other buildings that block
+  Scenery that walls anything off is taken away. As a last step, mines, dwellings, shrines and other buildings that block
   a narrow passage between two open areas, or stand across the way between
   towns, gates and bridges, are moved off it, together with their guards.
   The new spot must block no other way and keep its door reachable; a few
@@ -211,14 +235,12 @@ The script produces `dist\h4gen.exe`,
 - Advanced hero classes cannot be assigned at map start: in Heroes IV a hero
   class follows from the hero portrait and the skills learned during play.
   h4gen therefore offers the 11 starting classes.
-- Single-hero mode only places one hero per player and does not place taverns
-  or inns on the adventure map. Taverns inside existing town templates cannot
-  be removed without map scripts.
 - Additional languages: only Polish and English are offered, because only
   their in-game terms are available to the generator.
-- Mission huts use combat objectives. A quest that requires a specific
-  artifact is not generated yet, because it would first have to guarantee that
-  artifact exists on the map.
+- Mission huts use combat objectives, and quest gates ask for a level,
+  resources or a won battle. A quest that requires a specific artifact is not
+  generated yet, because it would first have to guarantee that artifact exists
+  on the map.
 - Standard victory/loss descriptions are written to the map header. The
   game's built-in end conditions still apply; a fully scripted "capture all
   towns" condition is not generated yet.
