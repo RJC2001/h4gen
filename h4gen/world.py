@@ -43,17 +43,17 @@ SURFACE_BIOMES = {
 # terrain pairs that touch most often in the installed maps).
 BIOME_PATCHES = {
     "grass": [(1, 1), (1, 0), (7, 1), (3, 1), (13, 0), (17, 0), (7, 0)],
-    "rough": [(2, 1), (7, 0), (7, 1), (4, 1), (1, 0)],
+    "rough": [(2, 1), (18, 0), (7, 0), (18, 0), (4, 1), (1, 0)],
     "swamp": [(3, 0), (1, 1), (7, 1), (3, 1)],
     "volcanic": [(4, 0), (7, 1), (16, 0), (15, 0), (2, 0)],
     "snow": [(5, 1), (5, 0), (7, 0), (12, 0)],
     "sand": [(6, 0), (7, 0), (2, 0), (6, 1)],
-    "dirt": [(7, 1), (1, 0), (2, 0), (15, 0), (14, 0)],
+    "dirt": [(7, 1), (14, 0), (2, 0), (15, 0), (18, 0)],
 }
 # On a one-biome map only the varieties of the same ground are mixed in.
 ONE_BIOME_PATCHES = {
     "grass": [(1, 1), (1, 0), (13, 0), (17, 0)],
-    "rough": [(2, 1), (2, 0)],
+    "rough": [(2, 1), (18, 0), (2, 0)],
     "swamp": [(3, 0), (3, 1)],
     "volcanic": [(4, 0), (4, 1), (16, 0), (15, 0)],
     "snow": [(5, 1), (5, 0), (12, 0)],
@@ -154,6 +154,7 @@ class Passage:
     water: bool = False
     fortified: bool = False         # a garrison with walls holds the opening
     keyed: bool = False             # one tile wide, for a border or quest guard
+    along_x: bool = True            # a keyed one: the path crosses it along x
 
 
 class World:
@@ -235,10 +236,9 @@ class World:
                     nbr = [road.get((x + dx, y + dy)) for dx, dy in NEIGHBOURS]
                     if rd or any(nbr):
                         tile["road"] = rd
-                        tile["road_transitions"] = [
-                            (cv, mask, mset)
-                            for cv, mask, mset in knowledge.roads.predict(rd, nbr, rng)
-                            if cv]
+                        # Cover 0 is the bare ground reaching over the road's
+                        # own tile; without it the road is a row of diamonds.
+                        tile["road_transitions"] = knowledge.roads.predict(rd, nbr, rng)
                     out.append(tile)
         return out
 

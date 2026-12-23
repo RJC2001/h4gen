@@ -16,6 +16,7 @@ import math
 import random
 import struct
 import time
+from collections import Counter
 from dataclasses import dataclass
 
 from . import extras, h4map, names
@@ -45,12 +46,7 @@ from .objects import (
     make_army_object,
     make_pandora_box,
     pandora_levels_event,
-    make_mission_guard,
-    make_seer_hut,
     make_town,
-    mission_guard_army,
-    mission_hut_faction,
-    mission_reward,
     starting_army,
 )
 from .placement import (Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours,
@@ -119,7 +115,9 @@ VISITABLE_TYPES = (
 # Pandora's boxes need an event of their own: see extras.finds.
 EVENT_TYPES = ("sphinx",)
 
-ROAD = 1
+# How often the original maps use each of the three roads on a ground.
+ROAD_KINDS = {1: (4, 4, 1), 2: (2, 3, 4), 3: (3, 5, 2), 4: (7, 2, 1), 5: (3, 5, 2),
+              6: (4, 3, 3), 7: (6, 3, 1)}
 
 
 # ---------------------------------------------------------------------------
@@ -239,6 +237,7 @@ class Builder:
         self.heroes: dict[int, list[tuple[int, int, int]]] = {}
         self.fun = rc.generator_mode == "fun"
         self._zone_sets: dict[int, set] = {}
+        self.sealed: set = set()       # beside a border or quest guard: never a way
         self.starts: list[tuple[int, int, int]] = []
         self.town_names: dict[int, str] = {}
         self.guard_spots: list[tuple[int, int, int]] = []
@@ -251,6 +250,7 @@ class Builder:
         self._grounds: dict[int, set] = {}
         self._artifact_names: dict[str, str] | None = None
         self.creature_costs: dict | None = None
+        self.creature_stats: dict | None = None
         self._heroes: list[dict] | None = None
         self.game_dir = ""
         self.kin_affinity: dict | None = None
@@ -442,7 +442,11 @@ class Builder:
         allowed = self._zone_sets.get(zone.index)
         if allowed is None:
             allowed = self._zone_sets[zone.index] = set(zone.cells)
-        return self.occ.connect(zone.level, cell, net, allowed=allowed)
+        # Not along the wooded border, or two paths side by side would open it.
+        inner = allowed - self.world.border[zone.level] - self.sealed
+        inner.add(cell)
+        return (self.occ.connect(zone.level, cell, net, allowed=inner)
+                or self.occ.connect(zone.level, cell, net, allowed=allowed - self.sealed))
 
     def guard(self, obj: Placed | None, level: int, *, cell=None, value: float = 1.0) -> bool:
         """Put a level-tagged random monster on the object's access cell."""
@@ -502,7 +506,10 @@ class Builder:
         self.occ.objects.remove(p)
         self.occ.used[p.level] -= set(p.cells)
         self.occ.blocked[p.level] -= set(p.blocked)
-        if p.access:
+        # Its doorstep is free again, unless a path to somewhere else crosses it.
+        if (p.access and not any(p.access in net for i, net in self._nets.items()
+                                 if self.world.zones[i].level == p.level)
+                and not (p.level == 0 and any(p.access in ps.cells for ps in self.world.passages))):
             self.occ.keep[p.level].discard(p.access)
 
     # -- zone content -----------------------------------------------------------
@@ -548,7 +555,8 @@ class Builder:
             if p:
                 self.guard(p, 2)
         for _ in range(recipe.get("abandoned", 0)):
-            # Abandoned mines come with their own ghosts.
+            # The game itself puts Chaos or Death creatures inside (seen in game;
+            # 82 of the 85 such mines in the original maps leave it to the game).
             self.place(self.pick(("abandoned_mine",)), zone, guarded=True)
         for _ in range(recipe.get("prisons", 0)):
             if not self.prison_used and not self.rc.single_hero:
@@ -1143,9 +1151,14 @@ def _generate(
     b.link_dwellings()
     if not rc.arena:
         extras.signs(b, zones)
+    # Every path stays clear of the scenery that comes next.
+    for i, net in b._nets.items():
+        lv = w.zones[i].level
+        occ.keep[lv].update(c for c in net if c not in occ.used[lv] and c not in occ.blocked[lv])
     step("decoration")
     density = {"none": 0.0, "sparse": 0.02, "normal": 0.05, "dense": 0.1}.get(rc.decoration, 0.09)
     if not rc.arena:
+        extras.rivers(b)
         extras.fields(b, zones, density)
     b.decorate(0.04 if rc.arena else density, water_border=rc.arena and rc.arena_water)
     _seal_diagonals(b, warnings)
@@ -1257,14 +1270,18 @@ def _narrow(b: Builder, ps, zones) -> bool:
                     end = prev[end]
             else:
                 if best is None or len(way) < len(best):
-                    best = way
+                    best, along_x = way, bool(dx)
     if best is None:
         return False
     path = set(best) | {mid}
+    # Everything beside the guard is closed but the way straight through.
+    beside = {n for n in w.neighbours8(mid)} - path
+    if any(n in b.occ.used[0] or n in b.occ.keep[0] for n in beside):
+        return False
     closed = {c for c in ps.cells if c not in path and w.is_open(0, c)}
     # Nobody may get from one side to the other without passing the guard.
-    free = (inner[0] | inner[1] | path) - {mid}
-    starts = [c for c in best if c in inner[0]][:1]
+    free = (inner[0] | inner[1] | path) - {mid} - beside
+    starts = [c for c in best if c in inner[0] and c not in beside][:1]
     seen, stack = set(starts), list(starts)
     while stack:
         for n in w.neighbours8(stack.pop()):
@@ -1275,8 +1292,10 @@ def _narrow(b: Builder, ps, zones) -> bool:
                 stack.append(n)
     if not starts:
         return False
-    w.border[0] |= closed
+    w.border[0] |= closed | {n for n in beside if w.is_open(0, n)}
+    b.sealed |= closed | beside
     ps.cells = [c for c in ps.cells if c in path] or [mid]
+    ps.along_x = along_x
     return True
 
 
@@ -1287,15 +1306,16 @@ def _border_guard(b: Builder, ps, zones) -> bool:
     rng = b.rng
     w = b.world
     # Only a one-tile opening: a wider one would let heroes walk past.
-    if not ps.keyed:
+    if not ps.keyed or any(n in b.sealed and n in b.occ.keep[0]
+                           for n in w.neighbours8(ps.guard_cell)):
         return False
     za, zb = zones[ps.a], zones[ps.b]
     tz = _tent_zone(b, ps, zones)
     if tz is None:
         return False
     x, y = ps.guard_cell
-    sa, sb = w.storage(*za.center), w.storage(*zb.center)
-    along_y = abs(sb[0] - sa[0]) >= abs(sb[1] - sa[1])
+    # A guard opens only to its front and back, so it must face along the path.
+    along_y = ps.along_x
     evil = w.terrain[0][(x, y)][0] in extras.EVIL_GROUND
     if b.rc.events and rng.random() < 0.45:
         greys = extras.by_model(b, "quest_guard")
@@ -1681,7 +1701,8 @@ def _roads(b: Builder, passages, towns) -> None:
     keep = occ.keep[0]
 
     def walkable(c):
-        return w.is_open(0, c) and c not in occ.blocked[0] and (c not in occ.used[0] or c in keep)
+        return (w.is_open(0, c) and c not in occ.blocked[0] and (c not in occ.used[0] or c in keep)
+                and c not in b.sealed and (c not in w.border[0] or c in keep))
 
     town_points: dict[int, list] = {}
     for town_list in towns.values():
@@ -1693,6 +1714,9 @@ def _roads(b: Builder, passages, towns) -> None:
     style = b.rng.choices(("none", "towns", "full"), (0.3, 0.5, 0.2))[0]
     if style == "none":
         return
+    # One kind of road per map, by the ground most roads will run over.
+    ground = Counter(w.terrain[0][c][0] for c in w.cells if w.is_open(0, c)).most_common(1)[0][0]
+    kind = b.rng.choices((1, 2, 3), ROAD_KINDS.get(ground, (3, 3, 1)))[0]
     used = None
     if style == "towns":
         used = set()
@@ -1762,7 +1786,7 @@ def _roads(b: Builder, passages, towns) -> None:
             for c in cells:
                 if c in occ.used[0] and c not in keep:
                     continue
-                w.road[0][c] = ROAD
+                w.road[0][c] = kind
                 keep.add(c)
             # Beside every diagonal step one corner stays open, so no tree
             # or rock pinches the road shut where it turns.
@@ -1803,6 +1827,9 @@ def _seal_diagonals(b: Builder, warnings) -> None:
                         barrier.add((p.x + dx, p.y + dy))
         protected = occ.keep[lv] | occ.used[lv] | {c for c in w.cells if w.road[lv].get(c)}
         cells, unresolved = diagonal_seals(free, barrier, protected)
+        if lv == 0:                    # nothing stays open beside a quest guard
+            cells = list(cells) + [c for c in b.sealed if c in free and c not in protected
+                                   and c not in cells]
         left += unresolved
         for c in cells:
             t, sub = w.terrain[lv][c]
@@ -2209,21 +2236,15 @@ def _transport(b: Builder, zones, caves, rc, warnings) -> None:
 
 
 def _missions(b: Builder, zones, rc) -> None:
-    """One-time missions: defeat the stack in front of the hut, get one reward."""
+    """Huts with guards inside to beat once, or with a service to pay for."""
     if not rc.events:
         return
-    texts = names.mission_texts(rc.language)
-    w = b.world
-    rng = b.rng
+    w, rng = b.world, b.rng
     candidates = [z for z in zones if z.kind == "neutral" and z.cells]
     count = min(len(candidates), max(1, rc.size // 50))
-    artifact_ids = [t.artifact_id for t in b.cat.of_type("artifact")
-                    if t.artifact_id is not None
-                    and (t.artifact_level or "").lower() in ("minor", "major")]
     used: set = set()
     for z in rng.sample(candidates, count):
-        terrain = w.terrain[0][z.core][0]
-        tmpl = choose_mission_hut(b.cat, terrain, rng, exclude=used)
+        tmpl = choose_mission_hut(b.cat, w.terrain[0][z.core][0], rng, exclude=used)
         if tmpl is None:
             return
         used.add(tmpl.model)
@@ -2233,28 +2254,8 @@ def _missions(b: Builder, zones, rc) -> None:
             p = b.place(tmpl, z, raw=raw, guarded=True)
             if p:
                 b.guard(p, level, value=1.5)
-            continue
-        faction = mission_hut_faction(tmpl.model, rng)
-        base_faction = "death" if faction == "death_demon" else faction
-        stacks, reward_creature = mission_guard_army(base_faction, terrain, rc.monster_strength, rng)
-        category = rng.choice(("resources", "artifact", "units", "experience"))
-        if category == "artifact" and not artifact_ids:
-            category = "resources"
-        b.var_index += 1
-        var = f"H4GenQuest{b.var_index}"
-        actions = mission_reward(stacks, base_faction, rng, reward_text=texts["rewards"][category],
-                                 category=category, reward_creature=reward_creature,
-                                 artifact_ids=artifact_ids)
-        raw = make_seer_hut(0, 0, 0, model=tmpl.model, major=tmpl.major or "earthly",
-                            minor=tmpl.minor or "", title=texts["title"], quest_text=texts["quest"],
-                            intro_text=texts["intro"], waiting_text=texts["waiting"],
-                            var_name=var, reward_actions=actions, final_text=texts["final"])
-        hut = b.place(tmpl, z, raw=raw)
-        if hut is None:
-            continue
-        gx, gy = hut.access
-        graw = make_mission_guard(gx, gy, 0, stacks, var, texts["guard"])
-        b.occ.put_raw(graw, "__army__", "mission guard", gx, gy, 0, blocking=False, keep=True)
+        else:
+            b.place(tmpl, z, raw=extras.mission_hut(b, tmpl))
 
 
 def _obelisks(b: Builder, zones) -> None:

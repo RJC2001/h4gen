@@ -582,9 +582,8 @@ def extract_artifact_levels(game_dir: str) -> dict[str, str]:
     return levels
 
 
-def load_creature_costs(game_dir: str) -> dict[str, tuple[int, dict[int, int]]]:
-    """Creature -> (weekly growth, {material: amount} for one)."""
-    order = ("gold", "wood", "ore", "crystal", "sulfur", "mercury", "gems")
+def _creature_table(game_dir: str) -> list[dict[str, str]]:
+    """The game's creature table, one ``{column: text}`` per creature."""
     for name in ("updates.h4r", "text.h4r"):
         archive = Path(game_dir) / "Data" / name
         if not archive.exists():
@@ -607,16 +606,30 @@ def load_creature_costs(game_dir: str) -> dict[str, tuple[int, dict[int, int]]]:
         if head is None:
             continue
         at = {title.strip().lower(): i for i, title in enumerate(head)}
-        out = {}
-        for row in rows:
-            if len(row) < len(head) or not row[at["gold"]].isdigit():
-                continue
-            price = {i: int(row[at[m]]) for i, m in enumerate(order) if row[at[m]].isdigit()}
-            out[row[0].strip().lower()] = (int(row[at["weekly growth"]] or 1),
-                                           {k: v for k, v in price.items() if v})
+        out = [{title: row[i] for title, i in at.items()} for row in rows
+               if len(row) >= len(head) and row[at["gold"]].isdigit()]
         if out:
             return out
-    return {}
+    return []
+
+
+def load_creature_costs(game_dir: str) -> dict[str, tuple[int, dict[int, int]]]:
+    """Creature -> (weekly growth, {material: amount} for one)."""
+    order = ("gold", "wood", "ore", "crystal", "sulfur", "mercury", "gems")
+    out = {}
+    for row in _creature_table(game_dir):
+        price = {i: int(row[m]) for i, m in enumerate(order) if row[m].isdigit()}
+        out[row["keyword"].strip().lower()] = (int(row["weekly growth"] or 1),
+                                               {k: v for k, v in price.items() if v})
+    return out
+
+
+def load_creature_stats(game_dir: str) -> dict[str, dict[str, int]]:
+    """Creature -> its hit points, weekly growth, experience and level."""
+    columns = {"hp": "hit points", "growth": "weekly growth", "exp": "experience", "level": "level"}
+    return {row["keyword"].strip().lower():
+            {k: int(row[c]) if row.get(c, "").isdigit() else 1 for k, c in columns.items()}
+            for row in _creature_table(game_dir)}
 
 
 def load_artifact_names(game_dir: str) -> dict[str, str]:

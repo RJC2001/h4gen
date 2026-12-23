@@ -17,13 +17,14 @@ from . import h4map, names
 from .arena import creature_label
 from .biomes import suits
 from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS,
-                   load_creature_costs)
+                   load_creature_costs, load_creature_stats)
 from .h4map import p16, pi32
 from .objects import (
     PANDORA_MODEL, _action_give_creature, _action_give_material, _action_inc_exp,
     dwelling_visit, has_level, has_material, has_won, make_army_object, make_event_trigger,
     make_mission_guard, make_pandora_box, make_quest_barrier, make_service_hut, make_sign,
-    mission_hut_faction, reward_event, shop_visit, take_material,
+    mission_guard_army, mission_hut_faction, mission_reward, mission_visit, reward_event,
+    shop_visit, take_material,
 )
 from .placement import Placed, is_water_model
 from .world import ORTHO
@@ -128,7 +129,8 @@ def quest_task(b, tent_zone, *, guard: bool, tier: int = 2):
             return t[:4], has_won(var), t[4], []
     if kind == "gold":
         amount = rng.randrange(3, 7 + 2 * tier) * 500 + 1000
-        t = names.quest_barrier_texts(lang, "gold", amount)
+        # A guard is paid and leaves; a gate stays and only looks at the gold.
+        t = names.quest_barrier_texts(lang, "gold" if guard else "wealth", amount)
         return t[:4], has_material(0, amount), t[4], [take_material(0, amount)]
     if kind == "goods":
         what, amount = rng.choice((1, 2)), rng.randrange(10, 31, 5)
@@ -150,7 +152,7 @@ def _hunt(b, zone) -> str | None:
     kind = b.rng.choice(creatures_of_level(level))
     count = max(2, round({2: 16, 3: 8}[level] * max(0.5, b.rc.monster_strength)))
     raw = make_mission_guard(spot[0], spot[1], zone.level, [(kind, count)], var,
-                             names.find_texts(b.rc.language)["band"])
+                             won_text=names.find_texts(b.rc.language)["band"])
     b.occ.put_raw(raw, "__army__", "quest band", spot[0], spot[1], zone.level,
                   blocking=False, keep=True)
     b.guard_spots.append((spot[0], spot[1], zone.level))
@@ -439,13 +441,36 @@ def _shipwreck(b, tmpl, sea: set):
     return None
 
 
+def mission_hut(b, tmpl) -> bytes:
+    """A hut with guards inside who keep creatures, an artifact or supplies."""
+    rng, lang = b.rng, b.rc.language
+    if b.creature_stats is None:
+        b.creature_stats = load_creature_stats(b.game_dir)
+    army, prize, worth = mission_guard_army(mission_hut_faction(tmpl.model, rng),
+                                            b.rc.monster_strength, rng, b.creature_stats)
+    artifacts = sorted({t.artifact_id for t in b.cat.of_type("artifact")
+                        if t.artifact_id is not None and t.artifact_id not in SCROLL_ARTIFACTS
+                        and t.major != "grail" and (t.artifact_level or "").lower() ==
+                        ("major" if worth > 1500 else "minor")})
+    category = rng.choices(("units", "artifact", "resources", "experience"),
+                           (7, 1 if artifacts else 0, 1, 1))[0]
+    texts = names.mission_texts(lang, creature_label(army[0][0], lang),
+                                sum(n for _, n in army), category)
+    b.var_index += 1
+    return make_service_hut(tmpl, 0, 0, 0, texts["title"], mission_visit(
+        f"H4GenQuest{b.var_index}", army,
+        mission_reward(category, worth, prize, artifacts, rng), texts))
+
+
 def _houseboat(b, cells) -> None:
     tmpl = next((t for t in b.cat.of_type("seers_hut") if "houseboat" in t.model.lower()), None)
     if tmpl is None:
         return
-    raw = _hire_hut(b, tmpl, b.rng.choice(("mermaid", "sea monster", "pirate")))
+    mission = b.rc.events and b.rng.random() < 0.5
+    raw = (mission_hut(b, tmpl) if mission else
+           _hire_hut(b, tmpl, b.rng.choice(("mermaid", "sea monster", "pirate"))))
     p = b.occ.place_in(tmpl, cells, 0, water=True, raw=raw)
-    if p and p.access:
+    if p and p.access and not mission:       # a mission has its guards inside
         sea_army(b, p.access, 2)
 
 
@@ -949,6 +974,58 @@ def ground_cover(b, density: float) -> None:
                 if q in w.cell_set and w.terrain[lv][q][0] == t:
                     other = rng.choice(kin)
                     placed += lay(lv, q, other[0], other[1])
+
+
+# The river that suits a ground: lava, ice, otherwise water.
+RIVER_KINDS = {4: 10, 16: 10, 10: 10, 5: 11, 12: 11}
+
+
+def rivers(b) -> None:
+    """Streams of water, lava or ice winding from a shore or a spring.
+
+    Nobody can wade through one, so a stream keeps a step away from every path
+    and object and never cuts anything off.
+    """
+    w, occ, rng = b.world, b.occ, b.rng
+
+    def free(c):
+        return (w.is_open(0, c) and c not in w.rim and c not in w.border[0]
+                and c not in occ.blocked[0] and c not in occ.decor[0]
+                and not any((c[0] + dx, c[1] + dy) in s for s in (occ.keep[0], occ.used[0])
+                            for dx in (-1, 0, 1) for dy in (-1, 0, 1)))
+
+    ground = [c for c in w.cells if free(c)]
+    if not ground:
+        return
+    shore = [c for c in ground if any(w.is_water(0, n) for n in w.neighbours8(c))]
+    wanted = rng.randint(0, max(1, len(w.cells) // 4000)) + 1
+    for _ in range(wanted * 12):
+        if wanted <= 0:
+            return
+        c = rng.choice(shore if shore and rng.random() < 0.6 else ground)
+        if not free(c):
+            continue
+        kind = RIVER_KINDS.get(w.terrain[0][c][0], 9)
+        dx, dy = rng.choice(ORTHO)
+        run = [c]
+        for _ in range(rng.randint(8, 24)):
+            if rng.random() < 0.4:             # a bend, never straight back
+                turn = rng.choice((-1, 1))
+                ahead = (dy * turn, dx * turn)
+            else:
+                ahead = (dx, dy)
+            n = (run[-1][0] + ahead[0], run[-1][1] + ahead[1])
+            if (not free(n) or n in run or RIVER_KINDS.get(w.terrain[0][n][0], 9) != kind
+                    or sum(max(abs(n[0] - q[0]), abs(n[1] - q[1])) <= 1 for q in run) > 2):
+                continue
+            run.append(n)
+        if len(run) < 6:
+            continue
+        for n in run:
+            w.terrain[0][n] = (kind, 0)
+            occ.blocked[0].add(n)
+            occ.decor[0].add(n)
+        wanted -= 1
 
 
 def fields(b, zones, density: float) -> None:

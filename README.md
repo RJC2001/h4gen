@@ -63,6 +63,11 @@ not require Python.
   town. Rarer objects (prison, tavern, abandoned mines, keymaster tents with
   border gates and guards, huts of the magi, conservatories, potions, staffs,
   tomes) are part of the pools as well.
+- Mission huts keep their guards inside: creatures of one faction hold better
+  ones of the same faction, and the reward is always weaker than the guards.
+  Abandoned mines are held by Chaos or Death creatures the game picks itself.
+  Quest and border guards stand in a one-tile passage between mountains, trees
+  or walls and face along it, so nobody can walk round them.
 - Map modes: Classic (with an optional Single hero rule) and Arena. Arena is
   a 1v1 duel with nothing to explore, on land (a small island) or at sea
   (open water from edge to edge, both heroes start on ships and there is no

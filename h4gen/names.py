@@ -94,6 +94,16 @@ def quest_barrier_texts(language: str, kind: str, amount: int = 0, what: int = 0
                  f"Masz {amount} sztuk złota. Zapłacić myto i przejść?") if pl else
                 ("Toll", f"Bring {amount} gold.", f"The guards demand a toll of {amount} gold.",
                  "Nobody passes without paying.", f"You have {amount} gold. Pay the toll and pass?"))
+    if kind == "wealth":               # a gate only looks into the purse
+        return (("Brama bogaczy", f"Wróć, mając przy sobie {amount} sztuk złota.",
+                 f"Przejdzie tylko ten, kto ma co najmniej {amount} sztuk złota. "
+                 "Nikt mu ich nie odbierze.",
+                 "Twój skarbiec jest zbyt pusty, by tędy przejść.",
+                 "Strażnicy uznają twoje bogactwo. Przejść?") if pl else
+                ("Gate of the wealthy", f"Come back owning {amount} gold.",
+                 f"Only those who own at least {amount} gold may pass. Nobody will take it from them.",
+                 "Your treasury is too empty to pass here.",
+                 "The guards respect your wealth. Pass?"))
     if kind == "goods":
         return (("Dostawa", f"Dostarcz surowiec: {amount} jednostek {goods}.",
                  f"Strażnicy budują fort i potrzebują {amount} jednostek {goods}.",
@@ -214,50 +224,23 @@ def arena_victory_text(language: str = "pl") -> str:
     return "Defeat your opponent in the arena."
 
 
-def mission_texts(language: str = "pl") -> dict:
-    """Short localized strings used by the one-time mission huts.
-
-    The reward sentence depends on the single reward category, so a unit
-    reward reads as creatures joining out of gratitude rather than as a person
-    handing them over.
-    """
+def mission_texts(language: str, guard: str, count: int, category: str) -> dict:
+    """Texts of a mission hut with its guards inside."""
     if language == "pl":
-        return {
-            "title": "Misja",
-            "quest": "Pokonaj strażników w pobliżu tego miejsca.",
-            "intro": "Mieszkańcy proszą o oczyszczenie okolicy ze strażników.",
-            "waiting": "Strażnicy wciąż stoją na posterunku.",
-            "guard": "Strażnicy tego miejsca zostali pokonani.",
-            "final": "Mieszkańcy dziękują za pomoc.",
-            "rewards": {
-                "resources": ("Strażnicy zostali pokonani. W nagrodę "
-                              "otrzymujesz surowce."),
-                "artifact": ("Strażnicy zostali pokonani. W nagrodę "
-                             "otrzymujesz artefakt."),
-                "units": ("Strażnicy zostali pokonani. Wdzięczne stworzenia "
-                          "dołączają do Twojej armii."),
-                "experience": ("Strażnicy zostali pokonani. Zdobywasz "
-                               "doświadczenie."),
-            },
-        }
-    return {
-        "title": "Mission",
-        "quest": "Defeat the guardians near this place.",
-        "intro": ("The inhabitants ask you to clear the guardians that have "
-                  "taken over the surrounding area."),
-        "waiting": "The guardians are still standing.",
-        "guard": "The guardians of this place have been defeated.",
-        "final": "The inhabitants thank you for your help.",
-        "rewards": {
-            "resources": ("The guardians are gone. Your reward is a supply "
-                          "of resources."),
-            "artifact": ("The guardians are gone. Your reward is an artifact."),
-            "units": ("The guardians are gone. Grateful creatures join your "
-                      "army."),
-            "experience": ("The guardians are gone. You gain experience."),
-        },
-    }
-
+        prize = {"resources": "Zabierasz ich zapasy.", "artifact": "Znajdujesz artefakt.",
+                 "units": "Uwolnione istoty dołączają do twojej armii.",
+                 "experience": "Zdobywasz doświadczenie."}[category]
+        return {"title": f"Kryjówka: {guard}",
+                "offer": f"Wnętrza strzegą: {guard} ({count}). Walczyć?",
+                "won": f"Strażnicy pokonani. {prize}",
+                "empty": "Wnętrze jest puste. Strażnicy zostali już pokonani."}
+    prize = {"resources": "You take their supplies.", "artifact": "You find an artifact.",
+             "units": "The freed creatures join your army.",
+             "experience": "You gain experience."}[category]
+    return {"title": f"Hideout: {guard}",
+            "offer": f"Guards inside: {guard} ({count}). Fight them?",
+            "won": f"The guards are defeated. {prize}",
+            "empty": "Nobody is inside. The guards have been defeated."}
 
 
 def default_description(language: str = "pl") -> str:

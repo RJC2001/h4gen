@@ -95,9 +95,14 @@ class PatternTable:
 
     def _covers(self, base, cover) -> bool:
         v = self.covers.get(f"{_ks(base)}|{_ks(cover)}")
+        rev = self.covers.get(f"{_ks(cover)}|{_ks(base)}")
+        if v is False and rev is False:
+            # Seen too rarely to tell: go by the plain variants of the two.
+            if isinstance(base, tuple) and (base[1] or cover[1]) and base[0] != cover[0]:
+                return self._covers((base[0], 0), (cover[0], 0))
+            return cover > base
         if v is not None:
             return v
-        rev = self.covers.get(f"{_ks(cover)}|{_ks(base)}")
         if rev is not None:
             return not rev
         b0 = base[0] if isinstance(base, tuple) else base
@@ -109,8 +114,11 @@ class PatternTable:
         return cover > base
 
     def masks(self, base, cover, bits: str) -> list[int]:
-        hit = self.exact.get(f"{_ks(base)}|{_ks(cover)}|{bits}")
-        if hit is not None:
+        pair = f"{_ks(base)}|{_ks(cover)}"
+        hit = self.exact.get(f"{pair}|{bits}")
+        unsure = (self.covers.get(pair) is False
+                  and self.covers.get(f"{_ks(cover)}|{_ks(base)}") is False)
+        if hit is not None and not unsure:
             return hit
         rel = "1" if self._covers(base, cover) else "0"
         return self.generic.get(f"{rel}|{bits}", [])

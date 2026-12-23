@@ -49,7 +49,7 @@ PICKUPS = {
 # Never moved: scenery, towns, and objects whose place is their purpose.
 FIXED = {
     "decorative", "nothing", "town", "random_town", "border_gate",
-    "border_guard", "garrison", "teleporter_entrance", "teleporter_exit",
+    "border_guard", "quest_guard", "quest_gate", "garrison", "teleporter_entrance", "teleporter_exit",
     "shipyard", "subterranean_gate", "two_way_monolith",
     "one_way_monolith_entrance", "one_way_monolith_exit", "whirlpool", "ship",
     "buoy",
@@ -57,7 +57,7 @@ FIXED = {
 WATER_MODELS = ("water objects", "rocks.water", "boats.")
 # Ways run between these.
 WAY_ENDS = {
-    "town", "random_town", "border_gate", "border_guard", "garrison",
+    "town", "random_town", "border_gate", "border_guard", "quest_guard", "quest_gate", "garrison",
     "teleporter_entrance", "teleporter_exit", "subterranean_gate",
     "two_way_monolith", "one_way_monolith_entrance", "one_way_monolith_exit",
     "shipyard",
@@ -206,6 +206,10 @@ class _Shapes:
         return [(x + dx, y + dy) for dx, dy in s.entrance_cells()]
 
 
+# Rivers of water, lava and ice are crossed by a bridge only.
+RIVERS = (9, 10, 11)
+
+
 def _terrain(m: dict, sh: "_Shapes"):
     grid = TerrainMap(size=m["size"], levels=m["levels"], rows=h4map.row_ranges(m["size"]))
     per = sum(e - s for s, e in grid.rows)
@@ -215,7 +219,7 @@ def _terrain(m: dict, sh: "_Shapes"):
         for i, (x, y) in enumerate(grid.iter_cells(level)):
             t = m["tiles"][level * per + i]
             kind[(level, x, y)] = t["terrain"]
-            if t["terrain"] not in (h4map.WATER_TERRAIN, 9) and not t["rock"]:
+            if t["terrain"] not in (h4map.WATER_TERRAIN, *RIVERS) and not t["rock"]:
                 walk[level].add((x, y))
     # A bridge is a way across the water.
     for o in m["objects"]:
@@ -391,6 +395,16 @@ def clear_passages(path: str, knowledge, rounds: int = 4) -> int:
     return total
 
 
+def walks_round(lock, free: set, limit: int = 24) -> bool:
+    """Can a hero get from one side of a guard to the other without it?"""
+    x, y = lock
+    sides = [(x + p, y + q) for p, q in N8 if (x + p, y + q) in free]
+    if len(sides) < 2:
+        return False
+    around = _distances({c for c in free if c != lock}, sides[0], limit, sides[1:])
+    return all(c in around for c in sides[1:])
+
+
 def _clear_once(path: str, knowledge, plan: dict) -> int:
     m = h4map.parse(path)
     data = m["data"]
@@ -444,6 +458,10 @@ def _clear_once(path: str, knowledge, plan: dict) -> int:
         return True
 
     wall_cache: dict = {}
+    locks = defaultdict(list)
+    for g in objs:
+        if g["type"] in ("border_guard", "quest_guard", "border_gate", "quest_gate"):
+            locks[g["level"]].append((g["x"], g["y"]))
 
     def clearable(j, free_now):
         """Scenery that may go to make room: not part of a wall."""
@@ -453,6 +471,10 @@ def _clear_once(path: str, knowledge, plan: dict) -> int:
         ok = False
         if g["type"] == "decorative" and j not in dropped:
             blk = set(sh.blocked(g, pos[j][0], pos[j][1]))
+            # What stands by a border or quest guard keeps the way shut.
+            if any(max(abs(a - p), abs(c - q)) <= 4 for a, c in blk for p, q in locks[pos[j][2]]):
+                wall_cache[j] = False
+                return False
             if blk and len(blk) <= 12 and not in_passage(pos[j][2], blk, 1):
                 edge = sorted({(a + p, b + q) for a, b in blk for p, q in N8} - blk)
                 edge = [c for c in edge if c in free_now]
@@ -657,7 +679,22 @@ def _clear_once(path: str, knowledge, plan: dict) -> int:
                     break
             return best
 
-        best = search(False) or search(True) or search(True, True)
+        def stays_shut(found):
+            """No border or quest guard can be walked round after the move."""
+            _, x, y, _, gone, pushed = found
+            after = free | set(here)
+            for j in gone:
+                after.update(sh.blocked(objs[j], pos[j][0], pos[j][1]))
+            after = (after & walk[level]) - set(sh.blocked(o, x, y))
+            now = free - set(here)
+            return all(walks_round(c, now) or not walks_round(c, after) for c in locks[level])
+
+        best = None
+        for way in ((False,), (True,), (True, True)):
+            best = search(*way)
+            if best and stays_shut(best):
+                break
+            best = None
         if not best:
             stuck.append((o["type"], o.get("model"), x0, y0, level))
             continue

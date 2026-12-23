@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 import struct
 from dataclasses import dataclass
@@ -226,6 +227,8 @@ def make_army_object(x: int, y: int, level: int, owner: int,
     ``boat`` (0-5, the boat's look) puts the army aboard a ship: the game
     reads it from the map-army v7 byte, which is 0xFF for an army on foot.
     Such an army is written as version 9, the way the original maps do.
+    So is a neutral hero: in the short version 3 he leaves his place after a
+    few days and hunts the players.
     """
     slots: list[bytes] = []
     heroes = [] if hero_raw is None else (list(hero_raw) if isinstance(hero_raw, (list, tuple)) else [hero_raw])
@@ -237,19 +240,20 @@ def make_army_object(x: int, y: int, level: int, owner: int,
         slots.append(p8(0) + p16(0) + pi16(kind) + pi16(count))
     while len(slots) < 7:
         slots.append(p8(0xFF))
+    full = boat is not None or (bool(heroes) and owner == 6)    # 6: nobody's
     body = bytearray()
     body += pi32(x) + pi32(y) + pi32(level) + p8(1)
-    body += p16(3 if boat is None else 9)   # map army version
+    body += p16(9 if full else 3)   # map army version
     body += p8(owner & 0xFF)       # owner
     body += p16(0)                 # army version
     for slot in slots:
         body += slot
-    if boat is not None:
+    if full:
         body += p8(0)                          # no optional pair
         for _ in range(3):                     # built-in events, empty
             body += _builtin_event(ps16("seq") + p16(0))
         body += p16(0) * 3                     # timed / triggerable / continuous
-        body += p8(boat & 0xFF) + p8(0) + p8(0)  # v7 boat, v8, v9
+        body += p8(0xFF if boat is None else boat & 0xFF) + p8(0) + p8(0)  # v7 boat, v8, v9
     return bytes(body)
 
 
@@ -466,7 +470,16 @@ def has_level(level: int) -> bytes:
 
 def has_won(var_name: str) -> bytes:
     """The visiting player beat the guard that sets ``var_name``."""
-    return ps16("==") + ps16("player") + p8(1) + _var(var_name)
+    return ps16("==") + _player_number(1) + _var(var_name)
+
+
+def _player_number(who: int) -> bytes:
+    """Player ``who`` (1 the visitor, 2 the winner) counted from 1.
+
+    The game counts players from 0 and an unset variable is 0 too, so without
+    the 1 the first player would pass for the winner before any fight.
+    """
+    return ps16("+") + ps16("player") + p8(who) + _lit(1)
 
 
 def take_material(kind: int, amount: int) -> bytes:
@@ -604,10 +617,8 @@ def _action_inc_exp(hero: int, amount: int) -> bytes:
 
 
 def _quest_condition(var_name: str) -> bytes:
-    # The editor writes ``player == var(name)``; the guard's death event sets
-    # that variable to the player who won the fight.
-    return (p16(2) + ps16("==") + ps16("player") + p8(1)
-            + ps16("var") + ps16(var_name))
+    # The guard's death event sets that variable to the player who won.
+    return p16(2) + has_won(var_name)
 
 
 def _builtin_event(action: bytes, text: str = "",
@@ -628,8 +639,12 @@ def _quest_header(model: str, type_: str, major: str, minor: str,
 
 def make_mission_guard(x: int, y: int, level: int,
                        stacks: list[tuple[int, int]],
-                       var_name: str, intro_text: str = "") -> bytes:
-    """A neutral army whose defeat sets ``var_name`` (one-time quest flag)."""
+                       var_name: str, intro_text: str = "",
+                       won_text: str = "") -> bytes:
+    """A neutral army whose defeat sets ``var_name`` (one-time quest flag).
+
+    ``intro_text`` is shown before the fight, ``won_text`` after it.
+    """
     out = bytearray()
     out += pi32(x) + pi32(y) + pi32(level) + p8(1)
     out += p16(9)                 # map army version
@@ -643,111 +658,72 @@ def make_mission_guard(x: int, y: int, level: int,
         slots.append((0, 0))
     out += p8(0)                  # no optional pair
     out += _builtin_event(ps16("rem_event"), intro_text)
-    out += _builtin_event(ps16("set_num") + ps16(var_name)
-                          + ps16("player") + p8(2))
+    out += _builtin_event(_set_num(var_name, _player_number(2)), won_text)
     out += _builtin_event(ps16("seq") + p16(0))
     out += p16(0) * 3             # timed / triggerable / continuous
     out += p8(0xFF) + p8(0) + p8(0)  # map-army v7..9 tails
     return bytes(out)
 
 
-def make_seer_hut(x: int, y: int, level: int, *, model: str,
-                  major: str, minor: str, title: str, quest_text: str,
-                  intro_text: str, waiting_text: str, var_name: str,
-                  reward_actions: list[bytes], final_text: str) -> bytes:
-    out = bytearray(_quest_header(model, "seers_hut", major, minor, x, y, level))
-    out += p16(2)
-    for text in (title, quest_text, intro_text, waiting_text):
-        out += ps16(text)
-    out += _script_seq([])
-    out += _quest_condition(var_name)
-    out += ps16("")
-    out += _script_seq(reward_actions)
-    out += ps16(final_text)
-    return bytes(out)
+def mission_visit(var: str, army: list[tuple[int, int]], rewards: list[bytes],
+                  texts: dict) -> bytes:
+    """A hut with its guards inside: ask, fight, and pay the winner once.
 
-
-def mission_reward(stacks: list[tuple[int, int]], faction: str,
-                   rng: random.Random, reward_text: str = "",
-                   *, category: str | None = None,
-                   reward_creature: int | None = None,
-                   artifact_ids: list[int] | None = None) -> list[bytes]:
-    """Build exactly one reward category.
-
-    Combat missions hand over resources, a single artifact, a unit stack or
-    experience - never several categories at once.  Unit rewards are one tier
-    above the guard but come in a much smaller number, mirroring the H3
-    conservatory/hive pattern where defeating many weak guards yields a few
-    powerful creatures.
+    Whoever loses or runs may come back; ``var`` is set by the first win.
     """
-    total = sum(max(1, int(count)) for _, count in stacks)
-    levels = CREATURES_BY_FACTION_LEVEL.get(faction, CREATURES_BY_FACTION_LEVEL["life"])
-    low_pool = levels[0] if levels else [24]
-    kind = reward_creature if reward_creature is not None else rng.choice(low_pool)
-    creatures = max(1, min(12, total // 6))
-    gold = max(750, min(9000, total * 120))
-    if category is None:
-        category = rng.choice(("resources", "artifact", "units", "experience"))
-    text = reward_text or "Guardians are gone. The reward is handed over."
-    actions = [_action_text(text)]
-    if category == "artifact" and artifact_ids:
-        actions.append(_action_give_artifact(1, [rng.choice(artifact_ids)]))
-    elif category == "units":
-        actions.append(_action_give_creature(0, kind, creatures))
-    elif category == "experience":
-        actions.append(_action_inc_exp(4, max(400, min(12000, total * 90))))
-    else:
-        actions.append(_action_give_material(1, [gold]))
-        if rng.random() < 0.5:
-            actions.append(_action_give_material(1, [0, max(2, gold // 900)]))
-    return actions
+    slots = [p8(0) + p16(0) + pi16(kind) + pi16(count) for kind, count in army[:7]]
+    slots += [p8(0xFF)] * (7 - len(slots))
+    # The game runs the battle's second action whatever the result (seen in
+    # game: after a win, a defeat and a flight), so it asks whether anyone of
+    # the visiting army is still standing there.
+    standing = (ps16(">=") + ps16("+") + ps16("total_creatures") + p8(0)
+                + ps16("total_heroes") + p8(0) + _lit(1))
+    won = _if(standing, [_set_num(var, _lit(1)), _action_text(texts["won"]), *rewards], [])
+    fight = ps16("combat") + p8(0) + p16(0) + b"".join(slots) + _seq([]) + won
+    return _if(ps16("==") + _var(var) + _lit(1), [_action_text(texts["empty"])],
+               [ps16("ask") + ps16(texts["offer"]) + fight + _seq([])])
 
 
-# Creature pairs used by the H3-style mission huts.  The first element guards,
-# the second is the (much smaller) unit reward.  Necropolis keeps undead and
-# demons in separate groups so a demon never guards the undead.
+def mission_reward(category: str, worth: int, reward: tuple[int, int],
+                   artifact_ids: list[int], rng: random.Random) -> list[bytes]:
+    """One kind of reward for beating guards worth ``worth`` experience."""
+    if category == "artifact":
+        return [_action_give_artifact(1, [rng.choice(artifact_ids)])]
+    if category == "experience":
+        return [_action_inc_exp(4, max(500, min(15000, round(worth / 100) * 100)))]
+    if category == "resources":
+        gold = max(1500, min(12000, round(worth * 2.5 / 500) * 500))
+        goods = [gold] + [0] * 6
+        goods[rng.randint(3, 6)] = max(3, gold // 1000)
+        return [_action_give_material(1, goods)]
+    return [_action_give_creature(0, *reward)]
+
+
+# Who guards whom in the mission huts, as in the creature banks of Heroes III:
+# creatures of one faction keep better ones of the same faction, usually one or
+# two levels up.  Undead and demons never mix.  The reward is always of level 3
+# or 4 with one exception: peasants earn gold, so crusaders guard them like a
+# mine.
 MISSION_PAIRS = {
-    "life": (
-        ("squire", "champion"),
-        ("ballista", "archangel"),
-        ("pikeman", "monk"),
-        # The classic exception: a strong garrison guards a humble reward.
-        ("crusader", "peasant"),
-    ),
-    "order": (
-        ("halfling", "titan"),
-        ("mage", "genie"),
-        ("gold golem", "dragon golem"),
-        ("dwarf", "naga"),
-    ),
-    "nature": (
-        ("sprite", "faerie dragon"),
-        ("fire elemental", "phoenix"),
-        ("wolf", "unicorn"),
-        ("waspwort", "mantis"),
-    ),
-    "chaos": (
-        ("troglodyte", "hydra"),
-        ("medusa", "black dragon"),
-        ("efreet", "hydra"),
-        ("orc", "troll"),
-    ),
-    "death": (
-        ("skeleton", "bone dragon"),
-        ("zombie", "vampire"),
-        ("mummy", "vampire"),
-    ),
-    "death_demon": (
-        ("imp", "archdevil"),
-        ("cerberus", "venom spawn"),
-        ("ice demon", "archdevil"),
-    ),
-    "might": (
-        ("centaur", "thunderbird"),
-        ("berserker", "behemoth"),
-        ("harpy", "sea monster"),
-        ("ogre mage", "behemoth"),
-    ),
+    "life": (("ballista", "catapult"), ("crusader", "peasant"), ("crusader", "champion"),
+             ("monk", "archangel"), ("squire", "crusader"), ("pikeman", "monk")),
+    "order": (("halfling", "titan"), ("mage", "evil sorceress"), ("gold golem", "dragon golem"),
+              ("gold golem", "naga"), ("mage", "genie"), ("dwarf", "naga")),
+    "nature": (("fire elemental", "phoenix"), ("sprite", "unicorn"), ("unicorn", "faerie dragon"),
+               ("waspwort", "mantis"), ("wolf", "griffin"), ("elf", "unicorn")),
+    "chaos": (("minotaur", "black dragon"), ("medusa", "hydra"), ("beholder", "nightmare"),
+              ("troglodyte", "efreet"), ("efreet", "black dragon"), ("nightmare", "hydra")),
+    "death": (("skeleton", "vampire"), ("zombie", "vampire"), ("mummy", "bone dragon"),
+              ("vampire", "bone dragon"), ("vampire", "dark champion"), ("ghost", "vampire")),
+    "death_demon": (("imp", "ice demon"), ("cerberus", "archdevil"), ("ice demon", "archdevil"),
+                    ("cerberus", "venom spawn"), ("gargoyle", "gargantuan")),
+    "might": (("harpy", "thunderbird"), ("cyclops", "behemoth"), ("nomad", "cyclops"),
+              ("centaur", "ogre mage"), ("ogre mage", "frenzied gnasher"),
+              ("berserker", "cyclops")),
+    # Looks decide in two huts: a dragon's cave and a boat at sea.
+    "cave": (("goblin knight", "mega dragon"), ("minotaur", "black dragon"),
+             ("efreet", "black dragon")),
+    "sea": (("mermaid", "sea monster"),),
 }
 
 # Which seer-hut models fit which surface terrain, and which faction the hut
@@ -791,48 +767,31 @@ MISSION_HUT_FACTIONS = {
 }
 
 
-def _creature_id(name: str) -> int | None:
+def mission_guard_army(group: str, strength: float, rng: random.Random, stats: dict
+                       ) -> tuple[list[tuple[int, int]], tuple[int, int], int]:
+    """``(guard stacks, (reward creature, count), guards' experience)``.
+
+    Creatures of one level differ a lot, so the size of the guard follows from
+    the reward: it has at least one and a half times the reward's hit points
+    and always more experience.  Like in Heroes III there are four sizes.
+    """
     from .data import CREATURE_NAMES
-    try:
-        return CREATURE_NAMES.index(name)
-    except ValueError:
-        return None
-
-
-def _creature_level(faction: str, kind: int) -> int:
-    levels = CREATURES_BY_FACTION_LEVEL.get(faction, ())
-    for index, pool in enumerate(levels):
-        if kind in pool:
-            return index
-    return 0
-
-
-def mission_pair(faction: str, terrain: int, rng: random.Random
-                 ) -> tuple[int, int, int]:
-    """Return ``(guard_kind, guard_level, reward_kind)``."""
-    group = faction
-    if faction == "death":
-        # Sunless factions get undead or demon missions, never a mix.
-        group = "death_demon" if rng.random() < 0.42 else "death"
-    pairs = MISSION_PAIRS.get(group) or MISSION_PAIRS["life"]
-    guard_name, reward_name = rng.choice(pairs)
-    guard = _creature_id(guard_name)
-    reward = _creature_id(reward_name)
-    if guard is None or reward is None:
-        levels = CREATURES_BY_FACTION_LEVEL.get(faction, CREATURES_BY_FACTION_LEVEL["life"])
-        guard = rng.choice(levels[min(2, len(levels) - 1)])
-        reward = rng.choice(levels[-1])
-    level_faction = faction if group != "death_demon" else "death"
-    return guard, _creature_level(level_faction, guard), reward
-
-
-def mission_guard_army(faction: str, terrain: int, strength: float,
-                       rng: random.Random) -> tuple[list[tuple[int, int]], int]:
-    """A concrete guard force and the matching higher-tier reward creature."""
-    guard, level, reward = mission_pair(faction, terrain, rng)
-    base = {0: 26, 1: 14, 2: 7, 3: 3}[max(0, min(3, level))]
-    count = max(3, int(base * max(0.4, strength) * rng.uniform(0.85, 1.25)))
-    return [(guard, count)], reward
+    guard, prize = rng.choice(MISSION_PAIRS.get(group) or MISSION_PAIRS["life"])
+    g, r = stats[guard], stats[prize]
+    size = rng.choices((1, 2, 3, 4), (4, 3, 2, 1))[0]
+    if prize == "mega dragon":
+        size = 1
+    # Two or three of level 3 for every one of level 4.
+    unit = r["growth"] // 2 if r["level"] != 3 else math.ceil(r["growth"] * 0.6)
+    need = max(r["hp"] / g["hp"] / 0.5, r["exp"] / g["exp"] / 0.75) * max(0.85, min(1.6, strength))
+    while size > 1 and size * max(1, unit) * need > 160:
+        size -= 1
+    count = size * max(1, unit)
+    total = max(6, math.ceil(count * need))
+    parts = 1 if total < 12 else 3 if total < 60 else 5
+    kind = CREATURE_NAMES.index(guard)
+    army = [(kind, total // parts + (i < total % parts)) for i in range(parts)]
+    return army, (CREATURE_NAMES.index(prize), count), total * g["exp"]
 
 
 def _hut_keyword(model: str) -> str | None:
@@ -848,6 +807,10 @@ def _hut_keyword(model: str) -> str | None:
 def mission_hut_faction(model: str, rng: random.Random) -> str:
     """The faction a hut belongs to, based on its visual style."""
     keyword = _hut_keyword(model)
+    if keyword == "cave":
+        return "cave"
+    if "houseboat" in (model or "").lower():
+        return "sea"
     faction = MISSION_HUT_FACTIONS.get(keyword or "", "life")
     if faction == "death" and rng.random() < 0.35:
         # Some ruined huts hide demons instead of undead; never both.
@@ -860,8 +823,7 @@ def choose_mission_hut(cat: Catalog, terrain: int,
                        exclude: set[str] | None = None) -> Template | None:
     """Pick a seer-hut model that matches the surrounding terrain.
 
-    The houseboat is the only water hut and is skipped because land missions
-    cannot be guarded by a walking stack.  ``exclude`` holds models already
+    The houseboat is the only water hut and has its own place at sea.  ``exclude`` holds models already
     used on this map so the set of huts stays varied.
     """
     candidates = [t for t in cat.of_type("seers_hut")
