@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import os
 import struct
 import time
@@ -655,12 +656,38 @@ def load_creature_costs(game_dir: str) -> dict[str, tuple[int, dict[int, int]]]:
     return out
 
 
-def load_creature_stats(game_dir: str) -> dict[str, dict[str, int]]:
-    """Creature -> its hit points, weekly growth, experience and level."""
-    columns = {"hp": "hit points", "growth": "weekly growth", "exp": "experience", "level": "level"}
-    return {row["keyword"].strip().lower():
-            {k: int(row[c]) if row.get(c, "").isdigit() else 1 for k, c in columns.items()}
-            for row in _creature_table(game_dir)}
+def load_creature_stats(game_dir: str) -> dict[str, dict[str, float]]:
+    """Creature -> its hit points, weekly growth, experience, level and ``power``.
+
+    A blow takes damage x attack / defence off the target.  So ``n`` creatures
+    are a match for ``m`` others when n x sqrt(damage x attack x hit points x
+    defence) is the same on both sides; that root is the power of one.
+    Shooters strike first, so they count for a fifth more.  Casters live by
+    their spells, not their blows: they are worth at least as much as fighters
+    who give the same experience.  Other abilities are not in the table and
+    not counted.
+    """
+    columns = {"hp": "hit points", "growth": "weekly growth", "exp": "experience", "level": "level",
+               "low": "low", "high": "high", "attack": "attack", "defense": "defense"}
+    out, casters = {}, []
+    for row in _creature_table(game_dir):
+        s = {k: int(row[c]) if row.get(c, "").isdigit() else 1 for k, c in columns.items()}
+        shoots = row.get("shots", "").isdigit() and int(row["shots"]) > 0
+        s["power"] = math.sqrt((s["low"] + s["high"]) / 2 * s["attack"] * s["hp"] * s["defense"]
+                               ) * (1.2 if shoots else 1.0)
+        out[row["keyword"].strip().lower()] = s
+        if row.get("spell points", "").isdigit() and int(row["spell points"]) > 0:
+            casters.append(s)
+    # Power against experience of everyone else, as a straight line of logarithms.
+    points = [(math.log(s["exp"]), math.log(s["power"])) for s in out.values()
+              if not any(s is c for c in casters)]
+    if casters and len(points) > 2:
+        mx, my = (sum(p[i] for p in points) / len(points) for i in (0, 1))
+        spread = sum((x - mx) ** 2 for x, _y in points)
+        slope = sum((x - mx) * (y - my) for x, y in points) / spread if spread else 0.0
+        for s in casters:
+            s["power"] = max(s["power"], math.exp(my + slope * (math.log(s["exp"]) - mx)))
+    return out
 
 
 def load_artifact_names(game_dir: str) -> dict[str, str]:

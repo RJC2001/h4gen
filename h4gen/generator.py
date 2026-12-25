@@ -484,8 +484,7 @@ class Builder:
             if value < 2.0:
                 kinds = [k for k in kinds if CREATURE_NAMES[k] != "mega dragon"]
             kind = self.rng.choice(kinds)
-            count = 1 if CREATURE_NAMES[kind] == "mega dragon" else max(
-                1, round(CREATURE_GROWTH[lvl] * weeks * self.rng.uniform(0.8, 1.2)))
+            count = extras.even_count(self, kind, CREATURE_GROWTH[lvl] * weeks * self.rng.uniform(0.8, 1.2))
             self.occ.put_raw(make_army_object(x, y, lv, 6, [(kind, count)]), "__army__", "monster",
                              x, y, lv, blocking=False, keep=True)
         elif lvl <= 2 and value <= 1.0 and self.any_monster and self.rng.random() < 0.15:
@@ -1610,7 +1609,7 @@ def _fortify(b: Builder, passages, zones) -> None:
         for lvl in {1: (1, 1, 2), 2: (2, 2, 1), 3: (3, 2, 2), 4: (4, 3, 3)}[tier]:
             kind = rng.choice([k for k in levels[lvl - 1] if k not in extras.SEA_CREATURES])
             weeks = rng.uniform(3.0, 4.0) * b.rc.monster_strength
-            stacks.append((kind, max(1, round(CREATURE_GROWTH[lvl] * weeks))))
+            stacks.append((kind, extras.even_count(b, kind, CREATURE_GROWTH[lvl] * weeks)))
         # Some garrisons of the original maps leave the numbers blank (0):
         # the game then draws them when the map starts.
         if rng.random() < 0.35:

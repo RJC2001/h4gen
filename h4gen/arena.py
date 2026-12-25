@@ -67,6 +67,9 @@ CREATURE_NAMES_PL = {
     "dwarf": "krasnolud", "halfling": "niziołek", "gold golem": "złoty golem",
     "mage": "mag", "genie": "dżinn", "naga": "naga", "dragon golem": "smoczy golem",
     "titan": "tytan",
+    "goblin knight": "gobliński rycerz", "evil sorceress": "zła czarownica",
+    "gargantuan": "gargantuan", "dark champion": "mroczny czempion",
+    "catapult": "katapulta", "frenzied gnasher": "dziki zębacz",
 }
 
 

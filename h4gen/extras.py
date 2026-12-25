@@ -10,6 +10,7 @@ too; otherwise both are taken off the map again.
 
 from __future__ import annotations
 
+import math
 import struct
 from collections import Counter
 
@@ -60,6 +61,24 @@ def creatures_of_level(level: int, *, sea: bool = False) -> list[int]:
     if not sea:
         out -= set(SEA_CREATURES)
     return sorted(out)
+
+
+def creature_stats(b) -> dict:
+    if b.creature_stats is None:
+        b.creature_stats = load_creature_stats(b.game_dir)
+    return b.creature_stats
+
+
+def even_count(b, kind: int, count: float) -> int:
+    """``count`` average creatures of its level turned into as strong a group
+    of ``kind``: more peasants than squires, fewer black dragons than champions."""
+    stats = creature_stats(b)
+    one = stats.get(CREATURE_NAMES[kind])
+    if one is None:
+        return max(1, round(count))
+    peers = [s["power"] for s in stats.values() if s["level"] == one["level"]]
+    middle = math.exp(sum(map(math.log, peers)) / len(peers))
+    return max(1, round(count * middle / one["power"]))
 
 
 def artifact_raw(tmpl) -> bytes | None:
@@ -149,7 +168,7 @@ def _hunt(b, zone) -> str | None:
     var = f"H4GenHunt{b.var_index}"
     level = b.rng.choice((2, 3))
     kind = b.rng.choice(creatures_of_level(level))
-    count = max(2, round({2: 16, 3: 8}[level] * max(0.5, b.rc.monster_strength)))
+    count = max(2, even_count(b, kind, {2: 16, 3: 8}[level] * max(0.5, b.rc.monster_strength)))
     raw = make_mission_guard(spot[0], spot[1], zone.level, [(kind, count)], var,
                              won_text=names.find_texts(b.rc.language)["band"])
     b.occ.put_raw(raw, "__army__", "quest band", spot[0], spot[1], zone.level,
@@ -342,9 +361,11 @@ def sea_army(b, cell, level: int = 1) -> None:
     rng = b.rng
     pool = {1: ("pirate",), 2: ("mermaid", "pirate"), 3: ("mermaid", "pirate", "sea monster")}[level]
     name = rng.choice(pool)
-    size = {"pirate": 22, "mermaid": 14, "sea monster": 2}[name] * level / 2
-    count = max(1, round(size * b.rc.monster_strength * rng.uniform(0.8, 1.2)))
     kind = CREATURE_NAMES.index(name)
+    # As strong as 5, 14 or 28 mermaids, whoever they are.
+    stats = creature_stats(b)
+    size = {1: 5, 2: 14, 3: 28}[level] * stats["mermaid"]["power"] / stats[name]["power"]
+    count = max(1, round(size * b.rc.monster_strength * rng.uniform(0.8, 1.2)))
     raw = make_army_object(cell[0], cell[1], 0, NEUTRAL, [(kind, count)], boat=boat_for([kind]))
     b.occ.put_raw(raw, "__army__", "sea monsters", cell[0], cell[1], 0, blocking=False, keep=True)
     b.guard_spots.append((cell[0], cell[1], 0))
@@ -440,13 +461,17 @@ def _shipwreck(b, tmpl, sea: set):
     return None
 
 
+PEASANT_DWELLING = "creature generators.hovel"
+
+
 def mission_hut(b, tmpl) -> bytes:
     """A hut with guards inside who keep creatures, an artifact or supplies."""
     rng, lang = b.rng, b.rc.language
-    if b.creature_stats is None:
-        b.creature_stats = load_creature_stats(b.game_dir)
+    # Nobody fights crusaders for peasants who can be hired next door.
+    hired = any((p.model or "").lower() == PEASANT_DWELLING for p in b.occ.objects)
     army, prize, worth = mission_guard_army(mission_hut_faction(tmpl.model, rng),
-                                            b.rc.monster_strength, rng, b.creature_stats)
+                                            b.rc.monster_strength, rng, creature_stats(b),
+                                            skip=("peasant",) if hired else ())
     artifacts = sorted({t.artifact_id for t in b.cat.of_type("artifact")
                         if t.artifact_id is not None and t.artifact_id not in SCROLL_ARTIFACTS
                         and t.major != "grail" and (t.artifact_level or "").lower() ==
@@ -830,7 +855,8 @@ def _gift(b, *, big: bool) -> list[bytes]:
     if kind == "exp":
         return [_action_inc_exp(4, rng.randrange(6, 13) * 250 if big else 400)]
     level = rng.choice((1, 2, 3))
-    return [_action_give_creature(0, rng.choice(creatures_of_level(level)), {1: 20, 2: 9, 3: 4}[level])]
+    kind = rng.choice(creatures_of_level(level))
+    return [_action_give_creature(0, kind, even_count(b, kind, {1: 20, 2: 9, 3: 4}[level]))]
 
 
 def neutral_hero(b, zones) -> bool:
@@ -853,8 +879,8 @@ def neutral_hero(b, zones) -> bool:
     stacks = []
     for level in (1, 2, 3):
         pool = [k for k in CREATURES_BY_FACTION_LEVEL[faction][level - 1] if k not in SEA_CREATURES]
-        stacks.append((rng.choice(pool),
-                       max(1, round(CREATURE_GROWTH[level] * 2.5 * b.rc.monster_strength))))
+        kind = rng.choice(pool)
+        stacks.append((kind, even_count(b, kind, CREATURE_GROWTH[level] * 2.5 * b.rc.monster_strength)))
     raw = make_army_object(spot[0], spot[1], 0, NEUTRAL, stacks, hero_raw=hero)
     b.occ.put_raw(raw, "__army__", "neutral hero", spot[0], spot[1], 0, blocking=False, keep=True)
     b.guard_spots.append((spot[0], spot[1], 0))

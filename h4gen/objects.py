@@ -767,27 +767,42 @@ MISSION_HUT_FACTIONS = {
 }
 
 
-def mission_guard_army(group: str, strength: float, rng: random.Random, stats: dict
-                       ) -> tuple[list[tuple[int, int]], tuple[int, int], int]:
+# Guards of a mission are this many times as strong as what they keep.
+MISSION_EDGE = 2.0
+
+
+def mission_guard_army(group: str, strength: float, rng: random.Random, stats: dict,
+                       skip: tuple = ()) -> tuple[list[tuple[int, int]], tuple[int, int], int]:
     """``(guard stacks, (reward creature, count), guards' experience)``.
 
-    Creatures of one level differ a lot, so the size of the guard follows from
-    the reward: it has at least one and a half times the reward's hit points
-    and always more experience.  Like in Heroes III there are four sizes.
+    Creatures are weighed by their power (see ``load_creature_stats``), not by
+    hit points alone.  Weak guards of a strong creature are counted from the
+    reward; for a strong guard of a weak one the reward is counted from the
+    guards.  Like in Heroes III there are four sizes.  ``skip`` names rewards
+    not to be given.
     """
     from .data import CREATURE_NAMES
-    guard, prize = rng.choice(MISSION_PAIRS.get(group) or MISSION_PAIRS["life"])
+    pairs = MISSION_PAIRS.get(group) or MISSION_PAIRS["life"]
+    guard, prize = rng.choice([p for p in pairs if p[1] not in skip])
     g, r = stats[guard], stats[prize]
     size = rng.choices((1, 2, 3, 4), (4, 3, 2, 1))[0]
-    if prize == "mega dragon":
-        size = 1
-    # Two or three of level 3 for every one of level 4.
-    unit = r["growth"] // 2 if r["level"] != 3 else math.ceil(r["growth"] * 0.6)
-    need = max(r["hp"] / g["hp"] / 0.5, r["exp"] / g["exp"] / 0.75) * max(0.85, min(1.6, strength))
-    while size > 1 and size * max(1, unit) * need > 160:
-        size -= 1
-    count = size * max(1, unit)
-    total = max(6, math.ceil(count * need))
+    hard = max(0.85, min(1.6, strength))
+    if r["level"] < g["level"]:
+        guards = size * g["growth"]
+        count = max(5, round(guards * g["power"] / r["power"] / MISSION_EDGE / 5) * 5)
+        total = math.ceil(guards * hard)
+    else:
+        if prize == "mega dragon":
+            size = 1
+        # Two or three of level 3 for every one of level 4.
+        unit = max(1, r["growth"] // 2 if r["level"] != 3 else math.ceil(r["growth"] * 0.6))
+        need = max(MISSION_EDGE * r["power"] / g["power"], r["exp"] / g["exp"] / 0.75) * hard
+        while size > 1 and size * unit * need > 240:
+            size -= 1
+        count = size * unit
+        while count > 1 and count * need > 240:
+            count -= 1
+        total = max(6, math.ceil(count * need))
     parts = 1 if total < 12 else 3 if total < 60 else 5
     kind = CREATURE_NAMES.index(guard)
     army = [(kind, total // parts + (i < total % parts)) for i in range(parts)]

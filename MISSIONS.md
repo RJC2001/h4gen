@@ -2,7 +2,6 @@
 
 Wszystko, co generator może wylosować w chatce na mapie. Liczby policzono z kodu
 dla zwykłej siły potworów (1,0) i statystyk stworzeń z gry.
-Kilka stworzeń z dodatków ma tu angielskie nazwy, bo tak samo podpisuje je generator.
 
 ## Kiedy pojawia się chatka
 
@@ -14,7 +13,7 @@ Kilka stworzeń z dodatków ma tu angielskie nazwy, bo tak samo podpisuje je gen
 
 | Chatka | Teren | Kto w środku |
 |---|---|---|
-| Igloo | śnieg, lód | Porządek |
+| Igloo | śnieg, lód | Ład |
 | Chata w grzybie | trawa, bagna, ziemia | Natura |
 | Opuszczona chata | wulkan, piasek, pustkowia | Chaos |
 | Obsydianowa chata | wulkan, ziemia, pustkowia | Śmierć (nieumarli), w 35% przypadków demony |
@@ -25,11 +24,11 @@ Kilka stworzeń z dodatków ma tu angielskie nazwy, bo tak samo podpisuje je gen
 | Dwór | trawa, ziemia | Życie |
 | Sklep | trawa, pustkowia, ziemia | Życie |
 | Jaskinia | pustkowia, ziemia, wulkan, podziemia | Jaskinia |
-| Ziemianka | ziemia, trawa, piasek | Siła |
+| Ziemianka | ziemia, trawa, piasek | Moc |
 | Chata z kości | wulkan, ziemia, podziemia | Śmierć (nieumarli), w 35% przypadków demony |
 | Mroczna świątynia | wulkan, ziemia, bagna | Chaos |
-| Świątynia słońca | piasek, pustkowia | Porządek |
-| Miejsce mocy | trawa, pustkowia, bagna, wulkan, śnieg, piasek, ziemia, lód | Porządek |
+| Świątynia słońca | piasek, pustkowia | Ład |
+| Miejsce mocy | trawa, pustkowia, bagna, wulkan, śnieg, piasek, ziemia, lód | Ład |
 
 ## Misja: pokonaj strażników
 
@@ -50,9 +49,17 @@ Przebieg jest zawsze taki sam:
 
 ### Wielkość misji
 
-Są cztery wielkości z szansą 40%, 30%, 20% i 10%. Gdy strażników byłoby więcej niż 160,
-misja się zmniejsza, dlatego niektóre pary mają mniej wielkości. Przy innej sile potworów
-strażników jest od 0,85 do 1,6 raza tyle; nagroda w stworzeniach się nie zmienia.
+Są cztery wielkości z szansą 40%, 30%, 20% i 10%. Siła stworzenia to pierwiastek z
+*średnie obrażenia × atak × życie × obrona*, a strzelcy liczą się o 20% mocniej.
+Czarującym liczy się co najmniej tyle, ile wojownikom dającym tyle samo doświadczenia. Zdolności
+specjalne, takie jak podwójny cios, nie są wliczone.
+
+- **Słabsi pilnują silniejszych:** strażnicy są razem co najmniej dwa razy silniejsi od nagrody.
+  Gdyby było ich ponad 240, misja się zmniejsza, dlatego niektóre pary mają mniej wielkości.
+- **Silniejsi pilnują słabszych** (krzyżowcy i chłopi): nagroda jest warta połowę siły strażników.
+- Przy innej sile potworów strażników jest od 0,85 do 1,6 raza tyle; nagroda w stworzeniach się nie zmienia.
+- **Krzyżowcy pilnujący chłopów** nie pojawią się, jeśli na mapie stoi już siedlisko chłopów.
+  Losowe siedlisko im nie przeszkadza, bo nie wiadomo, kto w nim będzie.
 
 ### Wszystkie pary
 
@@ -64,91 +71,91 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 | Strażnicy | Nagroda | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|
-| Balista | Catapult | 25 → 1, 49 → 2, 73 → 3, 97 → 4 | 1100–4300 | 3000–10500 |
-| Krzyżowiec | Chłop | 6 → 18, 12 → 36, 17 → 54, 23 → 72 | 700–2900 | 2000–7000 |
-| Krzyżowiec | Czempion | 10 → 2, 19 → 4, 28 → 6, 37 → 8 | 1200–4600 | 3000–11500 |
-| Mnich | Anioł | 9 → 1, 17 → 2, 26 → 3, 34 → 4 | 1000–3600 | 2500–9000 |
-| Giermek | Krzyżowiec | 71 → 3, 142 → 6 | 500–1000 | 1500–2500 |
-| Pikinier | Mnich | 17 → 4, 33 → 8, 49 → 12, 66 → 16 | 600–2300 | 1500–6000 |
+| Balista | Katapulta | 25 → 1, 49 → 2, 73 → 3, 97 → 4 | 1100–4300 | 3000–10500 |
+| Krzyżowiec | Chłop | 5 → 50, 10 → 100, 15 → 150, 20 → 200 | 600–2500 | 1500–6000 |
+| Krzyżowiec | Czempion | 11 → 2, 21 → 4, 31 → 6, 42 → 8 | 1400–5200 | 3500–12000 |
+| Mnich | Anioł | 11 → 1, 22 → 2, 32 → 3, 43 → 4 | 1200–4600 | 3000–11500 |
+| Giermek | Krzyżowiec | 79 → 3, 158 → 6, 237 → 9 | 600–1700 | 1500–4000 |
+| Pikinier | Mnich | 29 → 4, 57 → 8, 85 → 12, 113 → 16 | 1000–4000 | 2500–10000 |
 
-#### Porządek
+#### Ład
 
 | Strażnicy | Nagroda | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|
-| Niziołek | Tytan | 118 → 1 | 800 | 2000 |
-| Mag | Evil sorceress | 27 → 1, 53 → 2, 79 → 3, 106 → 4 | 1000–4000 | 2500–10000 |
-| Złoty golem | Smoczy golem | 15 → 1, 30 → 2, 45 → 3, 60 → 4 | 800–3400 | 2000–8500 |
-| Złoty golem | Naga | 12 → 3, 23 → 6, 34 → 9, 45 → 12 | 700–2500 | 1500–6500 |
-| Mag | Dżinn | 30 → 4, 60 → 8, 90 → 12, 120 → 16 | 1100–4600 | 3000–11500 |
-| Krasnolud | Naga | 79 → 3, 157 → 6 | 600–1300 | 1500–3000 |
+| Niziołek | Tytan | 174 → 1 | 1200 | 3000 |
+| Mag | Zła czarownica | 38 → 1, 76 → 2, 114 → 3, 151 → 4 | 1400–5700 | 3500–12000 |
+| Złoty golem | Smoczy golem | 20 → 1, 39 → 2, 58 → 3, 77 → 4 | 1100–4300 | 3000–11000 |
+| Złoty golem | Naga | 15 → 3, 30 → 6, 45 → 9, 60 → 12 | 800–3400 | 2000–8500 |
+| Mag | Dżinn | 22 → 4, 44 → 8, 66 → 12, 88 → 16 | 800–3300 | 2000–8500 |
+| Krasnolud | Naga | 89 → 3, 177 → 6 | 700–1400 | 2000–3500 |
 
 #### Natura
 
 | Strażnicy | Nagroda | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|
-| Żywiołak ognia | Feniks | 11 → 1, 22 → 2, 33 → 3, 44 → 4 | 800–3300 | 2000–8000 |
-| Rusałka | Jednorożec | 69 → 3, 138 → 6 | 500–1000 | 1500–2500 |
-| Jednorożec | Czarodziejski smok | 7 → 1, 14 → 2, 21 → 3, 28 → 4 | 800–3400 | 2000–8500 |
-| Osetnica | Modliszka | 8 → 1, 16 → 2, 24 → 3, 32 → 4 | 800–3400 | 2000–8500 |
-| Wilk | Gryf | 56 → 3, 112 → 6 | 600–1200 | 1500–3000 |
-| Elf | Jednorożec | 27 → 3, 54 → 6, 80 → 9, 107 → 12 | 1200–4600 | 3000–11500 |
+| Żywiołak ognia | Feniks | 15 → 1, 30 → 2, 45 → 3, 59 → 4 | 1100–4400 | 3000–11000 |
+| Rusałka | Jednorożec | 133 → 3 | 900 | 2500 |
+| Jednorożec | Czarodziejski smok | 10 → 1, 19 → 2, 28 → 3, 38 → 4 | 1200–4600 | 3000–11500 |
+| Osetnica | Modliszka | 10 → 1, 19 → 2, 28 → 3, 37 → 4 | 1000–3900 | 2500–9500 |
+| Wilk | Gryf | 99 → 3, 197 → 6 | 1100–2200 | 2500–5500 |
+| Elf | Jednorożec | 29 → 3, 57 → 6, 85 → 9, 113 → 12 | 1200–4900 | 3000–12000 |
 
 #### Chaos
 
 | Strażnicy | Nagroda | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|
-| Minotaur | Czarny smok | 32 → 1, 63 → 2, 94 → 3, 125 → 4 | 1700–6600 | 4000–12000 |
-| Meduza | Hydra | 21 → 1, 42 → 2, 63 → 3, 84 → 4 | 1100–4400 | 2500–11000 |
-| Obserwator | Zmora | 26 → 3, 51 → 6, 77 → 9, 102 → 12 | 1300–5200 | 3500–12000 |
-| Troglodyta | Ifrit | 81 → 3 | 600 | 1500 |
-| Ifrit | Czarny smok | 11 → 1, 21 → 2, 31 → 3, 41 → 4 | 1800–6600 | 4500–12000 |
-| Zmora | Hydra | 6 → 1, 12 → 2, 17 → 3, 23 → 4 | 900–3400 | 2000–8500 |
+| Minotaur | Czarny smok | 56 → 1, 112 → 2, 167 → 3, 223 → 4 | 3000–11800 | 7500–12000 |
+| Meduza | Hydra | 27 → 1, 53 → 2, 79 → 3, 105 → 4 | 1400–5500 | 3500–12000 |
+| Obserwator | Zmora | 28 → 3, 56 → 6, 84 → 9, 112 → 12 | 1400–5700 | 3500–12000 |
+| Troglodyta | Ifrit | 85 → 3, 170 → 6 | 700–1400 | 1500–3500 |
+| Ifrit | Czarny smok | 18 → 1, 35 → 2, 53 → 3, 70 → 4 | 2900–11300 | 7000–12000 |
+| Zmora | Hydra | 6 → 1, 12 → 2, 18 → 3, 24 → 4 | 900–3600 | 2000–9000 |
 
 #### Śmierć (nieumarli)
 
 | Strażnicy | Nagroda | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|
-| Szkielet | Wampir | 92 → 2 | 600 | 1500 |
-| Zombie | Wampir | 55 → 2, 110 → 4 | 600–1100 | 1500–3000 |
-| Mumia | Kościany smok | 22 → 1, 43 → 2, 64 → 3, 85 → 4 | 900–3300 | 2000–8500 |
+| Szkielet | Wampir | 97 → 2, 194 → 4 | 600–1200 | 1500–3000 |
+| Zombie | Wampir | 55 → 2, 110 → 4, 164 → 6, 219 → 8 | 600–2200 | 1500–5500 |
+| Mumia | Kościany smok | 35 → 1, 69 → 2, 103 → 3, 137 → 4 | 1400–5300 | 3500–12000 |
 | Wampir | Kościany smok | 8 → 1, 15 → 2, 22 → 3, 30 → 4 | 1600–6200 | 4000–12000 |
-| Wampir | Dark champion | 7 → 1, 14 → 2, 20 → 3, 27 → 4 | 1400–5500 | 3500–12000 |
-| Duch | Wampir | 20 → 2, 40 → 4, 60 → 6, 80 → 8 | 700–2600 | 1500–6500 |
+| Wampir | Mroczny czempion | 11 → 1, 22 → 2, 33 → 3, 43 → 4 | 2300–8800 | 5500–12000 |
+| Duch | Wampir | 40 → 2, 80 → 4, 120 → 6, 160 → 8 | 1300–5300 | 3500–12000 |
 
 #### Śmierć (demony)
 
 | Strażnicy | Nagroda | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|
-| Chochlik | Lodowy demon | 126 → 3 | 600 | 1500 |
-| Cerber | Diabeł | 19 → 1, 38 → 2, 56 → 3, 75 → 4 | 800–3300 | 2000–8000 |
-| Lodowy demon | Diabeł | 6 → 1, 12 → 2, 18 → 3, 24 → 4 | 900–3800 | 2500–9500 |
-| Cerber | Jadowity pomiot | 17 → 2, 34 → 4, 50 → 6, 67 → 8 | 700–2900 | 2000–7500 |
-| Gargulec | Gargantuan | 29 → 1, 57 → 2, 85 → 3, 113 → 4 | 1100–4300 | 3000–10500 |
+| Chochlik | Lodowy demon | 174 → 3 | 900 | 2000 |
+| Cerber | Diabeł | 39 → 1, 77 → 2, 115 → 3, 153 → 4 | 1700–6700 | 4500–12000 |
+| Lodowy demon | Diabeł | 8 → 1, 15 → 2, 22 → 3, 29 → 4 | 1300–4600 | 3000–11500 |
+| Cerber | Jadowity pomiot | 32 → 2, 64 → 4, 96 → 6, 128 → 8 | 1400–5600 | 3500–12000 |
+| Gargulec | Gargantuan | 50 → 1, 99 → 2, 149 → 3, 198 → 4 | 1900–7500 | 5000–12000 |
 
-#### Siła
+#### Moc
 
 | Strażnicy | Nagroda | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|
-| Harpia | Ptak gromu | 15 → 1, 29 → 2, 43 → 3, 57 → 4 | 600–2200 | 1500–5500 |
-| Cyklop | Behemot | 6 → 1, 11 → 2, 16 → 3, 21 → 4 | 1200–4300 | 3000–10500 |
-| Nomad | Cyklop | 11 → 2, 21 → 4, 32 → 6, 42 → 8 | 600–2200 | 1500–5500 |
-| Centaur | Ogrzy mag | 34 → 4, 68 → 8, 102 → 12, 136 → 16 | 600–2400 | 1500–6000 |
-| Ogrzy mag | Frenzied gnasher | 11 → 1, 22 → 2, 32 → 3, 43 → 4 | 1100–4300 | 3000–11000 |
-| Berserker | Cyklop | 68 → 2, 136 → 4 | 500–1100 | 1500–2500 |
+| Harpia | Ptak gromu | 29 → 1, 57 → 2, 85 → 3, 114 → 4 | 1100–4400 | 3000–11000 |
+| Cyklop | Behemot | 8 → 1, 15 → 2, 22 → 3, 30 → 4 | 1600–6100 | 4000–12000 |
+| Nomad | Cyklop | 19 → 2, 37 → 4, 56 → 6, 74 → 8 | 1000–3800 | 2500–9500 |
+| Centaur | Ogrzy mag | 46 → 4, 91 → 8, 136 → 12, 181 → 16 | 800–3300 | 2000–8000 |
+| Ogrzy mag | Dziki zębacz | 19 → 1, 38 → 2, 57 → 3, 76 → 4 | 1900–7700 | 5000–12000 |
+| Berserker | Cyklop | 74 → 2, 148 → 4, 222 → 6 | 600–1800 | 1500–4500 |
 
 #### Jaskinia
 
 | Strażnicy | Nagroda | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|
-| Goblin knight | Demosmok | 17 → 1 | 2700 | 6500 |
-| Minotaur | Czarny smok | 32 → 1, 63 → 2, 94 → 3, 125 → 4 | 1700–6600 | 4000–12000 |
-| Ifrit | Czarny smok | 11 → 1, 21 → 2, 31 → 3, 41 → 4 | 1800–6600 | 4500–12000 |
+| Gobliński rycerz | Demosmok | 23 → 1 | 3600 | 9000 |
+| Minotaur | Czarny smok | 56 → 1, 112 → 2, 167 → 3, 223 → 4 | 3000–11800 | 7500–12000 |
+| Ifrit | Czarny smok | 18 → 1, 35 → 2, 53 → 3, 70 → 4 | 2900–11300 | 7000–12000 |
 
 #### Dom na łodzi (morze)
 
 | Strażnicy | Nagroda | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|
-| Syrena | Potwór morski | 22 → 1, 43 → 2, 64 → 3, 86 → 4 | 900–3400 | 2000–8500 |
+| Syrena | Potwór morski | 39 → 1, 78 → 2, 116 → 3, 155 → 4 | 1500–6000 | 4000–12000 |
 
 ## Usługa: najem stworzeń
 
@@ -163,10 +170,10 @@ Chatki usługowe na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Życie | Mnich | 6 | 4100 sztuk złota |
 | Życie | Anioł | 2 | 10000 sztuk złota i 4 kryształów |
 | Życie | Czempion | 4 | 10000 sztuk złota i 8 drewna i 8 rudy |
-| Porządek | Dżinn | 6 | 4100 sztuk złota |
-| Porządek | Naga | 4 | 4250 sztuk złota |
-| Porządek | Smoczy golem | 2 | 10000 sztuk złota i 8 rudy |
-| Porządek | Tytan | 2 | 10000 sztuk złota i 4 klejnotów |
+| Ład | Dżinn | 6 | 4100 sztuk złota |
+| Ład | Naga | 4 | 4250 sztuk złota |
+| Ład | Smoczy golem | 2 | 10000 sztuk złota i 8 rudy |
+| Ład | Tytan | 2 | 10000 sztuk złota i 4 klejnotów |
 | Natura | Żywiołak powietrza | 6 | 2600 sztuk złota |
 | Natura | Żywiołak ziemi | 6 | 2800 sztuk złota |
 | Natura | Żywiołak ognia | 6 | 2600 sztuk złota |
@@ -186,10 +193,10 @@ Chatki usługowe na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Śmierć (nieumarli) | Jadowity pomiot | 3 | 4100 sztuk złota |
 | Śmierć (nieumarli) | Diabeł | 2 | 10000 sztuk złota i 4 siarki |
 | Śmierć (nieumarli) | Kościany smok | 2 | 10000 sztuk złota i 4 kryształów |
-| Siła | Cyklop | 3 | 2800 sztuk złota |
-| Siła | Ogrzy mag | 6 | 2600 sztuk złota |
-| Siła | Behemot | 2 | 6900 sztuk złota i 4 kryształów |
-| Siła | Ptak gromu | 3 | 6750 sztuk złota i 6 rtęci |
+| Moc | Cyklop | 3 | 2800 sztuk złota |
+| Moc | Ogrzy mag | 6 | 2600 sztuk złota |
+| Moc | Behemot | 2 | 6900 sztuk złota i 4 kryształów |
+| Moc | Ptak gromu | 3 | 6750 sztuk złota i 6 rtęci |
 | Śmierć (demony) | Chochlik | 28 | 650 sztuk złota |
 | Śmierć (demony) | Cerber | 7 | 1650 sztuk złota |
 | Śmierć (demony) | Jadowity pomiot | 3 | 4100 sztuk złota |
