@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from . import extras, h4map, names
 from .biomes import suits
 from .pockets import open_pockets
-from .config import GenerationConfig, resolve
+from .config import HUT_MISSIONS, HUT_SERVICES, GenerationConfig, resolve
 from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, Catalog, Template,
                    load_artifact_names, load_or_scan_catalog)
 from .heroes import load_heroes
@@ -237,6 +237,8 @@ class Builder:
         rr = catalog.of_type("random_random_monster")
         self.any_monster = rr[0] if rr else None
         self.var_index = 0
+        self.hut_seen: set = set()       # missions and rewards one player already has
+        self.hut_holds: set = set()      # those of the hut made last
         self.global_events: list[bytes] = []
         self.placed_events: list[bytes] = []
         self.heroes: dict[int, list[tuple[int, int, int]]] = {}
@@ -2237,26 +2239,54 @@ def _transport(b: Builder, zones, caves, rc, warnings) -> None:
 
 
 def _missions(b: Builder, zones, rc) -> None:
-    """Huts with guards inside to beat once, or with a service to pay for."""
-    if not rc.events:
+    """Huts near every player, more on larger maps: guards inside to beat or a
+    task to do once, or a service to pay for.  Huts of one player never repeat
+    a mission or a reward."""
+    if not rc.mission_huts:
         return
     w, rng = b.world, b.rng
-    candidates = [z for z in zones if z.kind == "neutral" and z.cells]
-    count = min(len(candidates), max(1, rc.size // 50))
+    homes = [z for z in zones if z.kind == "player" and z.core]
+    near: dict[int, list] = {z.index: [] for z in homes}
+    for z in zones:
+        if homes and z.kind == "neutral" and z.cells:
+            near[min(homes, key=lambda h: math.dist(h.core, z.core)).index].append(z)
     used: set = set()
-    for z in rng.sample(candidates, count):
+    seen: dict[int, set] = {h.index: set() for h in homes}
+    for _ in range(max(1, rc.size // 100)):
+        for home in homes:
+            b.hut_seen = seen[home.index]
+            _hut_near(b, home, near[home.index], used)
+
+
+def _hut_near(b: Builder, home, near: list, used: set) -> None:
+    """One more hut for the player of ``home``, unlike the ones already there."""
+    w, rng, occ = b.world, b.rng, b.occ
+    missions = any(k in b.rc.hut_kinds and k not in b.hut_seen for k in HUT_MISSIONS)
+    services = any(k in b.rc.hut_kinds and k not in b.hut_seen for k in HUT_SERVICES)
+    if not missions and not services:
+        return
+    # A player with no neutral land nearby gets the hut at home.
+    spots = [*rng.sample(near, len(near)), home]
+    for z in spots * 4:                    # another look of the hut may fit better
         tmpl = choose_mission_hut(b.cat, w.terrain[0][z.core][0], rng, exclude=used)
         if tmpl is None:
             return
-        used.add(tmpl.model)
-        if rng.random() < 0.35:
-            # A hut is either a mission or a service, never both.
+        before = len(occ.objects)
+        # A hut is either a mission or a service, never both.
+        service = services and (not missions or rng.random() < 0.35)
+        if service:
             raw, level = extras.service_hut(b, tmpl)
-            p = b.place(tmpl, z, raw=raw, guarded=True)
-            if p:
-                b.guard(p, level, value=1.5)
         else:
-            b.place(tmpl, z, raw=extras.mission_hut(b, tmpl, z))
+            raw = extras.mission_hut(b, tmpl, z)
+        p = b.place(tmpl, z, raw=raw, guarded=service) if raw else None
+        if p:
+            if service:
+                b.guard(p, level, value=1.5)
+            used.add(tmpl.model)
+            b.hut_seen |= b.hut_holds
+            return
+        for band in occ.objects[before:]:  # the prey of a hut that found no room
+            b.remove(band)
 
 
 def _obelisks(b: Builder, zones) -> None:

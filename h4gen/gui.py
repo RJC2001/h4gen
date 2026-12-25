@@ -35,6 +35,8 @@ from .config import (
     WATER_LABELS,
     WATER_MODES,
     GenerationConfig,
+    HUT_KINDS,
+    HUT_REWARDS,
     filename_errors,
 )
 from .data import find_game_dir, is_game_dir, load_or_scan_catalog, maps_dir
@@ -218,6 +220,36 @@ class Segmented(ttk.Frame):
                 self.variable.trace_remove("write", self._trace)
             except Exception:
                 pass
+
+
+class Toggles(ttk.Frame):
+    """Buttons switched on and off one by one; the last one on stays on."""
+
+    def __init__(self, master, variables: dict, options, *, wrap: int):
+        super().__init__(master)
+        self.variables = variables
+        self._buttons: dict[str, tk.Button] = {}
+        for i, (key, text) in enumerate(options):
+            row, col = divmod(i, wrap)
+            btn = tk.Button(self, text=text, font=_label_font(text, 8), bd=0, relief="flat",
+                            padx=7, pady=2, cursor="hand2", activeforeground=BG,
+                            highlightthickness=0, command=lambda k=key: self._toggle(k))
+            btn.grid(row=row, column=col, padx=(0 if col == 0 else 1),
+                     pady=(0 if row == 0 else 1), sticky="ew")
+            self._buttons[key] = btn
+        self.refresh()
+
+    def _toggle(self, key: str):
+        on = [k for k, v in self.variables.items() if v.get()]
+        if on != [key]:
+            self.variables[key].set(key not in on)
+        self.refresh()
+
+    def refresh(self):
+        for key, btn in self._buttons.items():
+            on = self.variables[key].get()
+            btn.configure(bg=GOLD if on else PANEL_LIGHT, fg=BG if on else PARCHMENT,
+                          activebackground=GOLD if on else GOLD_DARK)
 
 
 class TemplateGallery(ttk.Frame):
@@ -464,6 +496,9 @@ class App(tk.Tk):
         self.monster_strength = tk.StringVar(value="normal")
         self.decoration = tk.StringVar(value="normal")
         self.events = tk.StringVar(value="yes")
+        self.mission_huts = tk.StringVar(value="yes")
+        self.hut_kinds = {k: tk.BooleanVar(value=True) for k in HUT_KINDS}
+        self.hut_rewards = {k: tk.BooleanVar(value=True) for k in HUT_REWARDS}
         self.game_dir = tk.StringVar(
             value=normalize_path(self.settings.get("game_dir", "")))
         self.output_dir = tk.StringVar(
@@ -636,10 +671,7 @@ class App(tk.Tk):
         Segmented(box, self.map_mode, [
             ("classic", tr(self.language, "mode_classic")),
             ("arena", tr(self.language, "mode_arena")),
-            ("random", tr(self.language, "random_f")),
         ], command=self._on_mode_change).pack(anchor="w")
-        ttk.Label(box, text=tr(self.language, "map_mode_hint"),
-                  style="Sub.TLabel", wraplength=680).pack(anchor="w", pady=(6, 0))
 
         if self.map_mode.get() == "arena":
             self._build_arena_settings(s)
@@ -760,7 +792,7 @@ class App(tk.Tk):
         box = Section(s, tr(self.language, "arena_section"))
         box.pack(fill="x", pady=(0, 10))
         self._seg_field(box, tr(self.language, "arena_terrain"), self.arena_terrain, [
-            ("random", tr(self.language, "random_m")),
+            ("random", tr(self.language, "random_f")),
             ("land", tr(self.language, "arena_land")),
             ("water", tr(self.language, "arena_water")),
         ], wrap=3, command=self._refresh_arena_players)
@@ -873,6 +905,25 @@ class App(tk.Tk):
             self._seg_field(box, tr(self.language, key), variable, [
                 ("random", tr(self.language, "random_adv")),
                 ("no", tr(self.language, "no")), ("yes", tr(self.language, "yes"))])
+        self._seg_field(box, tr(self.language, "mission_huts"), self.mission_huts, [
+            ("random", tr(self.language, "random_adv")), ("no", tr(self.language, "no")),
+            ("yes", tr(self.language, "yes"))], command=self._sync_huts)
+        self.hut_rows = []
+        for key, prefix, chosen in (("hut_kinds", "hut", self.hut_kinds),
+                                    ("hut_rewards", "reward", self.hut_rewards)):
+            row, holder = self._row(box, tr(self.language, key))
+            Toggles(holder, chosen, [(k, tr(self.language, f"{prefix}_{k}")) for k in chosen],
+                    wrap=4).pack(side="left", anchor="w")
+            self.hut_rows.append(row)
+        self._sync_huts()
+
+    def _sync_huts(self):
+        """What the huts hold is only asked about when there may be any."""
+        for row in self.hut_rows:
+            if self.mission_huts.get() == "no":
+                row.pack_forget()
+            else:
+                row.pack(fill="x", pady=3)
 
     def _build_output(self, s):
         box = Section(s, tr(self.language, "output_section"))
@@ -1476,6 +1527,9 @@ class App(tk.Tk):
             hero_level_mode=self.hero_level_mode.get(),
             generator_mode=self.generator_mode.get(),
             events=self.events.get(),
+            mission_huts=self.mission_huts.get(),
+            hut_kinds=[k for k, v in self.hut_kinds.items() if v.get()],
+            hut_rewards=[k for k, v in self.hut_rewards.items() if v.get()],
             protect_events=True,
             monster_strength=monster_strength,
             decoration=self.decoration.get(),

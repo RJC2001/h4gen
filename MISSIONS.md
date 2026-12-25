@@ -6,10 +6,14 @@ Wyjątki: wyglądy chat w pierwszej tabeli i „relikt” (najsilniejsze artefak
 
 ## Kiedy pojawia się chata misji
 
-- Chaty misji są tylko wtedy, gdy włączona jest opcja **Misje i wydarzenia**.
-- Stoją w neutralnych strefach: jedna na każde 50 pól boku mapy, co najmniej jedna, jeśli jest dla niej strefa.
+- Opcja **Chaty misji** je włącza, wyłącza albo losuje. Niżej wybiera się, co może być w chatach
+  (walka, werbunek, dostawa, polowanie, poziom bohatera, najem, sklep) i jakie mogą być nagrody.
+- Na każdego gracza przypada tyle samo chat na lądzie: jedna na małej i średniej mapie, do dwóch na dużej
+  i do trzech na bardzo dużej. Gdy brakuje miejsca albo możliwości do wyboru, jest ich mniej.
+- Chaty jednego gracza **nie powtarzają misji ani nagrody**. U różnych graczy mogą być takie same.
+- Stoją w neutralnych strefach najbliżej gracza, a gdy ich nie ma, w jego własnej.
 - **65%** chat to misja z jednorazową nagrodą, **35%** to usługa (najem albo sklep).
-- Na większym morzu może stanąć chata misji na wodzie: pół na pół misja albo najem.
+- Na większym morzu może stanąć jedna wspólna chata misji na wodzie: pół na pół misja albo najem.
 - Wygląd chaty zależy od terenu, a wygląd decyduje, kto w niej siedzi.
 
 Gra ma 17 wyglądów: 16 na lądzie i 1 na wodzie. Generator używa wszystkich.
@@ -45,8 +49,8 @@ Gra ma 17 wyglądów: 16 na lądzie i 1 na wodzie. Generator używa wszystkich.
 | Próba doświadczenia | 5% | wrócić z bohaterem 10–16 poziomu |
 
 Szanse dotyczą chat na lądzie; w chacie na wodzie misją jest zawsze walka. Gdy dla wylosowanego
-polowania nie ma miejsca, zamiast niego jest walka. Gdy na mapie nie ma pasujących siedlisk albo
-gra się jednym bohaterem, nie ma werbunku.
+polowania nie ma miejsca, chata losuje inną misję. Gdy na mapie nie ma pasujących siedlisk albo
+gra się jednym bohaterem, nie ma werbunku. Szanse zmieniają się, gdy część misji wyłączysz.
 
 Chata od razu mówi, czego chce i co da: *„Przyprowadź z bohaterem: Elf (35). Nagroda: 13500 sztuk złota.”*
 Każdą misję można wykonać raz.

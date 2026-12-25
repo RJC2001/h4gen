@@ -15,6 +15,8 @@ from .config import (
     DECORATION_LEVELS,
     GENERATOR_MODES,
     GenerationConfig,
+    HUT_KINDS,
+    HUT_REWARDS,
     PlayerConfig,
     SIZES,
     TEMPLATES,
@@ -86,7 +88,8 @@ def _build_config(args) -> GenerationConfig:
         cfg.decoration = args.decoration
     if args.no_events:
         cfg.events = "no"
-    for key in ("events", "blacksmith", "single_hero", "biome_mode", "biome"):
+    for key in ("events", "blacksmith", "single_hero", "biome_mode", "biome",
+                "mission_huts", "hut_kinds", "hut_rewards"):
         value = getattr(args, key)
         if value:
             setattr(cfg, key, value)
@@ -226,7 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="team colours, e.g. --team 0,1 --team 2,3")
     g.add_argument("--template", choices=list(TEMPLATES))
     g.add_argument("--towns", type=int)
-    g.add_argument("--map-mode", choices=["classic", "single_hero", "arena", "random"])
+    g.add_argument("--map-mode", choices=["classic", "single_hero", "arena"])
     g.add_argument("--single-hero", choices=list(TRI_STATES),
                    help="one hero per player, no way to get another; losing it loses the game")
     g.add_argument("--blacksmith", choices=list(TRI_STATES),
@@ -247,7 +250,13 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--monsters", type=float)
     g.add_argument("--decoration", choices=list(DECORATION_LEVELS))
     g.add_argument("--events", choices=list(TRI_STATES),
-                   help="missions, Pandora's boxes, quest gates and map events")
+                   help="Pandora's boxes, quest gates and map events")
+    g.add_argument("--mission-huts", choices=list(TRI_STATES),
+                   help="huts near every player with a mission or a service")
+    g.add_argument("--hut-kinds", nargs="+", choices=list(HUT_KINDS), metavar="KIND",
+                   help="what the huts may hold: " + ", ".join(HUT_KINDS))
+    g.add_argument("--hut-rewards", nargs="+", choices=list(HUT_REWARDS), metavar="REWARD",
+                   help="what missions may give: " + ", ".join(HUT_REWARDS))
     g.add_argument("--no-events", action="store_true")
     g.add_argument("--no-remember", action="store_true")
     g.add_argument("--quiet", action="store_true")

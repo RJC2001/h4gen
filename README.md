@@ -34,8 +34,8 @@ not require Python.
   Scattered (towns at random positions) and templates A–L, with square
   thumbnails in the style of the game minimap that follow the chosen player
   and town counts.
-- Almost every setting is a three-state choice: off, on or random (map mode,
-  heroes, arsenals, biomes, missions and events, factions, hero levels, teams,
+- Almost every setting is a three-state choice: off, on or random (heroes,
+  arsenals, biomes, quests and events, mission huts, factions, hero levels, teams,
   generator mode, decoration).
 - Biomes: one for the whole surface (rolled or chosen: grass, rough, swamp,
   volcanic, snow, sand, dirt), many, or random. Creature banks, dwellings,
@@ -48,7 +48,7 @@ not require Python.
   Order of Paladins, Alchemist, Armoury, Rogues' Guild, Hunters' Guild,
   Arsenal and the Blacksmith of the adventure map.
 - Heroes keep their own portrait, name and biography from the game.
-- Water: random, none, normal or islands, with an optional water percentage
+- Water: random, none, normal or islands, with an optional amount of water in percent
   (empty = random). Islands give every player an island; shipyards are added
   only where a player's towns cannot build one themselves.
 - Difficulty: automatic or explicit (Easy … Impossible).
@@ -88,7 +88,10 @@ not require Python.
   - Skills: a Pandora's box next to each hero gives seven levels, so the
     player chooses the hero's skills before the duel (a hero created at a
     higher level would get random skills).
-- One-time mission huts: beat the guards inside, bring creatures or
+- Mission huts near every player (one, or up to three on larger maps) and at
+  most one at sea. Huts of one player never repeat a mission or a reward. What
+  they may hold and give can be chosen, or the huts switched off.
+- One-time missions: beat the guards inside, bring creatures or
   resources, defeat a band nearby or come with a skilled hero. Each grants
   exactly one kind of reward: creatures, an artifact, resources, experience or
   a lasting bonus for the hero.

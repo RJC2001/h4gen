@@ -17,6 +17,7 @@ from collections import Counter
 from . import h4map, names
 from .arena import creature_label
 from .biomes import suits
+from .config import HUT_SERVICES
 from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, SWIMMERS, boat_for,
                    load_creature_costs, load_creature_stats)
 from .h4map import p16, pi32
@@ -420,7 +421,7 @@ def fill_sea(b, zones) -> None:
             if (p and p.access and p.type in ("treasure", "shipwreck_survivor")
                     and len(body) >= 150 and rng.random() < 0.4):
                 sea_army(b, p.access, rng.choice((1, 2, 2, 3)))
-    if b.rc.events and size >= 300 and rng.random() < 0.6:
+    if b.rc.mission_huts and size >= 300 and rng.random() < 0.6:
         _houseboat(b, cells)
 
 
@@ -467,7 +468,7 @@ PEASANT_DWELLING = "creature generators.hovel"
 
 
 # Tasks of the other huts, as on the original maps, and how often each comes.
-TASKS = {"creatures": 3, "goods": 3, "hunt": 3, "level": 1}
+MISSIONS = {"fight": 10, "creatures": 3, "goods": 3, "hunt": 3, "level": 1}
 # Gold a unit of each material is worth to the one who asks for it.
 GOODS_VALUE = {0: 1.25, 1: 300, 2: 300, 3: 450, 4: 450, 5: 450, 6: 450}
 
@@ -498,14 +499,18 @@ def _recruits(b) -> list[int]:
     return sorted(out - set(SEA_CREATURES))
 
 
-def _task_prize(b, faction: str, value: float, *, gold: bool = True) -> tuple[list[bytes], str, bool]:
+def _task_prize(b, faction: str, value: float, *, gold: bool = True) -> tuple[list[bytes], str, bool] | None:
     """``(actions, words, for a hero only)``: one kind of reward worth
     ``value`` gold, every kind equally likely."""
     rng, lang = b.rng, b.rc.language
     value = max(8000, min(40000, value))
     pool = _hut_artifacts(b, "relic" if value >= 16000 else "major")
-    kind = rng.choice(["units", "experience", "bonus"] + ["resources"] * gold
-                      + ["artifact"] * bool(pool))
+    kinds = [k for k in _hut_choice(b, b.rc.hut_rewards) if (gold or k != "resources")
+             and (pool or k != "artifact")]
+    if not kinds:
+        return None
+    kind = rng.choice(kinds)
+    b.hut_holds = {kind}
     if kind == "artifact":
         t = pool[rng.choice(sorted(pool))]
         return [_action_give_artifact(1, [t.artifact_id])], b.artifact_name(t), False
@@ -528,13 +533,10 @@ def _task_prize(b, faction: str, value: float, *, gold: bool = True) -> tuple[li
             f"{creature_label(creature, lang)} ({count})", False)
 
 
-def task_hut(b, tmpl, zone) -> bytes | None:
+def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
     """A hut that wants creatures, supplies, a band beaten or a skilled hero."""
     rng, lang = b.rng, b.rc.language
     faction = mission_hut_faction(tmpl.model)
-    recruits = [] if b.rc.single_hero else _recruits(b)
-    kinds = [k for k in TASKS if k != "creatures" or recruits]
-    kind = rng.choices(kinds, [TASKS[k] for k in kinds])[0]
     price, gold = [], True
     if kind == "hunt":
         band = _hunt(b, zone, 2.5)
@@ -544,6 +546,9 @@ def task_hut(b, tmpl, zone) -> bytes | None:
         condition, what = has_won(var), f"{creature_label(creature, lang)} ({count})"
         value = 2.5 * count * creature_stats(b)[CREATURE_NAMES[creature]]["exp"]
     elif kind == "creatures":
+        recruits = [] if b.rc.single_hero else _recruits(b)
+        if not recruits:
+            return None
         creature = rng.choice(recruits)
         growth, cost = _costs(b)[CREATURE_NAMES[creature]]
         weeks = {1: (6, 9), 2: (4, 7), 3: (3, 5)}[creature_stats(b)[CREATURE_NAMES[creature]]["level"]]
@@ -552,7 +557,9 @@ def task_hut(b, tmpl, zone) -> bytes | None:
         what = f"{creature_label(creature, lang)} ({count})"
         value = 2 * count * cost.get(0, 0)
     elif kind == "goods":
-        material = rng.choice((0, rng.randint(1, 2), rng.randint(3, 6)))
+        # Nobody pays gold for gold.
+        gold_too = _hut_choice(b, b.rc.hut_rewards) != ["resources"]
+        material = rng.choice((0,) * gold_too + (rng.randint(1, 2), rng.randint(3, 6)))
         amount = (rng.randrange(10000, 25001, 2500) if material == 0 else
                   rng.randrange(40, 81, 10) if material < 3 else rng.randrange(20, 41, 5))
         condition, price = has_material(material, amount), [take_material(material, amount)]
@@ -561,7 +568,10 @@ def task_hut(b, tmpl, zone) -> bytes | None:
     else:
         level = rng.randint(10, 16)
         condition, what, value = has_level(level), str(level), 1000 * level
-    rewards, words, hero = _task_prize(b, faction, value, gold=gold)
+    prize = _task_prize(b, faction, value, gold=gold)
+    if prize is None:
+        return None
+    rewards, words, hero = prize
     if hero or kind == "creatures":
         # Someone must be left to be rewarded once the creatures are gone.
         condition = both(condition, has_hero())
@@ -571,13 +581,29 @@ def task_hut(b, tmpl, zone) -> bytes | None:
         f"H4GenTask{b.var_index}", condition, price, rewards, texts))
 
 
-def mission_hut(b, tmpl, zone=None) -> bytes:
-    """A mission: guards inside who keep something, or a task from ``zone``."""
-    rng, lang = b.rng, b.rc.language
-    if zone is not None and rng.random() < 0.5:
-        raw = task_hut(b, tmpl, zone)
+def _hut_choice(b, allowed) -> list[str]:
+    """What is allowed and not yet in another hut of the same player."""
+    return [k for k in allowed if k not in b.hut_seen]
+
+
+def mission_hut(b, tmpl, zone=None) -> bytes | None:
+    """A mission of an allowed kind: guards inside who keep something, or a
+    task from ``zone``.  Nothing if no allowed kind works here."""
+    left = {k: w for k, w in MISSIONS.items() if k in _hut_choice(b, b.rc.hut_kinds)
+            and (k == "fight" or zone is not None)}
+    while left:
+        kind = b.rng.choices(list(left), list(left.values()))[0]
+        raw = fight_hut(b, tmpl) if kind == "fight" else task_hut(b, tmpl, zone, kind)
         if raw is not None:
+            b.hut_holds.add(kind)
             return raw
+        del left[kind]
+    return None
+
+
+def fight_hut(b, tmpl) -> bytes | None:
+    """Guards inside who keep something."""
+    rng, lang = b.rng, b.rc.language
     # Nobody fights crusaders for peasants who can be hired next door.
     hired = any((p.model or "").lower() == PEASANT_DWELLING for p in b.occ.objects)
     army, prize, worth = mission_guard_army(mission_hut_faction(tmpl.model),
@@ -585,8 +611,11 @@ def mission_hut(b, tmpl, zone=None) -> bytes:
                                             skip=("peasant",) if hired else ())
     artifacts = sorted(_hut_artifacts(
         b, "relic" if worth > 8000 else "major" if worth > 2000 else "minor"))
-    category = rng.choice(("units", "resources", "experience", "bonus")
-                          + (("artifact",) if artifacts else ()))
+    categories = [k for k in _hut_choice(b, b.rc.hut_rewards) if artifacts or k != "artifact"]
+    if not categories:
+        return None
+    category = rng.choice(categories)
+    b.hut_holds = {category}
     texts = names.mission_texts(lang, creature_label(army[0][0], lang),
                                 sum(n for _, n in army), category)
     if category == "bonus":
@@ -604,9 +633,11 @@ def mission_hut(b, tmpl, zone=None) -> bytes:
 
 def _houseboat(b, cells) -> None:
     tmpl = next((t for t in b.cat.of_type("seers_hut") if "houseboat" in t.model.lower()), None)
-    if tmpl is None:
+    kinds = [k for k in ("fight", "hire") if k in b.rc.hut_kinds]
+    if tmpl is None or not kinds:
         return
-    mission = b.rc.events and b.rng.random() < 0.5
+    b.hut_seen = set()                     # shared by everyone who sails
+    mission = b.rng.choice(kinds) == "fight"
     raw = (mission_hut(b, tmpl) if mission else
            _hire_hut(b, tmpl, b.rng.choice(("mermaid", "sea monster", "pirate"))))
     p = b.occ.place_in(tmpl, cells, 0, water=True, raw=raw)
@@ -651,10 +682,15 @@ def _hire_hut(b, tmpl, creature: str) -> bytes:
                             dwelling_visit(f"H4GenHire{b.var_index}", kind, count, price, texts, days))
 
 
-def service_hut(b, tmpl) -> tuple[bytes, int]:
+def service_hut(b, tmpl) -> tuple[bytes, int] | None:
     """``(record, guard level)`` of a land hut: rare hirelings or a shop."""
     rng = b.rng
-    if rng.random() < (0.75 if "cave" in tmpl.model.lower() else 0.5):
+    hire = rng.random() < (0.75 if "cave" in tmpl.model.lower() else 0.5)
+    kinds = _hut_choice(b, [k for k in HUT_SERVICES if k in b.rc.hut_kinds])
+    if not kinds:
+        return None
+    b.hut_holds = {"hire" if "shop" not in kinds or (hire and "hire" in kinds) else "shop"}
+    if "hire" in b.hut_holds:
         creature = _hireling(b, tmpl)
         return _hire_hut(b, tmpl, creature), 4 if creature == "mega dragon" else 3
     pool = {}

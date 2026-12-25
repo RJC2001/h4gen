@@ -70,6 +70,13 @@ MODE_LABELS = {
     "fun": ("Rich", "Bogaty"),
 }
 # Every switch has three states: the feature is on, off, or left to chance.
+# What a hut may hold (a fight or a task to do once, or a service on every
+# visit) and what a mission may give.
+HUT_MISSIONS = ("fight", "creatures", "goods", "hunt", "level")
+HUT_SERVICES = ("hire", "shop")
+HUT_KINDS = HUT_MISSIONS + HUT_SERVICES
+HUT_REWARDS = ("units", "artifact", "resources", "experience", "bonus")
+
 TRI_STATES = ("no", "yes", "random")
 DECORATION_LEVELS = ("none", "sparse", "normal", "dense", "random")
 # One biome for the whole surface, a different one per zone, or left to chance.
@@ -170,7 +177,7 @@ class GenerationConfig:
     notes: str = ""
     language: str = "pl"                # language of in-map text
 
-    # Classic, compact arena or random.  Single hero is a Classic option, not
+    # Classic or compact arena.  Single hero is a Classic option, not
     # a mode: "yes", "no" or "random".
     map_mode: str = "classic"
     single_hero: Any = "no"
@@ -207,6 +214,9 @@ class GenerationConfig:
     hero_level_mode: str = "fixed"      # fixed (level 1) / veteran (3-6) / random, same for all
     generator_mode: str = "balanced"    # balanced / fun / random
     events: Any = "yes"                 # yes / no / random
+    mission_huts: Any = "yes"           # yes / no / random
+    hut_kinds: list = field(default_factory=lambda: list(HUT_KINDS))
+    hut_rewards: list = field(default_factory=lambda: list(HUT_REWARDS))
     # Arsenals: the town building that sells potions (each faction has its own
     # name for it) and its adventure-map version.  yes / no / random
     blacksmith: Any = "yes"
@@ -222,7 +232,11 @@ class GenerationConfig:
         if self.map_mode == "single_hero":
             self.map_mode = "classic"
             self.single_hero = "yes"
+        # A random map type is gone: the settings of the two have little in common.
+        if self.map_mode == "random":
+            self.map_mode = "classic"
         self.single_hero = tri(self.single_hero, "no")
+        self.mission_huts = tri(self.mission_huts, "yes")
         self.events = tri(self.events, "yes")
         self.blacksmith = tri(self.blacksmith, "yes")
 
@@ -254,9 +268,13 @@ class GenerationConfig:
             errors.extend(messages[code] for code in filename_errors(self.filename))
         if self.language not in ("pl", "en"):
             errors.append(f"unknown language: {self.language!r}")
-        if self.map_mode not in ("classic", "arena", "random"):
+        if self.map_mode not in ("classic", "arena"):
             errors.append(f"unknown map mode: {self.map_mode!r}")
-        for key in ("single_hero", "events", "blacksmith"):
+        for key, known in (("hut_kinds", HUT_KINDS), ("hut_rewards", HUT_REWARDS)):
+            chosen = getattr(self, key)
+            if not isinstance(chosen, (list, tuple)) or not chosen or set(chosen) - set(known):
+                errors.append(f"{key} must list some of: {', '.join(known)}")
+        for key in ("single_hero", "events", "blacksmith", "mission_huts"):
             value = tri(getattr(self, key))
             setattr(self, key, value)
             if value not in TRI_STATES:
@@ -374,6 +392,9 @@ class ResolvedConfig:
     single_hero: bool
     hero_level: int
     events: bool
+    mission_huts: bool
+    hut_kinds: tuple
+    hut_rewards: tuple
     blacksmith: bool
     biome: str | None               # the one biome of the surface, None = many
     protect_events: bool
@@ -419,12 +440,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     faction_mode = cfg.faction_mode
     if faction_mode == "random":
         faction_mode = dice.choice(("random_town", "concrete"))
-    map_mode = cfg.map_mode
-    if map_mode == "random":
-        # An arena has no towns and nothing to explore, so it comes up less
-        # often than a full map, and never against a chosen single hero.
-        arena = dice.random() < 0.25 and cfg.single_hero != "yes"
-        map_mode = "arena" if arena else "classic"
+    mission_huts = _roll(tri(cfg.mission_huts), dice)
 
     size_key = cfg.size
     if size_key == "random":
@@ -437,7 +453,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     else:
         monster_strength = float(monster_strength)
 
-    arena_mode = map_mode == "arena"
+    arena_mode = cfg.map_mode == "arena"
     single_hero = rolled["single_hero"] and not arena_mode
 
     hero_level = 1
@@ -663,6 +679,9 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         single_hero=single_hero,
         hero_level=hero_level,
         events=rolled["events"],
+        mission_huts=mission_huts,
+        hut_kinds=tuple(k for k in HUT_KINDS if k in cfg.hut_kinds),
+        hut_rewards=tuple(k for k in HUT_REWARDS if k in cfg.hut_rewards),
         blacksmith=rolled["blacksmith"],
         biome=biome if one_biome else None,
         protect_events=cfg.protect_events,
