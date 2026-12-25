@@ -17,6 +17,7 @@ from .config import (
     GenerationConfig,
     HUT_KINDS,
     HUT_REWARDS,
+    MAX_HERO_LEVEL,
     PlayerConfig,
     SIZES,
     TEMPLATES,
@@ -79,7 +80,7 @@ def _build_config(args) -> GenerationConfig:
     if args.arena_extra:
         cfg.arena_extra = list(args.arena_extra)
     if args.hero_level:
-        cfg.hero_level_mode = args.hero_level
+        cfg.hero_level = args.hero_level if args.hero_level == "random" else int(args.hero_level)
     if args.mode:
         cfg.generator_mode = args.mode
     if args.monsters is not None:
@@ -219,7 +220,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--difficulty", choices=["auto", "0", "1", "2", "3", "4"])
     g.add_argument("--water", choices=list(WATER_MODES))
     g.add_argument("--water-percent", type=int)
-    g.add_argument("--players", type=int)
+    g.add_argument("--players", type=int, metavar="2-6")
     g.add_argument("--humans", type=int)
     g.add_argument("--faction-mode", choices=["random_town", "concrete", "random"])
     g.add_argument("--ffa", action="store_true")
@@ -245,7 +246,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "second stack of a creature level), the same for both "
                         "players; creatures per level go in --config "
                         "(players[].arena_units)")
-    g.add_argument("--hero-level", choices=["fixed", "veteran", "random"])
+    g.add_argument("--hero-level", choices=["random", *map(str, range(1, MAX_HERO_LEVEL + 1))],
+                   metavar="1-20|random")
     g.add_argument("--mode", choices=list(GENERATOR_MODES))
     g.add_argument("--monsters", type=float)
     g.add_argument("--decoration", choices=list(DECORATION_LEVELS))

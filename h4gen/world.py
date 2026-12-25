@@ -562,44 +562,76 @@ def _clean_water(world: World, level: int, min_lake: int, min_island: int,
             ter[c] = v
 
 
-def _bridge_land(world: World) -> None:
+def curve(a, b, rng: random.Random, bend: float = 0.25) -> list[tuple[float, float, float]]:
+    """``(x, y, part of the way)`` along a gently bent line between two cells."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    p, q = rng.uniform(-bend, bend), rng.uniform(-bend, bend)
+    c1 = (a[0] + dx / 3 - dy * p, a[1] + dy / 3 + dx * p)
+    c2 = (a[0] + 2 * dx / 3 - dy * q, a[1] + 2 * dy / 3 + dx * q)
+    steps = max(2, int(2 * math.hypot(dx, dy)))
+    out = []
+    for k in range(steps + 1):
+        t = k / steps
+        w = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3)
+        out.append((*(w[0] * a[i] + w[1] * c1[i] + w[2] * c2[i] + w[3] * b[i] for i in (0, 1)), t))
+    return out
+
+
+def disc(world: World, x: float, y: float, radius: float):
+    """Cells of the map around a point."""
+    r = int(radius) + 1
+    for cx in range(round(x) - r, round(x) + r + 1):
+        for cy in range(round(y) - r, round(y) + r + 1):
+            if (cx, cy) in world.cell_set and math.hypot(cx - x, cy - y) <= radius:
+                yield cx, cy
+
+
+def _bridge_land(world: World, rng: random.Random) -> None:
     """Join every piece of land to the mainland with a short isthmus.
 
     With normal water the players must be able to walk to each other; seas
-    are scenery and shortcuts, not the only way through.
+    are scenery and shortcuts, not the only way through.  An isthmus bends,
+    widens towards both shores and belongs half to each of them.
     """
     ter = world.terrain[0]
+    owner = world.zone_of[0]
     for _ in range(12):
         land = {c for c in world.cells if ter[c][0] != 0}
         comps = sorted(_components(land), key=len, reverse=True)
         if len(comps) <= 1:
             return
-        main = comps[0]
-        piece = comps[1]
-        # Breadth-first search through water from the piece to the mainland.
-        prev = {c: None for c in piece}
-        q = deque(piece)
+        main, piece = comps[0], comps[1]
+        # The shortest way over water, away from the edge of the map.
+        cost = dict.fromkeys(piece, 0)
+        start = {c: c for c in piece}
+        queue = [(0, c) for c in piece]
+        heapq.heapify(queue)
         hit = None
-        while q and hit is None:
-            c = q.popleft()
-            for dx, dy in ORTHO:
-                n = (c[0] + dx, c[1] + dy)
-                if n not in world.cell_set or n in prev:
-                    continue
-                prev[n] = c
-                if n in main:
-                    hit = n
-                    break
-                if ter[n][0] == 0:
-                    q.append(n)
+        while queue:
+            g, c = heapq.heappop(queue)
+            if g > cost[c]:
+                continue
+            if c in main:
+                hit = c
+                break
+            for n in world.neighbours8(c):
+                step = 14 if n[0] != c[0] and n[1] != c[1] else 10
+                g2 = g + step * (3 if n in world.rim else 1)
+                if g2 < cost.get(n, 1 << 30):
+                    cost[n], start[n] = g2, start[c]
+                    heapq.heappush(queue, (g2, n))
         if hit is None:
             return
-        c = prev[hit]
-        while c is not None and c not in piece:
-            for n in (c, (c[0] + 1, c[1]), (c[0], c[1] + 1), (c[0] + 1, c[1] + 1)):
-                if n in world.cell_set and ter[n][0] == 0:
+        shore = start[hit]
+        waist = rng.uniform(1.8, 2.6)
+        swing = rng.uniform(0, 2 * math.pi)
+        for x, y, t in curve(shore, hit, rng):
+            flare = 2.5 * abs(2 * t - 1) ** 3
+            radius = waist + flare + 0.4 * math.sin(swing + 9 * t)
+            for n in disc(world, x, y, radius):
+                if ter[n][0] == 0:
                     ter[n] = (1, 0)
-            c = prev[c]
+                    owner[n] = owner[shore] if t < 0.5 else owner[hit]
 
 
 def _paint_zone_terrain(world: World, level: int, zones: list[Zone], rng: random.Random,
@@ -707,22 +739,16 @@ def _beaches(world: World, rng: random.Random) -> None:
 
 
 def _deep_water(world: World) -> None:
+    """Shallows along every shore, measured as the crow flies."""
     ter = world.terrain[0]
-    dist = {}
-    q = deque()
-    for c in world.cells:
-        if ter[c][0] != 0:
-            dist[c] = 0
-            q.append(c)
-    while q:
-        c = q.popleft()
-        for n in world.neighbours8(c):
-            if n not in dist:
-                dist[n] = dist[c] + 1
-                q.append(n)
+    near = [(dx, dy) for dx in range(-3, 4) for dy in range(-3, 4) if math.hypot(dx, dy) < 3.7]
+    shallow = set()
+    for x, y in world.cells:
+        if ter[(x, y)][0] != 0 and any(ter[n][0] == 0 for n in world.neighbours8((x, y))):
+            shallow.update((x + dx, y + dy) for dx, dy in near)
     for c in world.cells:
         if ter[c][0] == 0:
-            ter[c] = DEEP_WATER if dist.get(c, 99) >= 4 else WATER
+            ter[c] = WATER if c in shallow else DEEP_WATER
 
 
 def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zone]:
@@ -747,7 +773,7 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
         _clean_water(world, 0, min_lake=min_lake, min_island=25,
                      keep_islands=plan.water == "islands")
         if plan.water != "islands":
-            _bridge_land(world)
+            _bridge_land(world, rng)
     world.zones.extend(zones)
     _paint_zone_terrain(world, 0, zones, rng, SURFACE_BIOMES,
                         ONE_BIOME_PATCHES if plan.biome else BIOME_PATCHES)
@@ -899,9 +925,17 @@ def build_underground(world: World, plan: LayoutPlan, rng: random.Random,
                       surface_zones: list[Zone]) -> list[Zone]:
     """Caverns carved from rock, linked by tunnels.  No water underground."""
     lv = 1
-    n = max(3, len(plan.players) + 1 + {76: 0, 152: 2, 228: 3, 304: 5}.get(plan.size, 2))
-    pts = [(rng.uniform(0.15, 0.85), rng.uniform(0.15, 0.85)) for _ in range(n)]
-    pts = _relax(pts, 0, rng, 0.8 / math.sqrt(n))
+    n = max(4, len(plan.players) + 1 + {76: 0, 152: 2, 228: 3, 304: 5}.get(plan.size, 2))
+    net = rng.choices(("wheel", "web", "tree"), (0.35, 0.4, 0.25))[0]
+    if net == "wheel":
+        turn, spin = rng.uniform(0, 2 * math.pi), 2 * math.pi / (n - 1)
+        pts = [(0.5, 0.5)]
+        for i in range(n - 1):
+            angle, r = turn + spin * (i + rng.uniform(-0.15, 0.15)), rng.uniform(0.33, 0.4)
+            pts.append((0.5 + r * math.cos(angle), 0.5 + r * math.sin(angle)))
+    else:
+        pts = [(rng.uniform(0.15, 0.85), rng.uniform(0.15, 0.85)) for _ in range(n)]
+        pts = _relax(pts, 0, rng, 0.8 / math.sqrt(n))
     base = len(world.zones)
     zones = [Zone(base + i, lv, "cave", p, weight=1.0,
                   biome=rng.choice(list(UNDERGROUND_BIOMES)),
@@ -944,35 +978,13 @@ def build_underground(world: World, plan: LayoutPlan, rng: random.Random,
         if d <= 1 + int(noise(u * size * 1.7, v * size * 1.7) * 3.2):
             rock[c] = 1
     world.zones.extend(zones)
-    # Tunnels along a spanning tree of the caves, plus one loop.
-    links = []
-    order = sorted(range(len(zones)), key=lambda i: zones[i].center)
-    connected = {0}
-    while len(connected) < len(zones):
-        best = None
-        for i in connected:
-            for j in range(len(zones)):
-                if j in connected:
-                    continue
-                d = math.dist(zones[i].center, zones[j].center)
-                if best is None or d < best[0]:
-                    best = (d, i, j)
-        _, i, j = best
-        links.append((i, j))
-        connected.add(j)
-    if len(zones) > 3:
-        i, j = rng.sample(range(len(zones)), 2)
-        if (i, j) not in links and (j, i) not in links:
-            links.append((i, j))
-    for i, j in links:
+    for i, j in _cave_links(world, lv, zones, net, rng):
         a = world.storage(*zones[i].center)
         b = world.storage(*zones[j].center)
-        path = _line(a, b, rng)
-        for c in path:
-            for n in [c, *world.neighbours8(c)]:
-                if n in world.cell_set:
-                    rock[n] = 0
-                    owner[n] = owner.get(n, zones[i].index)
+        width, swing = rng.uniform(1.5, 2.1), rng.uniform(0, 2 * math.pi)
+        for x, y, t in curve(a, b, rng, 0.18):
+            for c in disc(world, x, y, width + 0.4 * math.sin(swing + 11 * t)):
+                rock[c] = 0
     # Rim of the map is always rock.
     for c in world.cells:
         if sum(1 for _ in world.neighbours8(c)) < 8:
@@ -1008,6 +1020,34 @@ def build_underground(world: World, plan: LayoutPlan, rng: random.Random,
     return zones
 
 
+def _cave_links(world: World, lv: int, zones: list[Zone], net: str,
+                rng: random.Random) -> list[tuple[int, int]]:
+    """Which caves a tunnel joins; every cave can be reached.
+
+    ``wheel``: a ring of caves with spokes to the one in the middle;
+    ``web``: most neighbours are joined; ``tree``: branches and one loop.
+    """
+    n = len(zones)
+    if net == "wheel":
+        ring = [(i, i % (n - 1) + 1) for i in range(1, n)]
+        spokes = rng.sample(range(1, n), max(3, round((n - 1) * rng.uniform(0.6, 1.0))))
+        return list(dict.fromkeys(tuple(sorted(link)) for link in ring + [(0, i) for i in spokes]))
+    base = zones[0].index
+    near = sorted((math.dist(zones[a - base].center, zones[b - base].center), a - base, b - base)
+                  for (a, b), cells in _zone_adjacency(world, lv).items() if len(cells) >= 4)
+    links, spare, group = [], [], list(range(n))
+    for _, i, j in near:
+        if group[i] == group[j]:
+            spare.append((i, j))
+            continue
+        links.append((i, j))
+        old, new = group[j], group[i]
+        group = [new if g == old else g for g in group]
+    if net == "web":
+        return links + [link for link in spare if rng.random() < 0.7]
+    return links + spare[:1]
+
+
 def _wall_styles(world: World, lv: int, zones: list[Zone], owner: dict,
                  rng: random.Random) -> None:
     """The game has two kinds of cave wall (rock 1 and 2).  The original maps
@@ -1023,23 +1063,6 @@ def _wall_styles(world: World, lv: int, zones: list[Zone], owner: dict,
     for c in world.cells:
         if rock[c]:
             rock[c] = style.get(owner.get(c), main)
-
-
-def _line(a, b, rng: random.Random) -> list:
-    """A wandering line between two storage cells."""
-    out = [a]
-    x, y = a
-    while (x, y) != tuple(b):
-        dx = (b[0] > x) - (b[0] < x)
-        dy = (b[1] > y) - (b[1] < y)
-        if rng.random() < 0.25:
-            if rng.random() < 0.5 and dx:
-                dy = 0
-            elif dy:
-                dx = 0
-        x, y = x + dx, y + dy
-        out.append((x, y))
-    return out
 
 
 # ---------------------------------------------------------------------------

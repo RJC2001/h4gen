@@ -10,7 +10,7 @@ not require Python.
 
 - Small, medium, large and extra-large maps (76/152/228/304), with or without
   an underground level.
-- 1–6 players; humans vs AI, free-for-all or teams assigned in a slot/team
+- 2–6 players; humans vs AI, free-for-all or teams assigned in a slot/team
   table. A slot is for a person, for the computer or left to
   chance. One marked as human can be taken by a person or the computer
   when the game starts; any other slot is played by the computer only, as
@@ -48,6 +48,10 @@ not require Python.
 - Arsenals (potion sellers) can be left out, in every town and on the map:
   Order of Paladins, Alchemist, Armoury, Rogues' Guild, Hunters' Guild,
   Arsenal and the Blacksmith of the adventure map.
+- Heroes start at level 1, at any level up to 20 or at a random one (1–6), the
+  same for everybody.
+- The underground is a ring of caves with spokes, a web or a branching tree of
+  tunnels.
 - Heroes keep their own portrait, name and biography from the game.
 - Water: random, none, normal or islands, with an optional amount of water in percent
   (empty = random). Islands give every player an island; shipyards are added
@@ -66,8 +70,9 @@ not require Python.
   town. Rarer objects (prison, tavern, abandoned mines, keymaster tents with
   border gates and guards, huts of the magi, conservatories, potions, staffs,
   tomes) are part of the pools as well.
-- Mission huts keep their guards inside: creatures of one faction hold better
-  ones of the same faction, and the reward is always weaker than the guards.
+- Mission huts keep their guards inside: creatures that suit the look of the hut
+  (any dragon in a cave) hold others they have something in common with, and the
+  reward is always weaker than the guards.
   Abandoned mines are held by Chaos or Death creatures the game picks itself.
   Quest and border guards stand in a one-tile passage between mountains, trees
   or walls and face along it, so nobody can walk round them.
@@ -94,14 +99,14 @@ not require Python.
 - Mission huts near every player (one, or up to three on larger maps) and at
   most one at sea. Huts of one player never repeat a mission or a reward. What
   they may hold and give can be chosen, or the huts switched off. A window in
-  the app shows every hut, fight and hireling with pictures read from the
+  the app shows, for every hut you click, its fights and hirelings with pictures read from the
   installed game; the arena armies are picked by the same icons.
 - One-time missions: beat the guards inside, bring creatures or
   resources, defeat a band nearby or come with a skilled hero. Each grants
   exactly one kind of reward: creatures, an artifact, resources, experience or
   a lasting bonus for the hero.
 - Huts with a service on every visit: rare creatures for hire (mermaids, sea
-  monsters and pirates at sea, mega dragons in caves) or an artifact shop. A
+  monsters and pirates at sea, dragons in caves) or an artifact shop. A
   hut is either a one-time mission or a service, never both.
 - Quest gates and quest guards that ask for a level, resources or a won
   battle, Pandora's boxes, map events, signs and obelisks. Linked objects

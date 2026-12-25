@@ -191,11 +191,13 @@ def validate_map(path: str) -> list[str]:
             issues.append(f"{o['type']} at {o['x']},{o['y']} belongs to colour {owner}, "
                           "which is not in the game")
 
-    # Overlapping object origins are a strong signal of a placement bug.
+    # Overlapping object origins are a strong signal of a placement bug.  Cave
+    # walls (system objects) lie over decorations on the original maps too.
     seen = set()
     for o in m["objects"]:
         key = (o["x"], o["y"], o["level"])
-        if key in seen and o["type"] not in ("decorative", "nothing", "deletion_marker"):
+        if key in seen and o["type"] not in ("decorative", "nothing", "deletion_marker",
+                                               "system_object"):
             issues.append(f"two objects share position {key}")
         seen.add(key)
     return issues

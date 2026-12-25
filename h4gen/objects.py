@@ -758,50 +758,86 @@ OUTSIDERS = {
 }
 OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 
-# Who guards whom in the mission huts, as in the creature banks of Heroes III:
-# creatures of one faction keep others of the same faction that share something
-# with them.  Six pairs for each faction.  In two pairs the guards are the
-# better ones: peasants earn gold, so crusaders guard them like a mine, and a
-# sea monster holds mermaids captive.
-MISSION_PAIRS = {
-    "life": (("ballista", "catapult"),           # war machines
-             ("pikeman", "catapult"),            # infantry covers the machine
-             ("crusader", "peasant"),            # protectors
-             ("squire", "crusader"),             # a squire serves a knight
-             ("crusader", "champion"),           # knights
-             ("monk", "archangel")),             # servants of heaven
-    "order": (("mage", "evil sorceress"),        # casters
-              ("gold golem", "evil sorceress"),  # both resist magic
-              ("mage", "genie"),                 # casters
-              ("dwarf", "naga"),                 # infantry
-              ("gold golem", "dragon golem"),    # golems
-              ("halfling", "titan")),            # shooters
-    "nature": (("leprechaun", "satyr"),          # merry folk with spells
-               ("sprite", "air elemental"),      # flyers
-               ("elf", "fire elemental"),        # shooters
-               ("satyr", "water elemental"),     # casters
-               ("waspwort", "mantis"),           # plants and insects
-               ("earth elemental", "gargantuan")),  # earth
-    "chaos": (("bandit", "pirate"),              # robbers
-              ("troglodyte", "beholder"),        # dwellers of the underground
-              ("medusa", "beholder"),            # shooters with a deadly gaze
-              ("orc", "troll"),                  # savages
-              ("minotaur", "goblin knight"),     # heavy infantry
-              ("black dragon", "mega dragon")),  # dragons
-    "death": (("skeleton", "mummy"),             # the dead of old
-              ("zombie", "mummy"),               # walking corpses
-              ("ghost", "gargoyle"),             # flyers
-              ("vampire", "dark champion"),      # undead who heal in battle
-              ("imp", "ice demon"),              # demons
-              ("cerberus", "ice demon")),        # beasts and demons of hell
-    "might": (("ogre mage", "frenzied gnasher"),  # huge and strong in melee
-              ("berserker", "frenzied gnasher"),  # both rage and obey nobody
-              ("harpy", "thunderbird"),          # flyers
-              ("centaur", "cyclops"),            # they throw spears and rocks
-              ("berserker", "ogre mage"),        # bloodlust
-              ("cyclops", "behemoth")),          # giants
+# Who lives in each kind of mission hut: ``fights`` are the pairs of guards and
+# the creatures they keep, ``hires`` who can be hired there.  The look of the
+# hut decides, not a faction: every dragon may live in a cave.  As in the
+# creature banks of Heroes III the guards and what they keep have something in
+# common.  Peasants earn gold, so crusaders guard them like a mine, and a sea
+# monster holds mermaids captive: in these pairs the guards are the better ones.
+MISSION_HUTS = {
+    "igloo": dict(                                  # snow: magicians, hardy folk
+        fights=(("mage", "evil sorceress"), ("gold golem", "evil sorceress"), ("dwarf", "naga"),
+                ("white tiger", "frenzied gnasher"), ("berserker", "ogre mage")),
+        hires=("genie", "naga", "ogre mage", "water elemental")),
+    "mushroom": dict(                               # swamps and woods: fairies, reptiles
+        fights=(("leprechaun", "satyr"), ("elf", "faerie dragon"), ("satyr", "water elemental"),
+                ("waspwort", "mantis"), ("troglodyte", "beholder"), ("medusa", "hydra"),
+                ("orc", "troll")),
+        hires=("waspwort", "mantis", "faerie dragon", "hydra")),
+    "desolate": dict(                               # crystals: stone and magic
+        fights=(("earth elemental", "gargantuan"), ("gold golem", "dragon golem"),
+                ("medusa", "beholder"), ("minotaur", "goblin knight"), ("dwarf", "earth elemental")),
+        hires=("earth elemental", "dragon golem", "efreet", "genie")),
+    "obsidian": dict(                               # volcanic glass: fire and hell
+        fights=(("imp", "ice demon"), ("cerberus", "ice demon"), ("cerberus", "archdevil"),
+                ("elf", "fire elemental"), ("ghost", "gargoyle"), ("fire elemental", "phoenix")),
+        hires=("efreet", "fire elemental", "ice demon", "venom spawn", "archdevil")),
+    "farmhouse": dict(                              # a farm: plain folk and animals
+        fights=(("crusader", "peasant"), ("squire", "crusader"), ("wolf", "griffin"),
+                ("leprechaun", "satyr"), ("white tiger", "unicorn")),
+        hires=("crusader", "griffin", "unicorn")),
+    "normalhouse": dict(                            # townsfolk
+        fights=(("squire", "crusader"), ("crusader", "peasant"), ("pikeman", "catapult"),
+                ("mage", "genie"), ("bandit", "pirate")),
+        hires=("crusader", "monk", "genie")),
+    "house": dict(
+        fights=(("squire", "crusader"), ("ballista", "catapult"), ("crusader", "peasant"),
+                ("mage", "genie"), ("dwarf", "naga")),
+        hires=("crusader", "monk", "genie", "naga")),
+    "dillapidated house": dict(                     # a ruin: robbers, ghosts
+        fights=(("bandit", "pirate"), ("ghost", "gargoyle"), ("zombie", "mummy"),
+                ("orc", "troll"), ("skeleton", "vampire")),
+        hires=("vampire", "venom spawn", "nightmare")),
+    "mansion": dict(                                # lords of both worlds
+        fights=(("crusader", "champion"), ("vampire", "dark champion"), ("ghost", "vampire"),
+                ("mage", "evil sorceress"), ("monk", "archangel")),
+        hires=("champion", "vampire", "nightmare", "monk")),
+    "shop": dict(                                   # craftsmen and their machines
+        fights=(("ballista", "catapult"), ("pikeman", "catapult"), ("gold golem", "dragon golem"),
+                ("mage", "genie"), ("dwarf", "naga")),
+        hires=("genie", "naga", "dragon golem", "crusader")),
+    "cave": dict(                                   # dragons and what shuns the light
+        fights=(("black dragon", "mega dragon"), ("faerie dragon", "black dragon"),
+                ("air elemental", "faerie dragon"), ("mummy", "bone dragon"),
+                ("minotaur", "goblin knight"), ("orc", "troll"), ("cyclops", "behemoth")),
+        hires=("black dragon", "mega dragon", "faerie dragon", "bone dragon", "hydra", "cyclops")),
+    "earthy": dict(                                 # tribes and the wild
+        fights=(("berserker", "ogre mage"), ("ogre mage", "frenzied gnasher"),
+                ("centaur", "cyclops"), ("harpy", "thunderbird"), ("leprechaun", "satyr"),
+                ("elf", "earth elemental"), ("white tiger", "unicorn")),
+        hires=("ogre mage", "cyclops", "thunderbird", "griffin", "earth elemental", "unicorn")),
+    "bone": dict(                                   # the dead and man-eaters
+        fights=(("skeleton", "mummy"), ("zombie", "mummy"), ("mummy", "bone dragon"),
+                ("ogre mage", "frenzied gnasher"), ("cyclops", "behemoth"),
+                ("harpy", "thunderbird")),
+        hires=("bone dragon", "vampire", "behemoth", "ogre mage", "venom spawn")),
+    "evil temple": dict(                            # dark priests and demons
+        fights=(("vampire", "dark champion"), ("imp", "ice demon"), ("medusa", "beholder"),
+                ("minotaur", "goblin knight"), ("mage", "evil sorceress"), ("cerberus", "archdevil")),
+        hires=("nightmare", "efreet", "archdevil", "ice demon", "venom spawn")),
+    "sun_temple": dict(                             # the desert sun and its servants
+        fights=(("monk", "archangel"), ("fire elemental", "phoenix"), ("mage", "genie"),
+                ("skeleton", "mummy"), ("nomad", "thunderbird")),
+        hires=("archangel", "phoenix", "genie", "naga", "monk")),
+    "point of power": dict(                         # pure magic: elementals and mages
+        fights=(("sprite", "air elemental"), ("elf", "fire elemental"),
+                ("satyr", "water elemental"), ("mage", "evil sorceress"), ("genie", "titan")),
+        hires=("air elemental", "fire elemental", "water elemental", "earth elemental",
+               "phoenix", "titan")),
     # The hut at sea: all there is are three swimmers.
-    "sea": (("pirate", "mermaid"), ("mermaid", "sea monster"), ("sea monster", "mermaid")),
+    "houseboat": dict(
+        fights=(("pirate", "mermaid"), ("mermaid", "sea monster"), ("sea monster", "mermaid")),
+        hires=("mermaid", "sea monster", "pirate")),
 }
 
 
@@ -810,9 +846,7 @@ def pick_outsiders(rng: random.Random, names: list, key=lambda n: n):
     return rng.choices(names, [OUTSIDER_WEIGHT if key(n) in OUTSIDERS else 1 for n in names])[0]
 
 
-# Which seer-hut models fit which surface terrain, and which faction the hut
-# belongs to.  The faction decides the guard and reward creatures, so a forest
-# mushroom hut offers Preserve creatures and an igloo offers Academy ones.
+# Which seer-hut models fit which surface terrain.
 MISSION_HUT_TERRAINS = {
     "igloo": (5, 11),
     "mushroom": (1, 3, 7),
@@ -831,24 +865,6 @@ MISSION_HUT_TERRAINS = {
     "sun_temple": (6, 2),
     "point of power": (1, 2, 3, 4, 5, 6, 7, 11),
 }
-MISSION_HUT_FACTIONS = {
-    "igloo": "order",
-    "mushroom": "nature",
-    "desolate": "chaos",
-    "obsidian": "death",
-    "farmhouse": "life",
-    "normalhouse": "life",
-    "house": "life",
-    "dillapidated house": "death",
-    "mansion": "life",
-    "shop": "life",
-    "cave": "chaos",
-    "earthy": "might",
-    "bone": "death",
-    "evil temple": "chaos",
-    "sun_temple": "order",
-    "point of power": "order",
-}
 
 
 # Guards of a mission are this many times as strong as what they keep.
@@ -857,7 +873,7 @@ MISSION_EDGE = 4.0
 MISSION_PART = {1: 1.0, 2: 0.5, 3: 0.6, 4: 0.5}
 
 
-def mission_guard_army(group: str, strength: float, rng: random.Random, stats: dict,
+def mission_guard_army(hut: str, strength: float, rng: random.Random, stats: dict,
                        skip: tuple = ()) -> tuple[list[tuple[int, int]], tuple[int, int], int]:
     """``(guard stacks, (reward creature, count), guards' experience)``.
 
@@ -868,7 +884,7 @@ def mission_guard_army(group: str, strength: float, rng: random.Random, stats: d
     not to be given.
     """
     from .data import CREATURE_NAMES
-    pairs = MISSION_PAIRS.get(group) or MISSION_PAIRS["life"]
+    pairs = MISSION_HUTS[hut]["fights"]
     guard, prize = pick_outsiders(rng, [p for p in pairs if p[1] not in skip], lambda p: p[1])
     g = stats[guard]
     total, count = fight_size(guard, prize, rng.choices((1, 2, 3, 4), (4, 3, 2, 1))[0],
@@ -910,12 +926,9 @@ def _hut_keyword(model: str) -> str | None:
     return max(matches, key=len)
 
 
-def mission_hut_faction(model: str) -> str:
-    """The faction a hut belongs to, based on its visual style."""
-    keyword = _hut_keyword(model)
-    if "houseboat" in (model or "").lower():
-        return "sea"
-    return MISSION_HUT_FACTIONS.get(keyword or "", "life")
+def mission_hut_kind(model: str) -> str:
+    """The key of a hut in ``MISSION_HUTS``, by its look."""
+    return "houseboat" if "houseboat" in (model or "").lower() else _hut_keyword(model) or "house"
 
 
 def choose_mission_hut(cat: Catalog, terrain: int,

@@ -1,8 +1,8 @@
 """Scenery of a finished map that suits the ground it stands on.
 
 A snowy pine in the desert is swapped for a tree of the desert that blocks
-exactly the same tiles, or for several small ones, so no way opens or closes.  A column without its pair
-gets one, or gives way to a rock.
+exactly the same tiles, or for several small ones, so no way opens or closes.  Columns that
+frame nothing give way to a rock and stand by the nearest door, road or guard.
 """
 
 from __future__ import annotations
@@ -49,17 +49,111 @@ def _across(dx: int, dy: int) -> bool:
     return 0 < max(abs(dx), abs(dy)) <= 6 and (not dx or not dy or abs(dx) == abs(dy))
 
 
-def lone_columns(m: dict) -> list[int]:
-    """Columns with no like one within six steps in a straight or slanting line."""
+class _Site:
+    """What a map has standing and running where, for the columns."""
+
+    def __init__(self, m: dict, knowledge):
+        self.m, self.sh = m, _Shapes(knowledge)
+        self.walk, self.kind = _terrain(m, self.sh)
+        self.solid = _solid(m, self.sh)
+        tiles = zip(((lv, x, y) for lv in range(m["levels"])
+                     for x, (a, b) in enumerate(h4map.row_ranges(m["size"])) for y in range(a, b)),
+                    m["tiles"])
+        self.road = {c for c, t in tiles if t["road"]}
+        self.things: dict = {}            # tile -> what stands there, scenery aside
+        self.taken, self.doors, self.armies = set(), {}, set()
+        for i, o in enumerate(m["objects"]):
+            if o["type"] in ("system_object", "deletion_marker", "event_trigger"):
+                continue
+            lv = o["level"]
+            cells = [(lv, *c) for c in self.sh.full(o, o["x"], o["y"])]
+            self.taken.update(cells)
+            if o["type"] in ("decorative", "nothing"):
+                continue
+            self.things.update(dict.fromkeys(cells, i))
+            if _is_army(o):
+                self.armies.add((lv, o["x"], o["y"]))
+            if has_door(o):
+                for side in door_sides(o, self.sh):
+                    self.doors.update({(lv, *c): i for c in side})
+
+    def ground(self, c) -> bool:
+        lv, x, y = c
+        return (x, y) in self.walk[lv] and not self.solid[lv].get((x, y))
+
+    def framed(self, a: tuple, b: tuple) -> bool:
+        """Whether two columns have something between them: an object, a
+        monster, a door, a road, or the only gap in a wall."""
+        lv, dx, dy = a[0], b[1] - a[1], b[2] - a[2]
+        n = max(abs(dx), abs(dy))
+        dx, dy = dx // n, dy // n
+        between = [(lv, a[1] + i * dx, a[2] + i * dy) for i in range(1, n)]
+        if any(c in self.things or c in self.doors and self.ground(c) for c in between):
+            return True
+        if not between or not all(map(self.ground, between)):
+            return False
+        # A road through, not one that runs along from column to column.
+        if any(c in self.road for c in between) and a not in self.road and b not in self.road:
+            return True
+        return (not self.ground((lv, a[1] - dx, a[2] - dy))
+                and not self.ground((lv, b[1] + dx, b[2] + dy)))
+
+    def closes(self, c: tuple) -> bool:
+        """Whether something on ``c`` would come between the tiles round it."""
+        lv, x, y = c
+        left = {(x + a, y + b) for a in (-1, 0, 1) for b in (-1, 0, 1)
+                if (a or b) and self.ground((lv, x + a, y + b))}
+        if not left:
+            return True
+        todo, seen = [next(iter(left))], set()
+        while todo:
+            q = todo.pop()
+            if q in left and q not in seen:
+                seen.add(q)
+                todo += [(q[0] + a, q[1] + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+        return seen != left
+
+    def frame(self, near: tuple, far_from: list) -> tuple | None:
+        """The place for a pair nearest to ``near``."""
+        lv, nx, ny = near
+        spots = [c for c in (*self.armies, *self.road, *self.doors, *self.things) if c[0] == lv]
+        spots.sort(key=lambda c: (max(abs(c[1] - nx), abs(c[2] - ny)), c))
+        for c in dict.fromkeys(spots):
+            _, x, y = c
+            if any(p[0] == lv and max(abs(p[1] - x), abs(p[2] - y)) < 8 for p in far_from):
+                continue
+            i = self.things.get(c)
+            if i is not None and len(self.sh.full(self.m["objects"][i], 0, 0)) > 1:
+                continue                   # a big building is flanked at its door
+            for gap in (1, 2):
+                for dx, dy in ((1, 0), (0, 1)):
+                    a, b = (lv, x - gap * dx, y - gap * dy), (lv, x + gap * dx, y + gap * dy)
+                    if (all(self.ground(q) and q not in self.taken and q not in self.doors
+                            and q not in self.road and not self.closes(q)
+                            and not any(q[0] == g[0] and abs(q[1] - g[1]) <= 1 and abs(q[2] - g[2]) <= 1
+                                        for g in self.armies) for q in (a, b))
+                            and all(self.ground((lv, x + k * dx, y + k * dy)) or not k
+                                    for k in range(1 - gap, gap))
+                            and self.framed(a, b)):
+                        return a, b
+        return None
+
+
+def stray_columns(m: dict, knowledge, site: _Site | None = None) -> list[int]:
+    """Columns that frame nothing, with a like one or on their own."""
     cols = [(i, o) for i, o in enumerate(m["objects"])
             if (o.get("model") or "").lower().startswith("columns.")]
-    out = []
-    for i, o in cols:
-        if not any(p["model"] == o["model"] and p["level"] == o["level"] and i != j
-                   and _across(p["x"] - o["x"], p["y"] - o["y"])
-                   for j, p in cols):
-            out.append(i)
-    return out
+    if not cols:
+        return []
+    site = site or _Site(m, knowledge)
+
+    def at(o):
+        return o["level"], o["x"], o["y"]
+
+    return [i for i, o in cols
+            if not any(i != j and p["model"] == o["model"] and p["level"] == o["level"]
+                       and _across(p["x"] - o["x"], p["y"] - o["y"]) and site.framed(at(o), at(p))
+                       for j, p in cols)]
 
 
 def _stand_ins(catalog, knowledge) -> dict:
@@ -80,46 +174,13 @@ def _stand_ins(catalog, knowledge) -> dict:
     return {k: [(by_name[m], n ** 0.5) for m, n in v.items()] for k, v in out.items()}
 
 
-def _partner(m, sh, ground, taken, doors, o) -> tuple[int, int] | None:
-    """Where the other column of a pair goes: across an entrance, a monster
-    or a free tile, without closing any way."""
-    lv, x, y = o["level"], o["x"], o["y"]
-    armies = {(p["x"], p["y"]) for p in m["objects"] if _is_army(p) and p["level"] == lv}
-    best = None
-    for gap in (2, 3, 4):
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            c = (x + gap * dx, y + gap * dy)
-            between = [(x + i * dx, y + i * dy) for i in range(1, gap)]
-            if c not in ground or c in taken or c in doors or not all(q in ground for q in between):
-                continue
-            around = {(c[0] + a, c[1] + b) for a in (-1, 0, 1) for b in (-1, 0, 1)} - {c}
-            left = around & ground
-            if around & armies:
-                continue
-            # The free tiles round it stay in one piece.
-            todo, seen = [next(iter(left))], set()
-            while todo:
-                q = todo.pop()
-                if q in seen:
-                    continue
-                seen.add(q)
-                todo += [n for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))
-                         if (n := (q[0] + a, q[1] + b)) in left]
-            if seen != left:
-                continue
-            point = (-bool(set(between) & (doors | armies)), gap, dx, dy)
-            if best is None or point < best[0]:
-                best = point, c
-    return best[1] if best else None
-
-
-def settle(path: str, catalog, knowledge, pair: bool = True) -> tuple[int, int]:
+def settle(path: str, catalog, knowledge) -> tuple[int, int]:
     """Put the scenery of a map right; ``(swapped, columns seen to)``."""
     m = h4map.parse(path)
     objs, sh = m["objects"], _Shapes(knowledge)
     raws: list = [bytes(m["data"][o["start"]:o["end"]]) for o in objs]
-    wrong, lonely = misfits(m, knowledge), lone_columns(m)
-    if not wrong and not lonely:
+    wrong, stray = misfits(m, knowledge), stray_columns(m, knowledge)
+    if not wrong and not stray:
         return 0, 0
     rng = random.Random(len(objs))
     walk, kind = _terrain(m, sh)
@@ -186,27 +247,26 @@ def settle(path: str, catalog, knowledge, pair: bool = True) -> tuple[int, int]:
 
     for i, terrain in wrong:
         swapped += swap(i, terrain) or pieces(i, terrain)
-    if lonely:
-        solid = _solid(m, sh)
-        taken = [set() for _ in walk]
-        doors = [set() for _ in walk]
-        for o in objs:
-            if o["type"] in ("system_object", "deletion_marker"):
-                continue
-            taken[o["level"]].update(sh.full(o, o["x"], o["y"]))
-            if has_door(o):
-                for side in door_sides(o, sh):
-                    doors[o["level"]].update(side)
-        for i in lonely:
+    if stray:
+        site = _Site(m, knowledge)
+        pairs = [(o["level"], o["x"], o["y"]) for i, o in enumerate(objs)
+                 if (o.get("model") or "").lower().startswith("columns.") and i not in stray]
+        done: set = set()
+        for i in stray:
             o = objs[i]
-            lv = o["level"]
-            ground = {c for c in walk[lv] if not solid[lv].get(c)}
-            c = _partner(m, sh, ground, taken[lv], doors[lv], o) if pair else None
-            if c:
-                raws.append(patch_position(raws[i], *c, lv))
-                solid[lv][c].add(-1)
-                taken[lv].add(c)
-            else:
-                swap(i, kind[(lv, o["x"], o["y"])])
+            here = (o["level"], o["x"], o["y"])
+            swap(i, kind[here])            # a rock or a tree keeps its tile shut
+            if i in done:
+                continue
+            # The two of a pair move together.
+            done.update(j for j in stray if objs[j]["model"] == o["model"]
+                        and objs[j]["level"] == o["level"]
+                        and _across(objs[j]["x"] - o["x"], objs[j]["y"] - o["y"]))
+            spot = site.frame(here, pairs)
+            for lv, x, y in spot or ():
+                raws.append(patch_position(bytes(m["data"][o["start"]:o["end"]]), x, y, lv))
+                site.solid[lv][(x, y)].add(-1)
+                site.taken.add((lv, x, y))
+                pairs.append((lv, x, y))
     _write(path, m, [r for r in raws if r is not None])
-    return swapped, len(lonely)
+    return swapped, len(stray)

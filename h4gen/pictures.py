@@ -17,12 +17,13 @@ import struct
 import zlib
 from pathlib import Path
 
-ARCHIVES = ("storm_override.h4r", "updates.h4r", "storm.h4r", "heroes4.h4r")
+# The second expansion first: only its files have the right pictures of its own
+# creatures; those of the older files show another creature in their place.
+ARCHIVES = ("x2_override.h4r", "x2.h4r", "storm_override.h4r", "updates.h4r", "storm.h4r",
+            "heroes4.h4r")
 LAYER = b"\x00\x01\x01\x00"
 # Buildings that look unfinished without their fire or light.
 LIVELY = ("sun_temple", "point of power")
-# Creatures the game has no round icon of: they are cut from the map.
-FROM_MAP = ("catapult", "frenzied gnasher", "mega dragon")
 
 
 def _index(path: Path) -> dict[str, tuple[str, int, int]]:
@@ -222,10 +223,12 @@ class Pictures:
         return self._made[key]
 
     def creature(self, name: str, side: int = 52) -> bytes | None:
-        if name in FROM_MAP:
-            return self.png(f"actor_sequence.{name}.wait.e.h4d", None, side)
         size = 52 if side <= 52 else 82
         return self.png(f"layers.icons.creatures.{size}.h4d", name, side)
+
+    def emblem(self, name: str, side: int = 32) -> bytes | None:
+        """The sign of a faction, of a team (``team_1``) or of a random choice."""
+        return self.png(f"layers.icons.flags.{38 if side <= 34 else 55}.h4d", name, side)
 
     def hut(self, model: str, side: int = 96) -> bytes | None:
         """A seer's hut by its model, as in the catalogue."""

@@ -63,11 +63,12 @@ WATER_LABELS = {
     "normal": ("Normal", "Normalna"),
     "islands": ("Islands", "Wyspy"),
 }
+MAX_HERO_LEVEL = 20
 GENERATOR_MODES = ("balanced", "fun", "random")
 MODE_LABELS = {
-    "random": ("Random", "Losowy"),
-    "balanced": ("Balanced", "Zbalansowany"),
-    "fun": ("Rich", "Bogaty"),
+    "random": ("Random", "Losowe"),
+    "balanced": ("Normal", "Zwykłe"),
+    "fun": ("Rich", "Duże"),
 }
 # Every switch has three states: the feature is on, off, or left to chance.
 # What a hut may hold (a fight or a task to do once, or a service on every
@@ -196,7 +197,7 @@ class GenerationConfig:
     biome: str = "random"               # the one biome, or "random"
 
     # players / teams
-    player_count: Any = None            # None = random 1..6
+    player_count: Any = None            # 2-6, None = random
     human_count: Any = None             # None = random
     faction_mode: str = "random_town"   # random_town / concrete / random
     ffa: Any = True                     # True / False (see teams) / "random"
@@ -211,7 +212,7 @@ class GenerationConfig:
 
     # content
     town_count: Any = 1                 # towns per player (int or "random")
-    hero_level_mode: str = "fixed"      # fixed (level 1) / veteran (3-6) / random, same for all
+    hero_level: Any = 1                 # 1-20 or "random" (1-6), the same for all
     generator_mode: str = "balanced"    # balanced / fun / random
     events: Any = "yes"                 # yes / no / random
     mission_huts: Any = "yes"           # yes / no / random
@@ -249,6 +250,8 @@ class GenerationConfig:
     def from_dict(cls, data: dict) -> "GenerationConfig":
         data = dict(data or {})
         raw_players = data.pop("players", []) or []
+        if "hero_level" not in data and data.get("hero_level_mode") in ("veteran", "random"):
+            data["hero_level"] = "random"      # settings saved by older versions
         known = {f.name for f in fields(cls)}
         cfg = cls(**{k: v for k, v in data.items() if k in known})
         cfg.players = [PlayerConfig.from_dict(p) for p in raw_players]
@@ -310,13 +313,17 @@ class GenerationConfig:
                     errors.append("water_percent must be between 0 and 100")
             except (TypeError, ValueError):
                 errors.append("water_percent must be a number or 'random'")
-        if self.hero_level_mode not in ("fixed", "veteran", "random"):
-            errors.append(f"unknown hero level mode: {self.hero_level_mode!r}")
+        if self.hero_level != "random":
+            try:
+                if not 1 <= int(self.hero_level) <= MAX_HERO_LEVEL:
+                    errors.append(f"hero_level must be between 1 and {MAX_HERO_LEVEL}")
+            except (TypeError, ValueError):
+                errors.append("hero_level must be a number or 'random'")
         if self.player_count is not None:
             try:
                 n = int(self.player_count)
-                if not 1 <= n <= 6:
-                    errors.append("player_count must be between 1 and 6")
+                if not 2 <= n <= 6:
+                    errors.append("player_count must be between 2 and 6")
             except (TypeError, ValueError):
                 errors.append("player_count must be a number")
         if self.human_count is not None:
@@ -457,10 +464,8 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     single_hero = rolled["single_hero"] and not arena_mode
 
     hero_level = 1
-    if cfg.hero_level_mode == "random" and not arena_mode:
-        hero_level = rng.randint(1, 6)
-    elif cfg.hero_level_mode == "veteran" and not arena_mode:
-        hero_level = rng.randint(3, 6)
+    if not arena_mode:
+        hero_level = rng.randint(1, 6) if cfg.hero_level == "random" else int(cfg.hero_level)
 
     arena_water = False
     arena_extra: list[str] = []
@@ -515,14 +520,8 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
 
         player_count = cfg.player_count
         if player_count is None:
-            if single_hero:
-                player_count = rng.randint(2, min(6, {76: 4, 152: 6, 228: 6, 304: 6}[size]))
-            else:
-                player_count = rng.randint(
-                    1, min(6, {76: 4, 152: 6, 228: 6, 304: 6}[size]))
-        player_count = max(1, min(6, int(player_count)))
-        if single_hero:
-            player_count = max(2, player_count)
+            player_count = rng.randint(2, 4 if size <= 76 else 6)
+        player_count = max(2, min(6, int(player_count)))
         human_count = cfg.human_count
         if human_count is None:
             human_count = 1

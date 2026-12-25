@@ -59,7 +59,7 @@ from .objects import (
 )
 from .placement import (Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours,
                         random_monster_raw)
-from .world import (FACTION_BIOMES, LayoutPlan, World, build_passages, build_surface, build_underground,
+from .world import (FACTION_BIOMES, LayoutPlan, World, build_passages, build_surface, build_underground, curve, disc,
                     shortest_path)
 from .h4map import pi16
 
@@ -2160,14 +2160,8 @@ def _carve_chamber(b: Builder, c):
     if best is None or best[0] > 24:
         return None
     _, target, zone = best
-    path = []
-    p = c
-    while p != target and len(path) < 60:
-        p = (p[0] + (target[0] > p[0]) - (target[0] < p[0]),
-             p[1] + (target[1] > p[1]) - (target[1] < p[1]))
-        path.append(p)
-        path.append((p[0] + 1, p[1]))
-    cells = [q for q in room + path if q in w.cell_set and w.rock[1][q]
+    path = [q for x, y, _ in curve(c, target, b.rng, 0.15) for q in disc(w, x, y, 1.5)]
+    cells = [q for q in dict.fromkeys(room + path) if q in w.cell_set and w.rock[1][q]
              and q not in w.border[1]]
     terrain = w.terrain[1][target]
     changed = []
