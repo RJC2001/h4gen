@@ -121,7 +121,8 @@ not require Python.
   learned from the maps shipped with the game, so biome borders blend like in
   hand-made maps. Mountains, forests and farms grow in groups, walls only
   appear with a garrison, and the underground uses both kinds of cave walls;
-  caverns are always separated by cave rock and joined only by tunnels.
+  caverns are always separated by cave rock and joined only by tunnels, and
+  every edge of the rock carries a wall piece, as in the original maps.
 - Subterranean gates always come in pairs: the gate down stands exactly above
   the gate up.
 - PL/EN interface using the game's own terminology; settings and custom

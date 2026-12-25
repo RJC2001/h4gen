@@ -29,6 +29,7 @@ from .heroes import load_heroes
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
 from .knowledge import Knowledge, load_knowledge
 from .arena import arena_army, hero_classes
+from .cavewalls import build_cave_walls
 from .passages import clear_passages
 from .startsafety import clear_starts
 from .objects import (
@@ -1211,6 +1212,8 @@ def _generate(
         open_pockets(output_path, knowledge)
     # Then no monster may stand within a few steps of a player's start.
     clear_starts(output_path, knowledge)
+    # A cave ends in a wall, not in a bare black edge.
+    build_cave_walls(output_path)
     step("done")
     return GenerationResult(
         path=output_path, seed=rc.seed, size=rc.size, levels=rc.levels,

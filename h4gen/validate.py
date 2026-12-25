@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from . import h4map
+from .cavewalls import bare_edges
 from .data import Template
 from .placement import is_water_model
 from .terrain import TerrainMap
@@ -74,6 +75,10 @@ def validate_map(path: str) -> list[str]:
     rock = sum(1 for t in m["tiles"][:surface] if t["rock"])
     if rock:
         issues.append(f"{rock} cave rock tiles on the surface (black holes)")
+
+    bare = bare_edges(m)
+    if bare:
+        issues.append(f"{bare} cave edges without a wall (bare black edges)")
 
     grid = grid_from_map(m)
     for level in range(m["levels"]):
