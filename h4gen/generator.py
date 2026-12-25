@@ -104,7 +104,8 @@ ARTIFACT_VALUE = {"item": 0.6, "treasure": 1.0, "minor": 1.3, "major": 1.8, "rel
 # Approximate weekly growth of a creature of each level (HoMM IV dwellings)
 # and how many weeks of it an ordinary guard of that level holds.
 CREATURE_GROWTH = {1: 12, 2: 6, 3: 3, 4: 1.2}
-GUARD_WEEKS = {1: 2.0, 2: 2.0, 3: 2.5, 4: 3.0}
+# (measured against the guards of the maps that come with the game)
+GUARD_WEEKS = {1: 4.0, 2: 4.0, 3: 3.5, 4: 4.2}
 DWELLING_NAME_FIX = {"saytr": "satyr", "devil": "archdevil", "angel": "archangel"}
 
 VISITABLE_TYPES = (
@@ -1608,7 +1609,7 @@ def _fortify(b: Builder, passages, zones) -> None:
         stacks = []
         for lvl in {1: (1, 1, 2), 2: (2, 2, 1), 3: (3, 2, 2), 4: (4, 3, 3)}[tier]:
             kind = rng.choice([k for k in levels[lvl - 1] if k not in extras.SEA_CREATURES])
-            weeks = rng.uniform(3.0, 4.0) * b.rc.monster_strength
+            weeks = rng.uniform(4.5, 6.0) * b.rc.monster_strength
             stacks.append((kind, extras.even_count(b, kind, CREATURE_GROWTH[lvl] * weeks)))
         # Some garrisons of the original maps leave the numbers blank (0):
         # the game then draws them when the map starts.

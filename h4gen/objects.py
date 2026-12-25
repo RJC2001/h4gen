@@ -700,30 +700,51 @@ def mission_reward(category: str, worth: int, reward: tuple[int, int],
 
 
 # Who guards whom in the mission huts, as in the creature banks of Heroes III:
-# creatures of one faction keep better ones of the same faction, usually one or
-# two levels up.  Undead and demons never mix.  The reward is always of level 3
-# or 4 with one exception: peasants earn gold, so crusaders guard them like a
-# mine.
+# creatures of one faction keep better ones of the same faction that share
+# something with them: flyers keep flyers, casters casters, shooters shooters,
+# machines machines.  Six pairs for each faction; death has three of undead
+# and three of demons, which never mix.  Two pairs go the other
+# way: peasants earn gold, so crusaders guard them like a mine, and a sea
+# monster holds mermaids captive.
 MISSION_PAIRS = {
-    "life": (("ballista", "catapult"), ("crusader", "peasant"), ("crusader", "champion"),
-             ("monk", "archangel"), ("squire", "crusader"), ("pikeman", "monk")),
-    "order": (("halfling", "titan"), ("mage", "evil sorceress"), ("gold golem", "dragon golem"),
-              ("gold golem", "naga"), ("mage", "genie"), ("dwarf", "naga")),
-    "nature": (("fire elemental", "phoenix"), ("sprite", "unicorn"), ("unicorn", "faerie dragon"),
-               ("waspwort", "mantis"), ("wolf", "griffin"), ("elf", "unicorn")),
-    "chaos": (("minotaur", "black dragon"), ("medusa", "hydra"), ("beholder", "nightmare"),
-              ("troglodyte", "efreet"), ("efreet", "black dragon"), ("nightmare", "hydra")),
-    "death": (("skeleton", "vampire"), ("zombie", "vampire"), ("mummy", "bone dragon"),
-              ("vampire", "bone dragon"), ("vampire", "dark champion"), ("ghost", "vampire")),
-    "death_demon": (("imp", "ice demon"), ("cerberus", "archdevil"), ("ice demon", "archdevil"),
-                    ("cerberus", "venom spawn"), ("gargoyle", "gargantuan")),
-    "might": (("harpy", "thunderbird"), ("cyclops", "behemoth"), ("nomad", "cyclops"),
-              ("centaur", "ogre mage"), ("ogre mage", "frenzied gnasher"),
-              ("berserker", "cyclops")),
-    # Looks decide in two huts: a dragon's cave and a boat at sea.
-    "cave": (("goblin knight", "mega dragon"), ("minotaur", "black dragon"),
-             ("efreet", "black dragon")),
-    "sea": (("mermaid", "sea monster"),),
+    "life": (("ballista", "catapult"),           # war machines
+             ("crossbowman", "monk"),            # shooters
+             ("squire", "crusader"),             # a squire serves a knight
+             ("crusader", "champion"),           # knights
+             ("monk", "archangel"),              # servants of heaven
+             ("crusader", "peasant")),           # protectors
+    "order": (("mage", "genie"),                 # casters
+              ("genie", "evil sorceress"),       # casters
+              ("dwarf", "gold golem"),           # makers, both resist magic
+              ("gold golem", "dragon golem"),    # golems
+              ("gold golem", "naga"),            # guards of treasuries
+              ("naga", "titan")),                # the strongest in melee
+    "nature": (("wolf", "white tiger"),          # predators
+               ("elf", "unicorn"),               # the forest folk
+               ("waspwort", "mantis"),           # plants and insects
+               ("fire elemental", "phoenix"),    # fire
+               ("earth elemental", "gargantuan"),  # earth
+               ("griffin", "faerie dragon")),    # flyers
+    "chaos": (("orc", "medusa"),                 # shooters
+              ("minotaur", "goblin knight"),     # heavy infantry
+              ("beholder", "nightmare"),         # casters
+              ("troll", "hydra"),                # beasts hard to kill
+              ("efreet", "black dragon"),        # flyers of fire
+              ("black dragon", "mega dragon")),  # dragons
+    "death": (("ghost", "vampire"),              # flyers draining life
+              ("zombie", "mummy"),               # walking corpses
+              ("vampire", "bone dragon")),       # flying undead
+    "death_demon": (("imp", "gargoyle"),         # flyers
+                    ("cerberus", "ice demon"),   # infantry of hell
+                    ("ice demon", "archdevil")),  # demons
+    "might": (("harpy", "thunderbird"),          # flyers
+              ("centaur", "cyclops"),            # they throw spears and rocks
+              ("centaur", "nomad"),              # riders
+              ("berserker", "ogre mage"),        # bloodlust
+              ("cyclops", "frenzied gnasher"),   # shooters
+              ("ogre mage", "behemoth")),        # giants
+    # The hut at sea: all there is are three swimmers.
+    "sea": (("pirate", "mermaid"), ("mermaid", "sea monster"), ("sea monster", "mermaid")),
 }
 
 # Which seer-hut models fit which surface terrain, and which faction the hut
@@ -768,7 +789,9 @@ MISSION_HUT_FACTIONS = {
 
 
 # Guards of a mission are this many times as strong as what they keep.
-MISSION_EDGE = 2.0
+MISSION_EDGE = 4.0
+# One size of a reward, as a part of the week's growth of its level.
+MISSION_PART = {1: 1.0, 2: 0.5, 3: 0.6, 4: 0.5}
 
 
 def mission_guard_army(group: str, strength: float, rng: random.Random, stats: dict,
@@ -788,20 +811,15 @@ def mission_guard_army(group: str, strength: float, rng: random.Random, stats: d
     size = rng.choices((1, 2, 3, 4), (4, 3, 2, 1))[0]
     hard = max(0.85, min(1.6, strength))
     if r["level"] < g["level"]:
-        guards = size * g["growth"]
+        guards = 2 * size * g["growth"]
         count = max(5, round(guards * g["power"] / r["power"] / MISSION_EDGE / 5) * 5)
         total = math.ceil(guards * hard)
     else:
-        if prize == "mega dragon":
-            size = 1
-        # Two or three of level 3 for every one of level 4.
-        unit = max(1, r["growth"] // 2 if r["level"] != 3 else math.ceil(r["growth"] * 0.6))
+        # Two levels up it is a smaller part, or the guards run into hundreds.
+        part = MISSION_PART[r["level"]] if r["level"] - g["level"] < 2 else 0.4
+        unit = max(1, int(r["growth"] * part))
         need = max(MISSION_EDGE * r["power"] / g["power"], r["exp"] / g["exp"] / 0.75) * hard
-        while size > 1 and size * unit * need > 240:
-            size -= 1
         count = size * unit
-        while count > 1 and count * need > 240:
-            count -= 1
         total = max(6, math.ceil(count * need))
     parts = 1 if total < 12 else 3 if total < 60 else 5
     kind = CREATURE_NAMES.index(guard)
@@ -822,13 +840,11 @@ def _hut_keyword(model: str) -> str | None:
 def mission_hut_faction(model: str, rng: random.Random) -> str:
     """The faction a hut belongs to, based on its visual style."""
     keyword = _hut_keyword(model)
-    if keyword == "cave":
-        return "cave"
     if "houseboat" in (model or "").lower():
         return "sea"
     faction = MISSION_HUT_FACTIONS.get(keyword or "", "life")
-    if faction == "death" and rng.random() < 0.35:
-        # Some ruined huts hide demons instead of undead; never both.
+    if faction == "death" and rng.random() < 0.5:
+        # Half of these huts hide demons instead of undead; never both.
         return "death_demon"
     return faction
 

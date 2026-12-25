@@ -168,7 +168,7 @@ def _hunt(b, zone) -> str | None:
     var = f"H4GenHunt{b.var_index}"
     level = b.rng.choice((2, 3))
     kind = b.rng.choice(creatures_of_level(level))
-    count = max(2, even_count(b, kind, {2: 16, 3: 8}[level] * max(0.5, b.rc.monster_strength)))
+    count = max(2, even_count(b, kind, {2: 28, 3: 13}[level] * max(0.5, b.rc.monster_strength)))
     raw = make_mission_guard(spot[0], spot[1], zone.level, [(kind, count)], var,
                              won_text=names.find_texts(b.rc.language)["band"])
     b.occ.put_raw(raw, "__army__", "quest band", spot[0], spot[1], zone.level,
@@ -362,9 +362,9 @@ def sea_army(b, cell, level: int = 1) -> None:
     pool = {1: ("pirate",), 2: ("mermaid", "pirate"), 3: ("mermaid", "pirate", "sea monster")}[level]
     name = rng.choice(pool)
     kind = CREATURE_NAMES.index(name)
-    # As strong as 5, 14 or 28 mermaids, whoever they are.
+    # As strong as 8, 22 or 42 mermaids, whoever they are.
     stats = creature_stats(b)
-    size = {1: 5, 2: 14, 3: 28}[level] * stats["mermaid"]["power"] / stats[name]["power"]
+    size = {1: 8, 2: 22, 3: 42}[level] * stats["mermaid"]["power"] / stats[name]["power"]
     count = max(1, round(size * b.rc.monster_strength * rng.uniform(0.8, 1.2)))
     raw = make_army_object(cell[0], cell[1], 0, NEUTRAL, [(kind, count)], boat=boat_for([kind]))
     b.occ.put_raw(raw, "__army__", "sea monsters", cell[0], cell[1], 0, blocking=False, keep=True)
@@ -475,7 +475,7 @@ def mission_hut(b, tmpl) -> bytes:
     artifacts = sorted({t.artifact_id for t in b.cat.of_type("artifact")
                         if t.artifact_id is not None and t.artifact_id not in SCROLL_ARTIFACTS
                         and t.major != "grail" and (t.artifact_level or "").lower() ==
-                        ("major" if worth > 1500 else "minor")})
+                        ("major" if worth > 3000 else "minor")})
     category = rng.choices(("units", "artifact", "resources", "experience"),
                            (7, 1 if artifacts else 0, 1, 1))[0]
     texts = names.mission_texts(lang, creature_label(army[0][0], lang),
@@ -520,7 +520,9 @@ def _hireling(b, tmpl) -> str:
         return "mega dragon"
     faction = mission_hut_faction(tmpl.model, b.rng)
     if faction == "death_demon":
-        return b.rng.choice(("imp", "cerberus", "venom spawn", "archdevil"))
+        return b.rng.choice(("ice demon", "venom spawn", "archdevil"))
+    if faction == "death":
+        return b.rng.choice(("vampire", "bone dragon", "dark champion"))
     levels = CREATURES_BY_FACTION_LEVEL[faction]
     return CREATURE_NAMES[b.rng.choice([k for k in (*levels[2], *levels[3])
                                         if k not in SEA_CREATURES])]
@@ -880,7 +882,7 @@ def neutral_hero(b, zones) -> bool:
     for level in (1, 2, 3):
         pool = [k for k in CREATURES_BY_FACTION_LEVEL[faction][level - 1] if k not in SEA_CREATURES]
         kind = rng.choice(pool)
-        stacks.append((kind, even_count(b, kind, CREATURE_GROWTH[level] * 2.5 * b.rc.monster_strength)))
+        stacks.append((kind, even_count(b, kind, CREATURE_GROWTH[level] * 4.0 * b.rc.monster_strength)))
     raw = make_army_object(spot[0], spot[1], 0, NEUTRAL, stacks, hero_raw=hero)
     b.occ.put_raw(raw, "__army__", "neutral hero", spot[0], spot[1], 0, blocking=False, keep=True)
     b.guard_spots.append((spot[0], spot[1], 0))
