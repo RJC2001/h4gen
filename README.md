@@ -162,11 +162,11 @@ informacji*, a potem *Uruchom mimo to*.
   in a boat of their faction.
 - Subterranean gates always come in pairs: the gate down stands exactly above
   the gate up.
-- PL/EN interface using the game's own terminology; settings and custom
-  templates are persisted between sessions.
+- PL/EN interface using the game's own terminology; settings, the
+  volume of the clicks and custom templates are persisted between sessions.
 - Normal resizable window opened maximized (Esc closes). Generation shows a
-  preview first; the map is written only when the player chooses Save, or
-  deleted on Discard. The preview can be hidden so generation does not spoil
+  preview first; the map is written only when the player chooses Save;
+  generating again or closing the window drops it. The preview can be hidden so generation does not spoil
   the map. The default output folder is the game's `maps` folder;
   if that folder is not writable, h4gen falls back to `%LOCALAPPDATA%\h4gen`.
   Paths are displayed in normal Windows form.

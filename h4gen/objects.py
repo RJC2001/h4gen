@@ -762,51 +762,49 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 # the creatures they keep.  The look of the hut suits the guards, who are at
 # home there; their captives may come from anywhere.  The two are close kin
 # (beast and beast, archer and archer), whatever their factions.  A creature is
-# in one pair only, as a guard or as a captive, and a pair in one hut only.
+# in one pair only, as a guard or as a captive, and a pair in one hut only.  Some
+# huts suit many guards and some just one: nobody is there to make up the number.
 # The guards can also be hired where they live, while captives have to be won.
 # ``loners`` have no match: they are only for hire.
 MISSION_HUTS = {
-    "igloo": dict(                                  # snow and mountains
-        fights=(("white tiger", "frenzied gnasher"), ("dwarf", "halfling")),
-        loners=("berserker", "wolf")),
-    "mushroom": dict(                               # little folk and insects
-        fights=(("leprechaun", "satyr"), ("waspwort", "mantis"))),
-    "desolate": dict(                               # living stone and metal
-        fights=(("gargoyle", "earth elemental"), ("gold golem", "dragon golem"))),
-    "obsidian": dict(                               # fire and hell
-        fights=(("imp", "ice demon"), ("fire elemental", "phoenix")),
-        loners=("efreet",)),
-    "farmhouse": dict(                              # a stable
-        fights=(("nomad", "nightmare"), ("unicorn", "faerie dragon"))),
-    "normalhouse": dict(                            # soldiers
-        fights=(("squire", "pikeman"), ("crusader", "champion"))),
-    "house": dict(                                  # a village and its robbers
-        fights=(("bandit", "peasant"), ("ballista", "catapult"))),
-    "dillapidated house": dict(                     # the undead
-        fights=(("zombie", "mummy"), ("vampire", "bone dragon"))),
-    "mansion": dict(                                # a haunted manor, dark knights
-        fights=(("skeleton", "ghost"), ("goblin knight", "dark champion"))),
-    "shop": dict(                                   # a mage's tower, archers
-        fights=(("crossbowman", "elf"), ("mage", "evil sorceress"))),
+    "igloo": dict(                                  # the frozen north
+        fights=(("white tiger", "frenzied gnasher"),), loners=("berserker",)),
+    "mushroom": dict(                               # the enchanted wood
+        fights=(("leprechaun", "satyr"), ("sprite", "air elemental"),
+                ("waspwort", "mantis"), ("unicorn", "faerie dragon"))),
+    "desolate": dict(                               # rocks: living stone, nests, miners
+        fights=(("gargoyle", "earth elemental"), ("griffin", "thunderbird")),
+        loners=("dwarf", "harpy")),
+    "obsidian": dict(                               # hell
+        fights=(("imp", "ice demon"), ("cerberus", "archdevil")), loners=("efreet",)),
+    "farmhouse": dict(                              # small folk who till the land
+        fights=(("halfling", "peasant"),)),
+    "normalhouse": dict(                            # hunters
+        fights=(("crossbowman", "elf"),), loners=("wolf",)),
+    "house": dict(                                  # simple soldiers
+        fights=(("squire", "pikeman"),)),
+    "dillapidated house": dict(                     # robbers and the restless dead
+        fights=(("skeleton", "ghost"), ("zombie", "mummy")), loners=("bandit",)),
+    "mansion": dict(                                # lords
+        fights=(("crusader", "champion"), ("vampire", "bone dragon"))),
+    "shop": dict(                                   # an inn: riders and a siege crew
+        fights=(("nomad", "nightmare"), ("ballista", "catapult"))),
     "cave": dict(                                   # dragons and what shuns the light
         fights=(("black dragon", "mega dragon"), ("troglodyte", "beholder"),
                 ("venom spawn", "hydra"))),
-    "earthy": dict(                                 # half beasts and giants
-        fights=(("centaur", "minotaur"), ("cyclops", "gargantuan")),
-        loners=("harpy",)),
-    "bone": dict(                                   # man-eaters
-        fights=(("orc", "troll"), ("ogre mage", "behemoth"))),
-    "evil temple": dict(                            # demons and snake women
-        fights=(("cerberus", "archdevil"), ("medusa", "naga"))),
-    "sun_temple": dict(                             # wings and the sky
-        fights=(("monk", "archangel"), ("griffin", "thunderbird"))),
-    "point of power": dict(                         # pure magic
-        fights=(("sprite", "air elemental"), ("genie", "titan"))),
+    "earthy": dict(                                 # tribes
+        fights=(("centaur", "minotaur"), ("orc", "troll"))),
+    "bone": dict(                                   # man-eating giants
+        fights=(("ogre mage", "behemoth"), ("cyclops", "gargantuan"))),
+    "evil temple": dict(                            # snake women and dark knights
+        fights=(("medusa", "naga"), ("goblin knight", "dark champion"))),
+    "sun_temple": dict(                             # holy men and the fire of the sun
+        fights=(("monk", "archangel"), ("fire elemental", "phoenix"))),
+    "point of power": dict(                         # a mage's tower and what mages make
+        fights=(("mage", "evil sorceress"), ("genie", "titan"), ("gold golem", "dragon golem"))),
     "houseboat": dict(                              # the hut at sea
         fights=(("pirate", "mermaid"), ("water elemental", "sea monster"))),
 }
-# Weak creatures are hired for several weeks at once, or it is not worth the way.
-HIRE_WEEKS = {1: 4, 2: 2}
 
 
 def hut_hires(hut: str) -> tuple[str, ...]:
@@ -847,16 +845,19 @@ MISSION_PART = {1: 1.0, 2: 0.5, 3: 0.6, 4: 0.5}
 
 
 def mission_guard_army(hut: str, strength: float, rng: random.Random, stats: dict,
-                       skip: tuple = ()) -> tuple[list[tuple[int, int]], tuple[int, int], int]:
+                       skip: tuple = ()) -> tuple[list[tuple[int, int]], tuple[int, int], int] | None:
     """``(guard stacks, (reward creature, count), guards' experience)``.
 
     Creatures are weighed by their power (see ``load_creature_stats``), not by
     hit points alone; the guards are counted from the reward.  Like in Heroes
-    III there are four sizes.  ``skip`` names rewards not to be given.
+    III there are four sizes.  ``skip`` names rewards not to be given;
+    nothing if no other is left.
     """
     from .data import CREATURE_NAMES
-    pairs = MISSION_HUTS[hut]["fights"]
-    guard, prize = pick_outsiders(rng, [p for p in pairs if p[1] not in skip], lambda p: p[1])
+    pairs = [p for p in MISSION_HUTS[hut]["fights"] if p[1] not in skip]
+    if not pairs:
+        return None
+    guard, prize = pick_outsiders(rng, pairs, lambda p: p[1])
     g = stats[guard]
     total, count = fight_size(guard, prize, rng.choices((1, 2, 3, 4), (4, 3, 2, 1))[0],
                               strength, stats)

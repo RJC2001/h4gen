@@ -16,13 +16,13 @@ from .objects import MISSION_HUT_TERRAINS, MISSION_HUTS, fight_size, hut_hires
 
 HUT_NAMES = {
     "igloo": ("Igloo", "Igloo"), "mushroom": ("Giant mushroom", "Wielki grzyb"),
-    "desolate": ("Crystal rock", "Skała z kryształami"), "obsidian": ("Obsidian rock", "Obsydianowa skała"),
-    "farmhouse": ("Farm", "Gospodarstwo"), "normalhouse": ("Cottage with a chimney", "Domek z kominem"),
-    "house": ("Cottage", "Domek"), "dillapidated house": ("Ruined cottage", "Zrujnowany domek"),
-    "mansion": ("Mansion", "Dwór"), "shop": ("Tall house", "Piętrowy dom"), "cave": ("Cave", "Jaskinia"),
-    "earthy": ("Clay hut under leaves", "Gliniana chata pod liśćmi"), "bone": ("Bone hut", "Chata z kości"),
+    "desolate": ("Rock hermitage", "Skalna pustelnia"), "obsidian": ("Obsidian rock", "Obsydianowa skała"),
+    "farmhouse": ("Farm", "Gospodarstwo"), "normalhouse": ("Forester's lodge", "Leśniczówka"),
+    "house": ("Cottage", "Chałupa"), "dillapidated house": ("Ruin", "Rudera"),
+    "mansion": ("Mansion", "Dwór"), "shop": ("Inn", "Zajazd"), "cave": ("Cave", "Jaskinia"),
+    "earthy": ("Mud hut", "Lepianka"), "bone": ("Bone lair", "Kościane leże"),
     "evil temple": ("Dark temple", "Mroczna świątynia"), "sun_temple": ("Sun temple", "Świątynia słońca"),
-    "point of power": ("Tower of light", "Wieża światła"), "houseboat": ("Houseboat", "Chata na wodzie"),
+    "point of power": ("Mage's tower", "Wieża maga"), "houseboat": ("House on the water", "Dom na wodzie"),
 }
 GROUNDS = {1: "biome_grass", 2: "biome_rough", 3: "biome_swamp", 4: "biome_volcanic",
            5: "biome_snow", 6: "biome_sand", 7: "biome_dirt", 8: "level_underground"}
@@ -41,8 +41,8 @@ SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch,
     ("reward_resources", "nobility", "mining"),
     ("reward_experience", "nature", "meditation"),
     ("reward_bonus", "combat", "toughness"),
-    ("rules", "order", "order"),
 )}
+RULES = "adv_object.artifacts.tomes-books-manuals.parchment.h4d"     # lies open among the huts
 MATERIALS = ("gold", "wood", "ore", "crystal", "sulfur", "mercury", "gems")
 
 
@@ -69,7 +69,7 @@ def hires(hut: str, stats: dict, costs: dict) -> list[tuple[str, int, dict[int, 
         if name not in costs or name not in stats:
             out.append((name, 0, {}, 7))
             continue
-        count, cost, days = hire_group(name, stats[name]["level"], costs)
+        count, cost, days = hire_group(name, costs)
         price = {k: str(v) for k, v in cost.items()}
         price[0] = _span([round(cost.get(0, 0) * fee / 25) * 25 for fee in HIRE_FEE])
         out.append((name, count, price, days))
@@ -111,7 +111,7 @@ class HutGuide(tk.Toplevel):
             tile = tk.Frame(box, bg=PANEL, padx=2, pady=2)
             tile.grid(row=i // 3, column=i % 3, padx=(0, 4), pady=(0, 4), sticky="nsew")
             word = tr(self.language, "guide_all") if look is None else HUT_NAMES[look][_idx(self.language)]
-            image = (self.app.picture("png", *SIGNS["rules"], 52) if look is None else
+            image = (self.app.picture("png", RULES, None, 64) if look is None else
                      self.app.picture("hut", f"seer's hut.{look}", 72))
             face = tk.Label(tile, bg=PANEL, fg=PARCHMENT, cursor="hand2", font=_font(9), wraplength=74)
             if image:
@@ -175,8 +175,7 @@ class HutGuide(tk.Toplevel):
                 words = ttk.Frame(row)
                 words.pack(side="left", padx=(12, 0), fill="x", expand=True)
                 ttk.Label(words, text=tr(self.language, key), style="Heading.TLabel").pack(anchor="w")
-                ttk.Label(words, text=tr(self.language, f"guide_{key}"), wraplength=310,
-                          justify="left").pack(anchor="w")
+                ttk.Label(words, text=tr(self.language, f"guide_{key}")).pack(anchor="w")
 
     def _hut(self, page, look: str):
         lang = self.language
@@ -222,7 +221,7 @@ class HutGuide(tk.Toplevel):
                     text = names.cost_text(lang, {kind: amount})
                 tk.Label(line, text=text, bg=PANEL, fg=PARCHMENT, font=_font(10)).pack(
                     side="left", padx=(4, 0))
-            if days != 7:
+            if count:
                 tk.Label(cost, text=tr(lang, "guide_days").format(days=days), bg=PANEL, fg=MUTED,
                          font=_font(9)).pack(anchor="w")
 

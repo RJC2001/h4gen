@@ -22,7 +22,7 @@ from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS,
                    load_creature_costs, load_creature_stats)
 from .h4map import p16, pi32
 from .objects import (
-    HIRE_WEEKS, MISSION_HUTS, hut_hires, pick_outsiders,
+    MISSION_HUTS, hut_hires, pick_outsiders,
     PANDORA_MODEL, _action_give_artifact, _action_give_creature, _action_give_material,
     _action_inc_exp, _action_text, _if, both, dwelling_visit, give_hero_bonus, has_creatures,
     has_hero, has_level, has_material, has_won, make_army_object, make_event_trigger,
@@ -44,7 +44,8 @@ ARTIFACT_PRICE = {"item": 750, "treasure": 1500, "minor": 3000, "major": 7000, "
 # The game asks as much for a mega dragon as for a black one, though it has
 # 1000 hit points to 400 and is better in attack and defence: twice as much.
 PRICES = {"mega dragon": {0: 16000, 4: 8}}
-# Days a black dragon takes to grow; others come weekly.
+# Nobody hires faster than creatures grow: a week's growth a week, and a black
+# dragon every eight days.
 GROWTH_DAYS = {"black dragon": 8}
 SEA_CREATURES = SWIMMERS
 # Spells the original maps put on scrolls and parchments.
@@ -504,8 +505,10 @@ def _task_prize(b, hut: str, value: float, *, gold: bool = True) -> tuple[list[b
     rng, lang = b.rng, b.rc.language
     value = max(8000, min(40000, value))
     pool = _hut_artifacts(b, "relic" if value >= 16000 else "major")
+    # Only strong captives are a reward for a task: weak ones would be a crowd.
+    strong = sorted(p for _, p in MISSION_HUTS[hut]["fights"] if creature_stats(b)[p]["level"] >= 3)
     kinds = [k for k in _hut_choice(b, b.rc.hut_rewards) if (gold or k != "resources")
-             and (pool or k != "artifact")]
+             and (pool or k != "artifact") and (strong or k != "units")]
     if not kinds:
         return None
     kind = rng.choice(kinds)
@@ -523,10 +526,8 @@ def _task_prize(b, hut: str, value: float, *, gold: bool = True) -> tuple[list[b
     if kind == "bonus":
         bonus = hero_bonus(value, rng)
         return [give_hero_bonus(bonus)], names.bonus_text(lang, bonus), True
-    price = {p: PRICES.get(p, _costs(b)[p][1]).get(0, 2500)
-             for p in sorted(p for _, p in MISSION_HUTS[hut]["fights"])
-             if creature_stats(b)[p]["level"] >= 3}
-    name = pick_outsiders(rng, [p for p in sorted(price) if price[p] <= value * 1.2]
+    price = {p: PRICES.get(p, _costs(b)[p][1]).get(0, 2500) for p in strong}
+    name = pick_outsiders(rng, [p for p in strong if price[p] <= value * 1.2]
                           or [min(price, key=price.get)])
     count, creature = max(1, round(value / price[name])), CREATURE_NAMES.index(name)
     return ([_action_give_creature(0, creature, count)],
@@ -603,11 +604,13 @@ def mission_hut(b, tmpl, zone=None) -> bytes | None:
 def fight_hut(b, tmpl) -> bytes | None:
     """Guards inside who keep something."""
     rng, lang = b.rng, b.rc.language
-    # Nobody fights bandits for peasants who can be hired next door.
+    # Nobody fights halflings for peasants who can be hired next door.
     hired = any((p.model or "").lower() == PEASANT_DWELLING for p in b.occ.objects)
-    army, prize, worth = mission_guard_army(mission_hut_kind(tmpl.model),
-                                            b.rc.monster_strength, rng, creature_stats(b),
-                                            skip=("peasant",) if hired else ())
+    fight = mission_guard_army(mission_hut_kind(tmpl.model), b.rc.monster_strength, rng,
+                               creature_stats(b), skip=("peasant",) if hired else ())
+    if fight is None:
+        return None
+    army, prize, worth = fight
     artifacts = sorted(_hut_artifacts(
         b, "relic" if worth > 8000 else "major" if worth > 2000 else "minor"))
     categories = [k for k in _hut_choice(b, b.rc.hut_rewards) if artifacts or k != "artifact"]
@@ -651,16 +654,15 @@ def _houseboat(b, cells) -> None:
 HIRE_FEE = (1.1, 1.15, 1.2, 1.25, 1.3)
 
 
-def hire_group(creature: str, level: int, costs: dict) -> tuple[int, dict[int, int], int]:
+def hire_group(creature: str, costs: dict) -> tuple[int, dict[int, int], int]:
     """``(how many, {material: amount}, days until the next group)`` at the town price."""
     growth, one = costs.get(creature, (2, {0: 2500}))
-    weeks = HIRE_WEEKS.get(level, 1)
-    return (growth * weeks, {kind: amount * growth * weeks for kind, amount in one.items()},
-            GROWTH_DAYS.get(creature, 7) * weeks)
+    return (growth, {kind: amount * growth for kind, amount in one.items()},
+            GROWTH_DAYS.get(creature, 7))
 
 
 def _hire_hut(b, tmpl, creature: str) -> bytes:
-    count, price, days = hire_group(creature, creature_stats(b)[creature]["level"], _costs(b))
+    count, price, days = hire_group(creature, _costs(b))
     price[0] = round(price.get(0, 0) * b.rng.choice(HIRE_FEE) / 25) * 25
     b.var_index += 1
     kind = CREATURE_NAMES.index(creature)
@@ -679,7 +681,7 @@ def service_hut(b, tmpl) -> tuple[bytes, int] | None:
     b.hut_holds = {"hire" if "shop" not in kinds or (hire and "hire" in kinds) else "shop"}
     if "hire" in b.hut_holds:
         creature = rng.choice(hut_hires(mission_hut_kind(tmpl.model)))
-        return _hire_hut(b, tmpl, creature), 3 if creature_stats(b)[creature]["level"] > 2 else 2
+        return _hire_hut(b, tmpl, creature), min(3, creature_stats(b)[creature]["level"])
     pool = {}
     for t in b.cat.of_type("artifact"):
         level = (t.artifact_level or "").lower()

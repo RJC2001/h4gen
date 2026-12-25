@@ -17,6 +17,8 @@ import struct
 import zlib
 from pathlib import Path
 
+from .sounds import CLICK, as_wave
+
 # The second expansion first: only its files have the right pictures of its own
 # creatures; those of the older files show another creature in their place.
 ARCHIVES = ("x2_override.h4r", "x2.h4r", "storm_override.h4r", "updates.h4r", "storm.h4r",
@@ -229,6 +231,16 @@ class Pictures:
     def emblem(self, name: str, side: int = 32) -> bytes | None:
         """The sign of a faction, of a team (``team_1``) or of a random choice."""
         return self.png(f"layers.icons.flags.{38 if side <= 34 else 55}.h4d", name, side)
+
+    def click(self, volume: int = 100) -> bytes | None:
+        """The sound of the game's buttons as a WAV file."""
+        key = ("click", volume)
+        if key not in self._made:
+            try:
+                self._made[key] = as_wave(self._entry(CLICK), volume)
+            except (KeyError, OSError, EOFError, zlib.error):
+                self._made[key] = None
+        return self._made[key]
 
     def hut(self, model: str, side: int = 96) -> bytes | None:
         """A seer's hut by its model, as in the catalogue."""

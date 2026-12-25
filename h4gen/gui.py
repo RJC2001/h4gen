@@ -5,8 +5,8 @@ from :mod:`h4gen.i18n` and the config label tables.  Switching language rebuilds
 the widgets, so a translated label can never silently become the stored value.
 
 Generation writes a temporary ``.h4c`` and shows it in the preview.  The player
-then explicitly saves it into the game's ``maps`` folder (the default) or
-discards it.
+then explicitly saves it into the game's ``maps`` folder (the default); a map
+not saved goes away with the next one or with the window.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-from . import h4map, preview
+from . import h4map, preview, sounds
 from .arena import EXTRA_OPTIONS, creature_label, creature_pool
 from .config import (
     DIFFICULTY_LABELS,
@@ -68,6 +68,7 @@ GOLD = "#c9a14a"
 GOLD_DARK = "#8a6a2b"
 PARCHMENT = "#e8d9b8"
 MUTED = "#a2906f"
+DEFAULT_VOLUME = 50
 RED = "#a33a30"
 GREEN = "#5f8f4e"
 
@@ -159,7 +160,73 @@ class ScrollFrame(ttk.Frame):
         self.canvas.unbind_all("<MouseWheel>")
 
     def _wheel(self, event):
-        self.canvas.yview_scroll(int(-event.delta / 120), "units")
+        # What fits as a whole stays where it is.
+        if self.inner.winfo_height() > self.canvas.winfo_height():
+            self.canvas.yview_scroll(int(-event.delta / 120), "units")
+
+
+class Speaker(tk.Canvas):
+    """A loudspeaker to click on, crossed out while the sound is off."""
+
+    def __init__(self, master, app: "App", volume: "Volume"):
+        super().__init__(master, width=28, height=24, bg=PANEL_LIGHT, highlightthickness=0, bd=0,
+                         cursor="hand2")
+        self.app, self.volume = app, volume
+        volume.speaker = self
+        self.tip = Tip(self, "")
+        self.bind("<Button-1>", self._toggle, add="+")
+        self.refresh()
+
+    def _toggle(self, _event):
+        self.app.set_sound(not self.app.sound_on())
+        self.refresh()
+        self.volume.refresh()
+
+    def refresh(self):
+        on = self.app.sound_on()
+        self.tip.text = tr(self.app.language, "sound_on" if on else "sound_off")
+        self.delete("all")
+        colour = GOLD if on else MUTED
+        self.create_polygon(5, 9, 9, 9, 14, 4, 14, 20, 9, 15, 5, 15, fill=colour, outline=colour)
+        if on:
+            for r in (3, 7):
+                self.create_arc(14 - r, 12 - r, 14 + r, 12 + r, start=-50, extent=100, style="arc",
+                                outline=colour, width=2)
+        else:
+            self.create_line(17, 8, 24, 16, fill=colour, width=2)
+            self.create_line(24, 8, 17, 16, fill=colour, width=2)
+
+
+class Volume(tk.Canvas):
+    """How loud the clicks are, in steps of five; heard once the mouse lets go."""
+
+    LEFT, LONG = 8, 90                 # where the line begins and how long it is
+
+    def __init__(self, master, app: "App"):
+        super().__init__(master, width=self.LEFT + self.LONG + 50, height=24, bg=BG,
+                         highlightthickness=0, bd=0, cursor="hand2")
+        self.app, self.speaker = app, None
+        self.bind("<Button-1>", self._drag)
+        self.bind("<B1-Motion>", self._drag)
+        self.bind("<ButtonRelease-1>", lambda e: self.app.set_sound(self.app.volume() > 0))
+        self.refresh()
+
+    def _drag(self, event):
+        share = (event.x - self.LEFT) / self.LONG
+        self.app.settings["volume"] = max(0, min(100, round(share * 20) * 5))
+        self.app.settings["sound"] = self.app.volume() > 0
+        self.refresh()
+        self.speaker.refresh()
+
+    def refresh(self):
+        colour, volume = GOLD if self.app.sound_on() else MUTED, self.app.volume()
+        x = self.LEFT + self.LONG * volume / 100
+        self.delete("all")
+        self.create_line(self.LEFT, 12, self.LEFT + self.LONG, 12, fill=PANEL_LIGHT, width=4)
+        self.create_line(self.LEFT, 12, x, 12, fill=colour, width=4)
+        self.create_oval(x - 6, 6, x + 6, 18, fill=colour, outline=colour)
+        self.create_text(self.LEFT + self.LONG + 48, 12, text=f"{volume}%", anchor="e", fill=colour,
+                         font=_font(9))
 
 
 class Tip:
@@ -698,6 +765,7 @@ class App(tk.Tk):
         self._build_ui()
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.bind("<Escape>", lambda e: self.on_close())
+        self.bind_all("<Button-1>", self._on_press, add="+")
         self.after(120, self._poll_queue)
         self.after(400, self._detect_game_async)
         self.after(600, self._start_worker)
@@ -885,6 +953,10 @@ class App(tk.Tk):
         ).pack(side="right", padx=(8, 0))
         ttk.Label(header, text=tr(self.language, "language") + ":",
                   style="Sub.TLabel").pack(side="right")
+        volume = Volume(header, self)
+        volume.pack(side="right", padx=(0, 16))
+        self.speaker = Speaker(header, self, volume)
+        self.speaker.pack(side="right", padx=(0, 6))
 
         body = ttk.Frame(root)
         body.pack(fill="both", expand=True)
@@ -912,9 +984,6 @@ class App(tk.Tk):
         self.save_button = ttk.Button(
             actions, text=tr(self.language, "save"), command=self.save_pending)
         self.save_button.pack(side="left", padx=8)
-        self.discard_button = ttk.Button(
-            actions, text=tr(self.language, "discard"), command=self.discard_pending)
-        self.discard_button.pack(side="left")
         self._sync_action_buttons()
 
         self.progress = ttk.Progressbar(actions, mode="indeterminate", length=180)
@@ -1560,6 +1629,44 @@ class App(tk.Tk):
             return str(color)
         return names[0] if self.language == "en" else names[1]
 
+    # -- sound -------------------------------------------------------------
+    def sound_on(self) -> bool:
+        return bool(self.settings.get("sound", True))
+
+    def volume(self) -> int:
+        """Loudness of the clicks in percent; 100 is how the game has them."""
+        value = self.settings.get("volume", DEFAULT_VOLUME)
+        return max(0, min(100, int(value))) if isinstance(value, (int, float)) else DEFAULT_VOLUME
+
+    def set_sound(self, on: bool):
+        if on and not self.volume():
+            self.settings["volume"] = DEFAULT_VOLUME
+        self.settings["sound"] = on
+        save_json(settings_path(), self.settings)
+        if on:
+            self._click()
+
+    def _on_press(self, event):
+        """Whatever can be clicked shows a hand; the speaker and the volume click by themselves."""
+        widget = event.widget
+        if isinstance(widget, str) or isinstance(widget, (Speaker, Volume)) or not self.sound_on():
+            return
+        try:
+            off = "disabled" in str(widget.cget("state"))
+        except tk.TclError:
+            off = False
+        try:
+            hand = str(widget.cget("cursor")) == "hand2"
+        except tk.TclError:
+            hand = False
+        if not off and (hand or widget.winfo_class() in ("Button", "TButton", "TCheckbutton")):
+            self._click()
+
+    def _click(self):
+        source = self.pictures()
+        if source is not None:
+            sounds.play(source.click(self.volume()))
+
     # -- language / mode --------------------------------------------------
     def _on_language(self):
         code = self._language_var.get()
@@ -1808,7 +1915,6 @@ class App(tk.Tk):
 
         self.generate_button.configure(state="disabled")
         self.save_button.configure(state="disabled")
-        self.discard_button.configure(state="disabled")
         self._show_progress()
         self.status.configure(text=tr(self.language, "generating"))
         self.log(tr(self.language, "generating_status"))
@@ -1931,9 +2037,8 @@ class App(tk.Tk):
         has_map = bool(self.pending_map and Path(self.pending_map).exists())
         state = "normal" if has_map else "disabled"
         self.save_button.configure(state=state)
-        self.discard_button.configure(state=state)
 
-    # -- save / discard ---------------------------------------------------
+    # -- save -------------------------------------------------------------
     def save_pending(self):
         if not self.pending_map or not Path(self.pending_map).exists():
             messagebox.showinfo(tr(self.language, "error"),
@@ -1983,19 +2088,6 @@ class App(tk.Tk):
             pass
         self.pending_map = None
         self._sync_action_buttons()
-
-    def discard_pending(self):
-        if self.pending_map:
-            try:
-                Path(self.pending_map).unlink(missing_ok=True)
-            except Exception:
-                pass
-        self.pending_map = None
-        self.preview_map = None
-        self._sync_action_buttons()
-        self._redraw_preview()
-        self.status.configure(text=tr(self.language, "discarded"))
-        self.log(tr(self.language, "discarded"))
 
     # -- preview ----------------------------------------------------------
     def _on_canvas_size(self, _event=None):
