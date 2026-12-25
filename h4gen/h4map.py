@@ -56,7 +56,7 @@ FACTION_SHORT = {
 HERO_CLASS_NAMES = {
     "knight": ("Knight", "Rycerz"),
     "priest": ("Priest", "Kapłan"),
-    "death_knight": ("Death Knight", "Rycerz Śmierci"),
+    "death_knight": ("Death Knight", "Rycerz śmierci"),
     "necromancer": ("Necromancer", "Nekromanta"),
     "thief": ("Thief", "Złodziej"),
     "sorcerer": ("Sorcerer", "Czarownik"),
@@ -73,7 +73,7 @@ HERO_CLASS_NAMES = {
 TERRAIN_NAMES = {
     0: ("water", "Woda"),
     1: ("grass", "Trawa"),
-    2: ("rough", "Wyboje"),
+    2: ("rough", "Trudny teren"),
     3: ("swamp", "Bagno"),
     4: ("volcanic", "Wulkan"),
     5: ("snow", "Śnieg"),

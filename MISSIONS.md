@@ -1,34 +1,35 @@
-# Misje w chatkach
+# Chaty misji
 
-Wszystko, co generator może wylosować w chatce na mapie. Liczby policzono z kodu
-dla zwykłej siły potworów (1,0) i statystyk stworzeń z gry.
+Wszystko, co generator może wylosować w chacie misji na mapie. Liczby policzono z kodu
+dla zwykłej siły potworów (1,0) i statystyk stworzeń z gry. Nazwy stworzeń, magii i artefaktów są takie jak w Jaskini Behemota.
+Wyjątki: wyglądy chat w pierwszej tabeli i „relikt” (najsilniejsze artefakty) to nazwy opisowe.
 
-## Kiedy pojawia się chatka
+## Kiedy pojawia się chata misji
 
-- Chatki są tylko wtedy, gdy włączona jest opcja **Misje i wydarzenia**.
+- Chaty misji są tylko wtedy, gdy włączona jest opcja **Misje i wydarzenia**.
 - Stoją w neutralnych strefach: jedna na każde 50 pól boku mapy, co najmniej jedna, jeśli jest dla niej strefa.
-- **65%** chatek to misja (walka i jednorazowa nagroda), **35%** to usługa (najem albo sklep).
-- Na większym morzu może stanąć dom na łodzi: pół na pół misja albo najem.
-- Wygląd chatki zależy od terenu, a wygląd decyduje, kto w niej siedzi.
+- **65%** chat to misja (walka i jednorazowa nagroda), **35%** to usługa (najem albo sklep).
+- Na większym morzu może stanąć chata misji na wodzie: pół na pół misja albo najem.
+- Wygląd chaty zależy od terenu, a wygląd decyduje, kto w niej siedzi.
 
-| Chatka | Teren | Kto w środku |
+| Wygląd | Teren | Kto w środku |
 |---|---|---|
 | Igloo | śnieg, lód | Ład |
 | Chata w grzybie | trawa, bagna, ziemia | Natura |
-| Opuszczona chata | wulkan, piasek, pustkowia | Chaos |
-| Obsydianowa chata | wulkan, ziemia, pustkowia | Śmierć (nieumarli), w 35% przypadków demony |
+| Opuszczona chata | wulkan, piasek, trudny teren | Chaos |
+| Obsydianowa chata | wulkan, ziemia, trudny teren | Śmierć (nieumarli), w 35% przypadków demony |
 | Dom na farmie | trawa, ziemia | Życie |
 | Zwykły dom | trawa, piasek, ziemia | Życie |
 | Dom | trawa, piasek, ziemia | Życie |
-| Zrujnowany dom | trawa, pustkowia, ziemia | Śmierć (nieumarli), w 35% przypadków demony |
+| Zrujnowany dom | trawa, trudny teren, ziemia | Śmierć (nieumarli), w 35% przypadków demony |
 | Dwór | trawa, ziemia | Życie |
-| Sklep | trawa, pustkowia, ziemia | Życie |
-| Jaskinia | pustkowia, ziemia, wulkan, podziemia | Jaskinia |
+| Sklep | trawa, trudny teren, ziemia | Życie |
+| Jaskinia | trudny teren, ziemia, wulkan, podziemia | Jaskinia |
 | Ziemianka | ziemia, trawa, piasek | Moc |
 | Chata z kości | wulkan, ziemia, podziemia | Śmierć (nieumarli), w 35% przypadków demony |
 | Mroczna świątynia | wulkan, ziemia, bagna | Chaos |
-| Świątynia słońca | piasek, pustkowia | Ład |
-| Miejsce mocy | trawa, pustkowia, bagna, wulkan, śnieg, piasek, ziemia, lód | Ład |
+| Świątynia słońca | piasek, trudny teren | Ład |
+| Miejsce mocy | trawa, trudny teren, bagna, wulkan, śnieg, piasek, ziemia, lód | Ład |
 
 ## Misja: pokonaj strażników
 
@@ -36,14 +37,14 @@ Przebieg jest zawsze taki sam:
 
 1. *„Wnętrza strzegą: Meduza (42). Walczyć?”* Możesz odmówić i wrócić później.
 2. Po wygranej dostajesz nagrodę. Po przegranej lub ucieczce możesz spróbować jeszcze raz.
-3. Potem chatka jest pusta: *„Wnętrze jest puste. Strażnicy zostali już pokonani.”*
+3. Potem chata jest pusta: *„Wnętrze jest puste. Strażnicy zostali już pokonani.”*
 
 ### Co można dostać
 
 | Nagroda | Szansa | Ile |
 |---|---|---|
 | Stworzenia | 70% | lepsze stworzenia z tej samej pary, tabele niżej |
-| Artefakt | 10% | losowy mniejszy (minor), a przy strażnikach wartych ponad 1500 doświadczenia większy (major) |
+| Artefakt | 10% | losowy pomniejszy artefakt, a przy strażnikach wartych ponad 1500 doświadczenia główny artefakt |
 | Surowce | 10% | 1500–12000 złota i co najmniej 3 sztuki kryształu, siarki, rtęci albo klejnotów |
 | Doświadczenie | 10% | 500–15000, mniej więcej tyle, ile są warci strażnicy |
 
@@ -151,7 +152,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 | Minotaur | Czarny smok | 56 → 1, 112 → 2, 167 → 3, 223 → 4 | 3000–11800 | 7500–12000 |
 | Ifrit | Czarny smok | 18 → 1, 35 → 2, 53 → 3, 70 → 4 | 2900–11300 | 7000–12000 |
 
-#### Dom na łodzi (morze)
+#### Chata misji na wodzie
 
 | Strażnicy | Nagroda | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|
@@ -159,9 +160,9 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 ## Usługa: najem stworzeń
 
-Połowa chatek z usługą (w jaskini 75%) sprzedaje grupę stworzeń. Można odmówić. Nowa grupa
+Połowa chat z usługą (w jaskini 75%) sprzedaje grupę stworzeń. Można odmówić. Nowa grupa
 przychodzi 7 dni po zakupie: *„Naga (4) za 4250 sztuk złota. Nająć?”*.
-Chatki usługowe na lądzie mają strażnika przed wejściem, a najem na morzu pilnują stworzenia morskie.
+Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu pilnują stworzenia morskie.
 
 | Kto w środku | Stworzenia | W grupie | Cena |
 |---|---|---|---|
@@ -201,19 +202,19 @@ Chatki usługowe na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Śmierć (demony) | Cerber | 7 | 1650 sztuk złota |
 | Śmierć (demony) | Jadowity pomiot | 3 | 4100 sztuk złota |
 | Śmierć (demony) | Diabeł | 2 | 10000 sztuk złota i 4 siarki |
-| Dom na łodzi (morze) | Syrena | 8 | 1200 sztuk złota |
-| Dom na łodzi (morze) | Potwór morski | 2 | 6500 sztuk złota |
-| Dom na łodzi (morze) | Pirat | 10 | 900 sztuk złota |
+| Chata misji na wodzie | Syrena | 8 | 1200 sztuk złota |
+| Chata misji na wodzie | Potwór morski | 2 | 6500 sztuk złota |
+| Chata misji na wodzie | Pirat | 10 | 900 sztuk złota |
 
 ## Usługa: sklep z artefaktami
 
-Pozostałe chatki z usługą mają na półce trzy albo cztery losowe artefakty, sprzedawane po kolei:
+Pozostałe chaty z usługą mają na półce trzy albo cztery losowe artefakty, sprzedawane po kolei:
 następny widać dopiero po kupieniu poprzedniego. Towar się nie odnawia. Każdy zestaw ma szansę 1/3:
 
 | Zestaw | Klasy artefaktów po kolei | Razem złota |
 |---|---|---|
-| Tani | zwykły (750), skarb (1500), mniejszy (3000) | 5250 |
-| Średni | skarb (1500), mniejszy (3000), większy (7000) | 11500 |
-| Drogi | zwykły (750), mniejszy (3000), większy (7000), relikt (16000) | 26750 |
+| Tani | przedmiot (750), skarb (1500), pomniejszy (3000) | 5250 |
+| Średni | skarb (1500), pomniejszy (3000), główny (7000) | 11500 |
+| Drogi | przedmiot (750), pomniejszy (3000), główny (7000), relikt (16000) | 26750 |
 
 Do sklepów i nagród nie trafiają zwoje z zaklęciami ani Graal.

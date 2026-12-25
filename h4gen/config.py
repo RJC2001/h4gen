@@ -29,11 +29,11 @@ SIZE_LABELS = {
     "extra_large": ("Extra Large", "Bardzo duża"),
 }
 DIFFICULTY_LABELS = {
-    0: ("Easy", "Łatwy"),
-    1: ("Normal", "Normalny"),
-    2: ("Hard", "Trudny"),
+    0: ("Easy", "Nowicjusz"),
+    1: ("Normal", "Średnio zaawansowany"),
+    2: ("Hard", "Zaawansowany"),
     3: ("Expert", "Ekspert"),
-    4: ("Impossible", "Niemożliwy"),
+    4: ("Impossible", "Czempion"),
 }
 TEMPLATES = (
     "random", "scattered",
