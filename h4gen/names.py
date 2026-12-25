@@ -258,7 +258,7 @@ def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
     """Texts of a hut with a task to do; ``what`` is wanted for ``prize``."""
     if language == "pl":
         title, task, offer = {
-            "creatures": ("Werbunek", f"Przyprowadź z bohaterem: {what}.", f"Oddać: {what}?"),
+            "creatures": ("Przyprowadź istoty", f"Przyprowadź z bohaterem: {what}.", f"Oddać: {what}?"),
             "goods": ("Dostawa", f"Dostarcz: {what}.", f"Oddać: {what}?"),
             "hunt": ("Polowanie", f"Pokonaj bandę, która grasuje w okolicy: {what}.",
                      "Banda rozbita. Odebrać nagrodę?"),

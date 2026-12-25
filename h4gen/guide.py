@@ -8,11 +8,11 @@ from tkinter import ttk
 from . import names
 from .arena import creature_label
 from .data import CREATURE_NAMES, load_creature_costs, load_creature_stats
-from .extras import HIRE_DAYS, HIRE_FEE, PRICES
+from .extras import HIRE_FEE, hire_group
 from .gui import (BG, GOLD, PANEL, PANEL_LIGHT, PARCHMENT, MUTED, ScrollFrame,
                   Section, Tip, _font, _idx, dark_title)
 from .i18n import tr
-from .objects import MISSION_HUT_TERRAINS, MISSION_HUTS, fight_size
+from .objects import MISSION_HUT_TERRAINS, MISSION_HUTS, fight_size, hut_hires
 
 HUT_NAMES = {
     "igloo": ("Igloo", "Igloo"), "mushroom": ("Giant mushroom", "Wielki grzyb"),
@@ -26,21 +26,23 @@ HUT_NAMES = {
 }
 GROUNDS = {1: "biome_grass", 2: "biome_rough", 3: "biome_swamp", 4: "biome_volcanic",
            5: "biome_snow", 6: "biome_sand", 7: "biome_dirt", 8: "level_underground"}
-# Picture of each kind of mission and reward: (entry of the game, layer).
-SIGNS = {
-    "hut_fight": ("layers.icons.skills.combat.52.h4d", "combat"),
-    "hut_creatures": ("layers.icons.skills.tactics.52.h4d", "leadership"),
-    "hut_goods": ("layers.icons.materials.64.h4d", "wood"),
-    "hut_hunt": ("layers.icons.skills.combat.52.h4d", "archery"),
-    "hut_level": ("layers.icons.skills.nobility.52.h4d", "nobility"),
-    "hut_hire": ("layers.icons.skills.nobility.52.h4d", "diplomacy"),
-    "hut_shop": ("layers.icons.skills.nobility.52.h4d", "estates"),
-    "reward_units": ("layers.icons.creatures.52.h4d", "champion"),
-    "reward_artifact": ("layers.icons.artifacts.weapon.h4d", "axe_of_legends"),
-    "reward_resources": ("layers.icons.materials.64.h4d", "gold"),
-    "reward_experience": ("layers.icons.stats.44.h4d", "experience"),
-    "reward_bonus": ("layers.icons.stats.44.h4d", "damage"),
-}
+# Picture of each kind of mission and reward, all from the game's skills so that
+# they look alike: (branch, skill).
+SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch, skill in (
+    ("hut_fight", "combat", "combat"),
+    ("hut_creatures", "tactics", "leadership"),
+    ("hut_goods", "scouting", "seamanship"),
+    ("hut_hunt", "combat", "archery"),
+    ("hut_level", "nobility", "nobility"),
+    ("hut_hire", "nobility", "diplomacy"),
+    ("hut_shop", "nobility", "estates"),
+    ("reward_units", "tactics", "tactics"),
+    ("reward_artifact", "chaos", "conjuration"),
+    ("reward_resources", "nobility", "mining"),
+    ("reward_experience", "nature", "meditation"),
+    ("reward_bonus", "combat", "toughness"),
+    ("rules", "order", "order"),
+)}
 MATERIALS = ("gold", "wood", "ore", "crystal", "sulfur", "mercury", "gems")
 
 
@@ -60,20 +62,17 @@ def fights(hut: str, strength: float, stats: dict) -> list[tuple[str, str, str, 
     return out
 
 
-def hires(hut: str, costs: dict) -> list[tuple[str, int, dict[int, str], int]]:
+def hires(hut: str, stats: dict, costs: dict) -> list[tuple[str, int, dict[int, str], int]]:
     """``(creature, how many, {material: amount}, days until the next group)``."""
     out = []
-    for name in MISSION_HUTS[hut]["hires"]:
-        if name not in costs:
+    for name in hut_hires(hut):
+        if name not in costs or name not in stats:
             out.append((name, 0, {}, 7))
             continue
-        growth, one = costs[name]
-        if name in PRICES:
-            price = {k: str(v) for k, v in PRICES[name].items()}
-        else:
-            price = {k: str(v * growth) for k, v in one.items()}
-            price[0] = _span([round(one.get(0, 0) * growth * fee / 25) * 25 for fee in HIRE_FEE])
-        out.append((name, growth, price, HIRE_DAYS.get(name, 7)))
+        count, cost, days = hire_group(name, stats[name]["level"], costs)
+        price = {k: str(v) for k, v in cost.items()}
+        price[0] = _span([round(cost.get(0, 0) * fee / 25) * 25 for fee in HIRE_FEE])
+        out.append((name, count, price, days))
     return out
 
 
@@ -112,7 +111,8 @@ class HutGuide(tk.Toplevel):
             tile = tk.Frame(box, bg=PANEL, padx=2, pady=2)
             tile.grid(row=i // 3, column=i % 3, padx=(0, 4), pady=(0, 4), sticky="nsew")
             word = tr(self.language, "guide_all") if look is None else HUT_NAMES[look][_idx(self.language)]
-            image = look and self.app.picture("hut", f"seer's hut.{look}", 72)
+            image = (self.app.picture("png", *SIGNS["rules"], 52) if look is None else
+                     self.app.picture("hut", f"seer's hut.{look}", 72))
             face = tk.Label(tile, bg=PANEL, fg=PARCHMENT, cursor="hand2", font=_font(9), wraplength=74)
             if image:
                 face.configure(image=image, width=78, height=74)
@@ -162,18 +162,20 @@ class HutGuide(tk.Toplevel):
         return cell
 
     def _overview(self, page):
-        self._note(page, "guide_intro")
         for title, keys in (("guide_missions", [k for k in SIGNS if k.startswith("hut_")]),
                             ("guide_rewards", [k for k in SIGNS if k.startswith("reward_")])):
             box = self._section(page, title)
-            for key in keys:
-                row = ttk.Frame(box)
-                row.pack(fill="x", pady=4)
+            grid = ttk.Frame(box)
+            grid.pack(fill="x")
+            grid.columnconfigure((0, 1), weight=1, uniform="half")
+            for i, key in enumerate(keys):
+                row = ttk.Frame(grid)
+                row.grid(row=i // 2, column=i % 2, sticky="new", pady=4)
                 self._image(row, self.app.picture("png", *SIGNS[key], 48), 52).pack(side="left", anchor="n")
                 words = ttk.Frame(row)
                 words.pack(side="left", padx=(12, 0), fill="x", expand=True)
                 ttk.Label(words, text=tr(self.language, key), style="Heading.TLabel").pack(anchor="w")
-                ttk.Label(words, text=tr(self.language, f"guide_{key}"), wraplength=560,
+                ttk.Label(words, text=tr(self.language, f"guide_{key}"), wraplength=310,
                           justify="left").pack(anchor="w")
 
     def _hut(self, page, look: str):
@@ -188,11 +190,8 @@ class HutGuide(tk.Toplevel):
         where = (tr(lang, "guide_sea").lower() if look == "houseboat" else
                  tr(lang, "guide_any_ground") if len(grounds) > 6 else ", ".join(grounds))
         ttk.Label(words, text=tr(lang, "guide_stands").format(where=where)).pack(anchor="w")
-        ttk.Label(words, text=tr(lang, "guide_at_sea" if look == "houseboat" else "guide_also"),
-                  style="Sub.TLabel", wraplength=430, justify="left").pack(anchor="w", pady=(4, 0))
 
         box = self._section(page, "guide_fights")
-        self._note(box, "guide_fights_hint")
         grid = ttk.Frame(box)
         grid.pack(anchor="w")
         for i, (guard, guards, prize, given) in enumerate(fights(look, self.strength, self.stats)):
@@ -204,10 +203,9 @@ class HutGuide(tk.Toplevel):
             self._creature(card, prize, given).pack(side="left")
 
         box = self._section(page, "guide_hires")
-        self._note(box, "guide_hires_hint")
         grid = ttk.Frame(box)
         grid.pack(anchor="w")
-        for i, (name, count, price, days) in enumerate(hires(look, self.costs)):
+        for i, (name, count, price, days) in enumerate(hires(look, self.stats, self.costs)):
             card = tk.Frame(grid, bg=PANEL, padx=8, pady=6)
             card.grid(row=i // 2, column=i % 2, padx=(0, 8), pady=(0, 8), sticky="ew")
             self._creature(card, name, str(count) if count else "").pack(side="left")

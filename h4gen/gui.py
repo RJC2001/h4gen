@@ -964,8 +964,7 @@ class App(tk.Tk):
         self._seg_field(box, tr(self.language, "map_size"), self.size, [
             ("random", tr(self.language, "random_m"))] + [(k, self._size_label(k)) for k in SIZES], wrap=5)
         self._seg_field(box, tr(self.language, "underground"), self.underground, [
-            ("random", tr(self.language, "random_n")), ("no", tr(self.language, "no")),
-            ("yes", tr(self.language, "yes"))])
+            ("random", tr(self.language, "random_n")), *self._yes_no()])
         self._seg_field(box, tr(self.language, "water"), self.water,
                         [(k, self._water_label(k)) for k in WATER_MODES],
                         wrap=5, command=self._sync_water_state)
@@ -1001,21 +1000,16 @@ class App(tk.Tk):
         columns = max(1, (len(keys) + 1) // 2)
         self.gallery = TemplateGallery(self.gallery_holder, self, columns=columns)
         self.gallery.pack(anchor="w")
-        self.gallery_caption = ttk.Label(box, text="", style="Sub.TLabel")
-        self.gallery_caption.pack(anchor="w", pady=(4, 0))
         self._gallery_signature = self.gallery_counts()
-        self._update_gallery_caption()
 
         # ---- players -----------------------------------------------------
         box = Section(s, tr(self.language, "players_section"))
         box.pack(fill="x", pady=(0, 10))
-        self._seg_field(box, tr(self.language, "mode_single_hero"), self.single_hero, [
+        row = self._seg_field(box, tr(self.language, "mode_single_hero"), self.single_hero, [
             ("random", tr(self.language, "random_adv")),
             ("no", tr(self.language, "heroes_many")),
             ("yes", tr(self.language, "heroes_one"))], command=self._on_heroes_change)
-        if self.single_hero.get() == "yes":
-            ttk.Label(box, text=tr(self.language, "single_hero_hint"), style="Sub.TLabel",
-                      wraplength=680).pack(anchor="w", pady=(0, 4))
+        Tip(row.winfo_children()[0], tr(self.language, "single_hero_hint"))
         self._seg_field(box, tr(self.language, "faction_mode"), self.faction_mode, [
             ("random", tr(self.language, "faction_mode_random")),
             ("random_town", tr(self.language, "faction_random_town")),
@@ -1077,8 +1071,6 @@ class App(tk.Tk):
             self._seg_field(box, tr(self.language, "arena_extra").format(n=n + 1),
                             self.arena_extra[n], self._extra_options(), wrap=6,
                             command=lambda n=n: self._on_arena_extra(n))
-        ttk.Label(box, text=tr(self.language, "arena_extra_hint"), style="Sub.TLabel",
-                  wraplength=680).pack(anchor="w", pady=(4, 0))
         self.arena_players = ttk.Frame(box)
         self.arena_players.pack(fill="x", pady=(8, 0))
         self._refresh_arena_players()
@@ -1118,8 +1110,6 @@ class App(tk.Tk):
             Segmented(row, fvar, self._faction_options(), small=True, wrap=4, command=set_faction).pack(side="left")
             faction = state.get("faction", "random")
             if faction == "random":
-                ttk.Label(card, text=tr(lang, "arena_units_random"), style="Sub.TLabel",
-                          wraplength=640).pack(anchor="w", pady=(4, 0))
                 continue
             for level in (1, 2, 3, 4):
                 stacks = 1 + extras.count(str(level))
@@ -1160,8 +1150,7 @@ class App(tk.Tk):
         ], wrap=5)
         if self.map_mode.get() == "arena":
             return                 # no towns and nothing to visit there
-        switch = [("random", tr(self.language, "random_adv")), ("no", tr(self.language, "no")),
-                  ("yes", tr(self.language, "yes"))]
+        switch = [("random", tr(self.language, "random_adv")), *self._yes_no()]
         self._seg_field(box, tr(self.language, "blacksmith"), self.blacksmith, switch)
 
         # Everything with a task for a hero is in one place.
@@ -1226,6 +1215,11 @@ class App(tk.Tk):
                          self._browse_output)
         self._entry_field(box, tr(self.language, "filename"), self.filename)
 
+    def _yes_no(self) -> list[tuple]:
+        """No and yes with the cross and the tick of the game's own buttons."""
+        return [(key, tr(self.language, key), self.picture("png", f"layers.button.{name}.h4d", "released", 48))
+                for key, name in (("no", "cancel"), ("yes", "ok"))]
+
     # -- small field helpers ---------------------------------------------
     def _row(self, parent, label: str = ""):
         """One form row: a fixed-width label column and a holder for the input."""
@@ -1275,9 +1269,6 @@ class App(tk.Tk):
         self.team_swatches = {}
         slots = self._active_slots()
         if not slots:
-            ttk.Label(self.players_container,
-                      text=tr(self.language, "players_random_hint"),
-                      style="Sub.TLabel", wraplength=680).pack(anchor="w", pady=4)
             return
 
         # Game mode: FFA or teams (teams need at least two players).
@@ -1495,18 +1486,6 @@ class App(tk.Tk):
         towns = int(raw_towns) if raw_towns.isdigit() else 2
         return players, max(1, min(4, towns))
 
-    def gallery_display_counts(self) -> tuple[str, str]:
-        """Player/town counts as shown in the caption (numbers or ``random``)."""
-        raw_players = str(self.player_count.get())
-        players = raw_players if raw_players.isdigit() else tr(
-            self.language, "random_f").lower()
-        if self.single_hero.get() == "yes":
-            return players, "1"
-        raw_towns = str(self.town_count.get())
-        towns = raw_towns if raw_towns.isdigit() else tr(
-            self.language, "random_f").lower()
-        return players, towns
-
     def gallery_label(self, key: str) -> str:
         if key == "random":
             return tr(self.language, "random_m")
@@ -1530,15 +1509,6 @@ class App(tk.Tk):
         columns = max(1, (len(keys) + 1) // 2)
         self.gallery = TemplateGallery(self.gallery_holder, self, columns=columns)
         self.gallery.pack(anchor="w")
-        self._update_gallery_caption()
-
-    def _update_gallery_caption(self):
-        if not getattr(self, "gallery_caption", None):
-            return
-        players, towns = self.gallery_display_counts()
-        self.gallery_caption.configure(
-            text=tr(self.language, "gallery_counts").format(
-                players=players, towns=towns))
 
     def _sync_gallery(self):
         """Rebuild the thumbnails when the player/town selection changes."""
@@ -1548,8 +1518,6 @@ class App(tk.Tk):
         if signature != self._gallery_signature:
             self._gallery_signature = signature
             self._refresh_gallery()
-        else:
-            self._update_gallery_caption()
 
     def _on_heroes_change(self):
         # The number of towns applies only to players with many heroes, so

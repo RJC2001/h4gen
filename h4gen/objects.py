@@ -759,86 +759,59 @@ OUTSIDERS = {
 OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 
 # Who lives in each kind of mission hut: ``fights`` are the pairs of guards and
-# the creatures they keep, ``hires`` who can be hired there.  The look of the
-# hut decides, not a faction: every dragon may live in a cave.  As in the
-# creature banks of Heroes III the guards and what they keep have something in
-# common.  Peasants earn gold, so crusaders guard them like a mine, and a sea
-# monster holds mermaids captive: in these pairs the guards are the better ones.
+# the creatures they keep.  The look of the hut suits the guards, who are at
+# home there; their captives may come from anywhere.  The two are close kin
+# (beast and beast, archer and archer), whatever their factions.  A creature is
+# in one pair only, as a guard or as a captive, and a pair in one hut only.
+# The guards can also be hired where they live, while captives have to be won.
+# ``loners`` have no match: they are only for hire.
 MISSION_HUTS = {
-    "igloo": dict(                                  # snow: magicians, hardy folk
-        fights=(("mage", "evil sorceress"), ("gold golem", "evil sorceress"), ("dwarf", "naga"),
-                ("white tiger", "frenzied gnasher"), ("berserker", "ogre mage")),
-        hires=("genie", "naga", "ogre mage", "water elemental")),
-    "mushroom": dict(                               # swamps and woods: fairies, reptiles
-        fights=(("leprechaun", "satyr"), ("elf", "faerie dragon"), ("satyr", "water elemental"),
-                ("waspwort", "mantis"), ("troglodyte", "beholder"), ("medusa", "hydra"),
-                ("orc", "troll")),
-        hires=("waspwort", "mantis", "faerie dragon", "hydra")),
-    "desolate": dict(                               # crystals: stone and magic
-        fights=(("earth elemental", "gargantuan"), ("gold golem", "dragon golem"),
-                ("medusa", "beholder"), ("minotaur", "goblin knight"), ("dwarf", "earth elemental")),
-        hires=("earth elemental", "dragon golem", "efreet", "genie")),
-    "obsidian": dict(                               # volcanic glass: fire and hell
-        fights=(("imp", "ice demon"), ("cerberus", "ice demon"), ("cerberus", "archdevil"),
-                ("elf", "fire elemental"), ("ghost", "gargoyle"), ("fire elemental", "phoenix")),
-        hires=("efreet", "fire elemental", "ice demon", "venom spawn", "archdevil")),
-    "farmhouse": dict(                              # a farm: plain folk and animals
-        fights=(("crusader", "peasant"), ("squire", "crusader"), ("wolf", "griffin"),
-                ("leprechaun", "satyr"), ("white tiger", "unicorn")),
-        hires=("crusader", "griffin", "unicorn")),
-    "normalhouse": dict(                            # townsfolk
-        fights=(("squire", "crusader"), ("crusader", "peasant"), ("pikeman", "catapult"),
-                ("mage", "genie"), ("bandit", "pirate")),
-        hires=("crusader", "monk", "genie")),
-    "house": dict(
-        fights=(("squire", "crusader"), ("ballista", "catapult"), ("crusader", "peasant"),
-                ("mage", "genie"), ("dwarf", "naga")),
-        hires=("crusader", "monk", "genie", "naga")),
-    "dillapidated house": dict(                     # a ruin: robbers, ghosts
-        fights=(("bandit", "pirate"), ("ghost", "gargoyle"), ("zombie", "mummy"),
-                ("orc", "troll"), ("skeleton", "vampire")),
-        hires=("vampire", "venom spawn", "nightmare")),
-    "mansion": dict(                                # lords of both worlds
-        fights=(("crusader", "champion"), ("vampire", "dark champion"), ("ghost", "vampire"),
-                ("mage", "evil sorceress"), ("monk", "archangel")),
-        hires=("champion", "vampire", "nightmare", "monk")),
-    "shop": dict(                                   # craftsmen and their machines
-        fights=(("ballista", "catapult"), ("pikeman", "catapult"), ("gold golem", "dragon golem"),
-                ("mage", "genie"), ("dwarf", "naga")),
-        hires=("genie", "naga", "dragon golem", "crusader")),
+    "igloo": dict(                                  # snow and mountains
+        fights=(("white tiger", "frenzied gnasher"), ("dwarf", "halfling")),
+        loners=("berserker", "wolf")),
+    "mushroom": dict(                               # little folk and insects
+        fights=(("leprechaun", "satyr"), ("waspwort", "mantis"))),
+    "desolate": dict(                               # living stone and metal
+        fights=(("gargoyle", "earth elemental"), ("gold golem", "dragon golem"))),
+    "obsidian": dict(                               # fire and hell
+        fights=(("imp", "ice demon"), ("fire elemental", "phoenix")),
+        loners=("efreet",)),
+    "farmhouse": dict(                              # a stable
+        fights=(("nomad", "nightmare"), ("unicorn", "faerie dragon"))),
+    "normalhouse": dict(                            # soldiers
+        fights=(("squire", "pikeman"), ("crusader", "champion"))),
+    "house": dict(                                  # a village and its robbers
+        fights=(("bandit", "peasant"), ("ballista", "catapult"))),
+    "dillapidated house": dict(                     # the undead
+        fights=(("zombie", "mummy"), ("vampire", "bone dragon"))),
+    "mansion": dict(                                # a haunted manor, dark knights
+        fights=(("skeleton", "ghost"), ("goblin knight", "dark champion"))),
+    "shop": dict(                                   # a mage's tower, archers
+        fights=(("crossbowman", "elf"), ("mage", "evil sorceress"))),
     "cave": dict(                                   # dragons and what shuns the light
-        fights=(("black dragon", "mega dragon"), ("faerie dragon", "black dragon"),
-                ("air elemental", "faerie dragon"), ("mummy", "bone dragon"),
-                ("minotaur", "goblin knight"), ("orc", "troll"), ("cyclops", "behemoth")),
-        hires=("black dragon", "mega dragon", "faerie dragon", "bone dragon", "hydra", "cyclops")),
-    "earthy": dict(                                 # tribes and the wild
-        fights=(("berserker", "ogre mage"), ("ogre mage", "frenzied gnasher"),
-                ("centaur", "cyclops"), ("harpy", "thunderbird"), ("leprechaun", "satyr"),
-                ("elf", "earth elemental"), ("white tiger", "unicorn")),
-        hires=("ogre mage", "cyclops", "thunderbird", "griffin", "earth elemental", "unicorn")),
-    "bone": dict(                                   # the dead and man-eaters
-        fights=(("skeleton", "mummy"), ("zombie", "mummy"), ("mummy", "bone dragon"),
-                ("ogre mage", "frenzied gnasher"), ("cyclops", "behemoth"),
-                ("harpy", "thunderbird")),
-        hires=("bone dragon", "vampire", "behemoth", "ogre mage", "venom spawn")),
-    "evil temple": dict(                            # dark priests and demons
-        fights=(("vampire", "dark champion"), ("imp", "ice demon"), ("medusa", "beholder"),
-                ("minotaur", "goblin knight"), ("mage", "evil sorceress"), ("cerberus", "archdevil")),
-        hires=("nightmare", "efreet", "archdevil", "ice demon", "venom spawn")),
-    "sun_temple": dict(                             # the desert sun and its servants
-        fights=(("monk", "archangel"), ("fire elemental", "phoenix"), ("mage", "genie"),
-                ("skeleton", "mummy"), ("nomad", "thunderbird")),
-        hires=("archangel", "phoenix", "genie", "naga", "monk")),
-    "point of power": dict(                         # pure magic: elementals and mages
-        fights=(("sprite", "air elemental"), ("elf", "fire elemental"),
-                ("satyr", "water elemental"), ("mage", "evil sorceress"), ("genie", "titan")),
-        hires=("air elemental", "fire elemental", "water elemental", "earth elemental",
-               "phoenix", "titan")),
-    # The hut at sea: all there is are three swimmers.
-    "houseboat": dict(
-        fights=(("pirate", "mermaid"), ("mermaid", "sea monster"), ("sea monster", "mermaid")),
-        hires=("mermaid", "sea monster", "pirate")),
+        fights=(("black dragon", "mega dragon"), ("troglodyte", "beholder"),
+                ("venom spawn", "hydra"))),
+    "earthy": dict(                                 # half beasts and giants
+        fights=(("centaur", "minotaur"), ("cyclops", "gargantuan")),
+        loners=("harpy",)),
+    "bone": dict(                                   # man-eaters
+        fights=(("orc", "troll"), ("ogre mage", "behemoth"))),
+    "evil temple": dict(                            # demons and snake women
+        fights=(("cerberus", "archdevil"), ("medusa", "naga"))),
+    "sun_temple": dict(                             # wings and the sky
+        fights=(("monk", "archangel"), ("griffin", "thunderbird"))),
+    "point of power": dict(                         # pure magic
+        fights=(("sprite", "air elemental"), ("genie", "titan"))),
+    "houseboat": dict(                              # the hut at sea
+        fights=(("pirate", "mermaid"), ("water elemental", "sea monster"))),
 }
+# Weak creatures are hired for several weeks at once, or it is not worth the way.
+HIRE_WEEKS = {1: 4, 2: 2}
+
+
+def hut_hires(hut: str) -> tuple[str, ...]:
+    """Who can be hired in a hut: its guards and the loners living there."""
+    return tuple(g for g, _ in MISSION_HUTS[hut]["fights"]) + MISSION_HUTS[hut].get("loners", ())
 
 
 def pick_outsiders(rng: random.Random, names: list, key=lambda n: n):
@@ -878,10 +851,8 @@ def mission_guard_army(hut: str, strength: float, rng: random.Random, stats: dic
     """``(guard stacks, (reward creature, count), guards' experience)``.
 
     Creatures are weighed by their power (see ``load_creature_stats``), not by
-    hit points alone.  Weak guards of a strong creature are counted from the
-    reward; for a strong guard of a weak one the reward is counted from the
-    guards.  Like in Heroes III there are four sizes.  ``skip`` names rewards
-    not to be given.
+    hit points alone; the guards are counted from the reward.  Like in Heroes
+    III there are four sizes.  ``skip`` names rewards not to be given.
     """
     from .data import CREATURE_NAMES
     pairs = MISSION_HUTS[hut]["fights"]
@@ -902,17 +873,12 @@ def fight_size(guard: str, prize: str, size: int, strength: float,
     if prize != "mega dragon":
         size += 1                 # one creature alone is no reward
     hard = max(0.85, min(1.6, strength))
-    if r["level"] < g["level"]:
-        guards = 2 * size * g["growth"]
-        count = max(5, round(guards * g["power"] / r["power"] / MISSION_EDGE / 5) * 5)
-        total = math.ceil(guards * hard)
-    else:
-        # Two levels up it is a smaller part, or the guards run into hundreds.
-        part = MISSION_PART[r["level"]] if r["level"] - g["level"] < 2 else 0.4
-        unit = max(1, int(r["growth"] * part))
-        need = max(MISSION_EDGE * r["power"] / g["power"], r["exp"] / g["exp"] / 0.75) * hard
-        count = size * unit
-        total = max(6, math.ceil(count * need))
+    # Two levels up it is a smaller part, or the guards run into hundreds.
+    part = MISSION_PART[r["level"]] if r["level"] - g["level"] < 2 else 0.4
+    unit = max(1, int(r["growth"] * part))
+    need = max(MISSION_EDGE * r["power"] / g["power"], r["exp"] / g["exp"] / 0.75) * hard
+    count = size * unit
+    total = max(6, math.ceil(count * need))
     return total, count
 
 

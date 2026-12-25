@@ -88,8 +88,8 @@ informacji*, a potem *Uruchom mimo to*.
   border gates and guards, huts of the magi, conservatories, potions, staffs,
   tomes) are part of the pools as well.
 - Mission huts keep their guards inside: creatures that suit the look of the hut
-  (any dragon in a cave) hold others they have something in common with, and the
-  reward is always weaker than the guards.
+  (a black dragon in a cave) hold close kin of any faction, and the reward is
+  always weaker than the guards. Every creature belongs to one pair only.
   Abandoned mines are held by Chaos or Death creatures the game picks itself.
   Quest and border guards stand in a one-tile passage between mountains, trees
   or walls and face along it, so nobody can walk round them.
@@ -122,8 +122,8 @@ informacji*, a potem *Uruchom mimo to*.
   resources, defeat a band nearby or come with a skilled hero. Each grants
   exactly one kind of reward: creatures, an artifact, resources, experience or
   a lasting bonus for the hero.
-- Huts with a service on every visit: rare creatures for hire (mermaids, sea
-  monsters and pirates at sea, dragons in caves) or an artifact shop. A
+- Huts with a service on every visit: the creatures that guard such a hut
+  for hire (their captives have to be won) or an artifact shop. A
   hut is either a one-time mission or a service, never both.
 - Quest gates and quest guards that ask for a level, resources or a won
   battle, Pandora's boxes, map events, signs and obelisks. Linked objects
