@@ -2256,7 +2256,7 @@ def _missions(b: Builder, zones, rc) -> None:
             if p:
                 b.guard(p, level, value=1.5)
         else:
-            b.place(tmpl, z, raw=extras.mission_hut(b, tmpl))
+            b.place(tmpl, z, raw=extras.mission_hut(b, tmpl, z))
 
 
 def _obelisks(b: Builder, zones) -> None:

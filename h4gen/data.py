@@ -672,7 +672,9 @@ def load_creature_stats(game_dir: str) -> dict[str, dict[str, float]]:
     out, casters = {}, []
     for row in _creature_table(game_dir):
         s = {k: int(row[c]) if row.get(c, "").isdigit() else 1 for k, c in columns.items()}
-        shoots = row.get("shots", "").isdigit() and int(row["shots"]) > 0
+        # The table gives the frenzied gnasher shots, but it fights only in melee.
+        shoots = (row.get("shots", "").isdigit() and int(row["shots"]) > 0
+                  and row["keyword"].strip().lower() != "frenzied gnasher")
         s["power"] = math.sqrt((s["low"] + s["high"]) / 2 * s["attack"] * s["hp"] * s["defense"]
                                ) * (1.2 if shoots else 1.0)
         out[row["keyword"].strip().lower()] = s

@@ -88,9 +88,10 @@ not require Python.
   - Skills: a Pandora's box next to each hero gives seven levels, so the
     player chooses the hero's skills before the duel (a hero created at a
     higher level would get random skills).
-- One-time mission huts: the guards in front of the hut must be defeated,
-  after which the hut grants exactly one kind of reward, weaker than the
-  guards.
+- One-time mission huts: beat the guards inside, bring creatures or
+  resources, defeat a band nearby or come with a skilled hero. Each grants
+  exactly one kind of reward: creatures, an artifact, resources, experience or
+  a lasting bonus for the hero.
 - Huts with a service on every visit: rare creatures for hire (mermaids, sea
   monsters and pirates at sea, mega dragons in caves) or an artifact shop. A
   hut is either a one-time mission or a service, never both.

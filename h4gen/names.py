@@ -145,20 +145,21 @@ def cost_text(language: str, price: dict[int, int]) -> str:
     return (" i " if language == "pl" else " and ").join(parts)
 
 
-def dwelling_texts(language: str, creature: str, count: int, price: dict[int, int]) -> dict:
+def dwelling_texts(language: str, creature: str, count: int, price: dict[int, int],
+                   days: int = 7) -> dict:
     cost = cost_text(language, price)
     if language == "pl":
         return {
             "title": f"Siedlisko: {creature}",
             "offer": f"{creature} ({count}) za {cost}. Nająć?",
             "poor": f"Nie stać cię. Cena: {cost}.",
-            "empty": "Na razie nie ma tu nikogo do najęcia. Nowi przybędą w ciągu tygodnia.",
+            "empty": f"Na razie nie ma tu nikogo do najęcia. Następni przychodzą {days} dni po zakupie.",
         }
     return {
         "title": f"Dwelling: {creature}",
         "offer": f"{creature} ({count}) for {cost}. Hire them?",
         "poor": f"You cannot afford it. Price: {cost}.",
-        "empty": "There is nobody to hire for now. New ones will come within a week.",
+        "empty": f"There is nobody to hire for now. The next come {days} days after a purchase.",
     }
 
 
@@ -229,18 +230,55 @@ def mission_texts(language: str, guard: str, count: int, category: str) -> dict:
     if language == "pl":
         prize = {"resources": "Zabierasz ich zapasy.", "artifact": "Znajdujesz artefakt.",
                  "units": "Uwolnione istoty dołączają do twojej armii.",
-                 "experience": "Zdobywasz doświadczenie."}[category]
+                 "experience": "Zdobywasz doświadczenie.",
+                 "bonus": "Bohater uczy się czegoś na zawsze."}[category]
         return {"title": f"Kryjówka: {guard}",
                 "offer": f"Wnętrza strzegą: {guard} ({count}). Walczyć?",
                 "won": f"Strażnicy pokonani. {prize}",
                 "empty": "Wnętrze jest puste. Strażnicy zostali już pokonani."}
     prize = {"resources": "You take their supplies.", "artifact": "You find an artifact.",
              "units": "The freed creatures join your army.",
-             "experience": "You gain experience."}[category]
+             "experience": "You gain experience.",
+             "bonus": "The hero learns something for good."}[category]
     return {"title": f"Hideout: {guard}",
             "offer": f"Guards inside: {guard} ({count}). Fight them?",
             "won": f"The guards are defeated. {prize}",
             "empty": "Nobody is inside. The guards have been defeated."}
+
+
+def bonus_text(language: str, bonus: tuple[str, int]) -> str:
+    kind, amount = bonus
+    word = {"inc_max_hp": ("obrony", "defence"), "inc_damage": ("ataku", "attack"),
+            "inc_max_mana": ("punktów magii", "spell points")}[kind]
+    return (f"+{amount} {word[0]} bohatera na stałe" if language == "pl" else
+            f"+{amount} {word[1]} for the hero, for good")
+
+
+def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
+    """Texts of a hut with a task to do; ``what`` is wanted for ``prize``."""
+    if language == "pl":
+        title, task, offer = {
+            "creatures": ("Werbunek", f"Przyprowadź z bohaterem: {what}.", f"Oddać: {what}?"),
+            "goods": ("Dostawa", f"Dostarcz: {what}.", f"Oddać: {what}?"),
+            "hunt": ("Polowanie", f"Pokonaj bandę, która grasuje w okolicy: {what}.",
+                     "Banda rozbita. Odebrać nagrodę?"),
+            "level": ("Próba doświadczenia", f"Wróć z bohaterem {what} poziomu.",
+                      "Bohater ma dość doświadczenia. Odebrać nagrodę?"),
+        }[kind]
+        return {"title": title, "task": f"{task} Nagroda: {prize}.",
+                "offer": f"{offer} Nagroda: {prize}.", "done": f"Zadanie wykonane. Nagroda: {prize}.",
+                "empty": "To zadanie zostało już wykonane."}
+    title, task, offer = {
+        "creatures": ("Recruiting", f"Bring with a hero: {what}.", f"Hand over: {what}?"),
+        "goods": ("Delivery", f"Deliver: {what}.", f"Hand over: {what}?"),
+        "hunt": ("The hunt", f"Defeat the band roaming nearby: {what}.",
+                 "The band is broken. Take the reward?"),
+        "level": ("Trial of experience", f"Come back with a hero of level {what}.",
+                  "The hero has enough experience. Take the reward?"),
+    }[kind]
+    return {"title": title, "task": f"{task} Reward: {prize}.",
+            "offer": f"{offer} Reward: {prize}.", "done": f"The task is done. Reward: {prize}.",
+            "empty": "This task has already been done."}
 
 
 def default_description(language: str = "pl") -> str:

@@ -463,6 +463,24 @@ def has_material(kind: int, amount: int) -> bytes:
     return ps16(">=") + ps16("materials") + p8(1) + p8(kind) + _lit(amount)
 
 
+def has_creatures(kind: int, count: int) -> bytes:
+    """The visiting army has at least ``count`` creatures of ``kind``."""
+    return ps16(">=") + ps16("creatures") + p8(0) + p16(kind) + _lit(count)
+
+
+def take_creatures(kind: int, count: int) -> bytes:
+    return ps16("take_creature") + p8(0) + p16(kind) + p16(count)
+
+
+def has_hero() -> bytes:
+    """The visiting army is led by a hero."""
+    return ps16(">=") + ps16("total_heroes") + p8(0) + _lit(1)
+
+
+def both(first: bytes, second: bytes) -> bytes:
+    return ps16("and") + first + second
+
+
 def has_level(level: int) -> bytes:
     """A hero of the visiting army has reached ``level``."""
     return ps16(">=") + ps16("exp_level") + p8(4) + _lit(level)
@@ -555,10 +573,11 @@ def make_service_hut(tmpl: Template, x: int, y: int, level: int, title: str,
     return bytes(out)
 
 
-def dwelling_visit(var: str, kind: int, count: int, price: dict[int, int], texts: dict) -> bytes:
-    """Creatures for hire, a fresh group every seven days."""
+def dwelling_visit(var: str, kind: int, count: int, price: dict[int, int], texts: dict,
+                   days: int = 7) -> bytes:
+    """Creatures for hire, a fresh group ``days`` days after the last was hired."""
     ready = ps16(">=") + ps16("day") + _var(var)
-    after = [_set_num(var, ps16("+") + ps16("day") + _lit(7))]
+    after = [_set_num(var, ps16("+") + ps16("day") + _lit(days))]
     return _if(ready, [_sale(texts["offer"], price, [_action_give_creature(0, kind, count)],
                              after, texts["poor"])],
                [_action_text(texts["empty"])])
@@ -684,68 +703,112 @@ def mission_visit(var: str, army: list[tuple[int, int]], rewards: list[bytes],
                [ps16("ask") + ps16(texts["offer"]) + fight + _seq([])])
 
 
+def task_visit(var: str, condition: bytes, price: list[bytes], rewards: list[bytes],
+               texts: dict) -> bytes:
+    """A hut whose task is done elsewhere: ask when it is met, pay once.
+
+    Until then every visit only tells what is wanted.
+    """
+    done = [_set_num(var, _lit(1)), *price, _action_text(texts["done"]), *rewards]
+    met = _if(condition, [ps16("ask") + ps16(texts["offer"]) + _seq(done) + _seq([])],
+              [_action_text(texts["task"])])
+    return _if(ps16("==") + _var(var) + _lit(1), [_action_text(texts["empty"])], [met])
+
+
+# What a hut can teach a hero for good, by the worth of the reward.  The names
+# mislead: seen in game, inc_max_hp raises both defences and inc_damage attack.
+HERO_BONUS = {"inc_max_hp": (10, 20, 30), "inc_damage": (10, 20, 30), "inc_max_mana": (20, 30, 50)}
+
+
+def hero_bonus(value: int, rng: random.Random) -> tuple[str, int]:
+    """``(script command, amount)`` worth about ``value`` gold."""
+    kind = rng.choice(sorted(HERO_BONUS))
+    return kind, HERO_BONUS[kind][0 if value < 12000 else 1 if value < 20000 else 2]
+
+
+def give_hero_bonus(bonus: tuple[str, int]) -> bytes:
+    """Target 1 as in the huts of the original maps: one hero, not all."""
+    kind, amount = bonus
+    return ps16(kind) + p8(1) + p16(amount) + p8(1)
+
+
 def mission_reward(category: str, worth: int, reward: tuple[int, int],
                    artifact_ids: list[int], rng: random.Random) -> list[bytes]:
     """One kind of reward for beating guards worth ``worth`` experience."""
     if category == "artifact":
         return [_action_give_artifact(1, [rng.choice(artifact_ids)])]
     if category == "experience":
-        return [_action_inc_exp(4, max(500, min(15000, round(worth / 100) * 100)))]
+        return [_action_inc_exp(4, max(2000, min(25000, round(worth / 100) * 100)))]
     if category == "resources":
-        gold = max(1500, min(12000, round(worth * 2.5 / 500) * 500))
+        gold = max(5000, min(30000, round(worth * 2.5 / 500) * 500))
         goods = [gold] + [0] * 6
         goods[rng.randint(3, 6)] = max(3, gold // 1000)
         return [_action_give_material(1, goods)]
     return [_action_give_creature(0, *reward)]
 
 
+# Creatures no town can recruit.  They are what huts mostly give; town
+# creatures only fill up factions that have few of their own.
+OUTSIDERS = {
+    "peasant", "catapult", "evil sorceress", "satyr", "air elemental", "earth elemental",
+    "fire elemental", "water elemental", "waspwort", "mantis", "gargantuan", "leprechaun",
+    "troglodyte", "pirate", "beholder", "troll", "goblin knight", "mega dragon",
+    "zombie", "gargoyle", "mummy", "ice demon", "dark champion", "frenzied gnasher",
+    "mermaid", "sea monster",
+}
+OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
+
 # Who guards whom in the mission huts, as in the creature banks of Heroes III:
-# creatures of one faction keep better ones of the same faction that share
-# something with them: flyers keep flyers, casters casters, shooters shooters,
-# machines machines.  Six pairs for each faction; death has three of undead
-# and three of demons, which never mix.  Two pairs go the other
-# way: peasants earn gold, so crusaders guard them like a mine, and a sea
-# monster holds mermaids captive.
+# creatures of one faction keep others of the same faction that share something
+# with them.  Six pairs for each faction.  In two pairs the guards are the
+# better ones: peasants earn gold, so crusaders guard them like a mine, and a
+# sea monster holds mermaids captive.
 MISSION_PAIRS = {
     "life": (("ballista", "catapult"),           # war machines
-             ("crossbowman", "monk"),            # shooters
+             ("pikeman", "catapult"),            # infantry covers the machine
+             ("crusader", "peasant"),            # protectors
              ("squire", "crusader"),             # a squire serves a knight
              ("crusader", "champion"),           # knights
-             ("monk", "archangel"),              # servants of heaven
-             ("crusader", "peasant")),           # protectors
-    "order": (("mage", "genie"),                 # casters
-              ("genie", "evil sorceress"),       # casters
-              ("dwarf", "gold golem"),           # makers, both resist magic
+             ("monk", "archangel")),             # servants of heaven
+    "order": (("mage", "evil sorceress"),        # casters
+              ("gold golem", "evil sorceress"),  # both resist magic
+              ("mage", "genie"),                 # casters
+              ("dwarf", "naga"),                 # infantry
               ("gold golem", "dragon golem"),    # golems
-              ("gold golem", "naga"),            # guards of treasuries
-              ("naga", "titan")),                # the strongest in melee
-    "nature": (("wolf", "white tiger"),          # predators
-               ("elf", "unicorn"),               # the forest folk
+              ("halfling", "titan")),            # shooters
+    "nature": (("leprechaun", "satyr"),          # merry folk with spells
+               ("sprite", "air elemental"),      # flyers
+               ("elf", "fire elemental"),        # shooters
+               ("satyr", "water elemental"),     # casters
                ("waspwort", "mantis"),           # plants and insects
-               ("fire elemental", "phoenix"),    # fire
-               ("earth elemental", "gargantuan"),  # earth
-               ("griffin", "faerie dragon")),    # flyers
-    "chaos": (("orc", "medusa"),                 # shooters
+               ("earth elemental", "gargantuan")),  # earth
+    "chaos": (("bandit", "pirate"),              # robbers
+              ("troglodyte", "beholder"),        # dwellers of the underground
+              ("medusa", "beholder"),            # shooters with a deadly gaze
+              ("orc", "troll"),                  # savages
               ("minotaur", "goblin knight"),     # heavy infantry
-              ("beholder", "nightmare"),         # casters
-              ("troll", "hydra"),                # beasts hard to kill
-              ("efreet", "black dragon"),        # flyers of fire
               ("black dragon", "mega dragon")),  # dragons
-    "death": (("ghost", "vampire"),              # flyers draining life
+    "death": (("skeleton", "mummy"),             # the dead of old
               ("zombie", "mummy"),               # walking corpses
-              ("vampire", "bone dragon")),       # flying undead
-    "death_demon": (("imp", "gargoyle"),         # flyers
-                    ("cerberus", "ice demon"),   # infantry of hell
-                    ("ice demon", "archdevil")),  # demons
-    "might": (("harpy", "thunderbird"),          # flyers
+              ("ghost", "gargoyle"),             # flyers
+              ("vampire", "dark champion"),      # undead who heal in battle
+              ("imp", "ice demon"),              # demons
+              ("cerberus", "ice demon")),        # beasts and demons of hell
+    "might": (("ogre mage", "frenzied gnasher"),  # huge and strong in melee
+              ("berserker", "frenzied gnasher"),  # both rage and obey nobody
+              ("harpy", "thunderbird"),          # flyers
               ("centaur", "cyclops"),            # they throw spears and rocks
-              ("centaur", "nomad"),              # riders
               ("berserker", "ogre mage"),        # bloodlust
-              ("cyclops", "frenzied gnasher"),   # shooters
-              ("ogre mage", "behemoth")),        # giants
+              ("cyclops", "behemoth")),          # giants
     # The hut at sea: all there is are three swimmers.
     "sea": (("pirate", "mermaid"), ("mermaid", "sea monster"), ("sea monster", "mermaid")),
 }
+
+
+def pick_outsiders(rng: random.Random, names: list, key=lambda n: n):
+    """One of ``names``, creatures from outside the towns first."""
+    return rng.choices(names, [OUTSIDER_WEIGHT if key(n) in OUTSIDERS else 1 for n in names])[0]
+
 
 # Which seer-hut models fit which surface terrain, and which faction the hut
 # belongs to.  The faction decides the guard and reward creatures, so a forest
@@ -806,9 +869,11 @@ def mission_guard_army(group: str, strength: float, rng: random.Random, stats: d
     """
     from .data import CREATURE_NAMES
     pairs = MISSION_PAIRS.get(group) or MISSION_PAIRS["life"]
-    guard, prize = rng.choice([p for p in pairs if p[1] not in skip])
+    guard, prize = pick_outsiders(rng, [p for p in pairs if p[1] not in skip], lambda p: p[1])
     g, r = stats[guard], stats[prize]
     size = rng.choices((1, 2, 3, 4), (4, 3, 2, 1))[0]
+    if prize != "mega dragon":
+        size += 1                 # one creature alone is no reward
     hard = max(0.85, min(1.6, strength))
     if r["level"] < g["level"]:
         guards = 2 * size * g["growth"]
@@ -837,16 +902,12 @@ def _hut_keyword(model: str) -> str | None:
     return max(matches, key=len)
 
 
-def mission_hut_faction(model: str, rng: random.Random) -> str:
+def mission_hut_faction(model: str) -> str:
     """The faction a hut belongs to, based on its visual style."""
     keyword = _hut_keyword(model)
     if "houseboat" in (model or "").lower():
         return "sea"
-    faction = MISSION_HUT_FACTIONS.get(keyword or "", "life")
-    if faction == "death" and rng.random() < 0.5:
-        # Half of these huts hide demons instead of undead; never both.
-        return "death_demon"
-    return faction
+    return MISSION_HUT_FACTIONS.get(keyword or "", "life")
 
 
 def choose_mission_hut(cat: Catalog, terrain: int,
