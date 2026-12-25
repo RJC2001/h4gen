@@ -5,12 +5,9 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-Write-Host "==> Cleaning build/dist"
-if (Test-Path build) { Remove-Item -Recurse -Force build }
-if (Test-Path dist) { Remove-Item -Recurse -Force dist }
-
-$version = [regex]::Match((Get-Content -Raw h4gen\__init__.py), '__version__ = "([^"]+)"').Groups[1].Value
-if (-not $version) { throw "No version in h4gen\__init__.py" }
+# Everything is made in build\out; dist keeps the last app until the new one is ready.
+$out = "build\out"
+if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 
 Write-Host "==> Building h4gen.exe with PyInstaller"
 python -m PyInstaller `
@@ -19,6 +16,7 @@ python -m PyInstaller `
     --onefile `
     --windowed `
     --name h4gen `
+    --distpath $out `
     --icon "assets\icon.ico" `
     --add-data "assets;assets" `
     --paths "." `
@@ -34,14 +32,25 @@ if (-not (Test-Path $iscc)) {
 }
 
 Write-Host "==> Building installer"
-& $iscc "/DAppVersion=$version" "packaging\h4gen.iss"
+& $iscc "packaging\h4gen.iss"
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 
 Write-Host "==> Checksums (SHA-256)"
-Get-ChildItem dist -File | ForEach-Object {
+$sums = Get-ChildItem $out -File | ForEach-Object {
     $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower()
     "$hash  $($_.Name)"
-} | Set-Content -Encoding ASCII "dist\SHA256SUMS.txt"
-Get-Content "dist\SHA256SUMS.txt"
+}
+$sums | Set-Content -Encoding ASCII "$out\SHA256SUMS.txt"
+$sums
 
-Write-Host "==> Done. Installer and checksums are in dist\"
+Write-Host "==> Replacing the files in dist"
+New-Item -ItemType Directory -Force dist | Out-Null
+Get-ChildItem build -Filter "old-*" | Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem $out -File | ForEach-Object {
+    $target = "dist\$($_.Name)"
+    # A running program cannot be overwritten, but it can be moved aside.
+    if (Test-Path $target) { Move-Item $target "build\old-$(Get-Date -Format yyyyMMddHHmmssfff)-$($_.Name)" }
+    Copy-Item $_.FullName $target
+}
+
+Write-Host "==> Done. The app, the installer and checksums are in dist\"

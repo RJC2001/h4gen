@@ -1,19 +1,14 @@
 ; Inno Setup script for h4gen.
-; Build with packaging\build.ps1, which passes the version from h4gen\__init__.py.
-; The compiled application is expected in dist\h4gen.exe (PyInstaller).
+; Build with packaging\build.ps1; the application is expected in build\out.
 
 #define AppName "h4gen"
-#ifndef AppVersion
-  #error Pass the version: ISCC.exe /DAppVersion=x.y.z
-#endif
 #define AppPublisher "h4gen contributors"
 #define AppUrl "https://github.com/RJC2001/h4gen"
 
 [Setup]
 AppId={{7B2E1A54-8F38-4C2B-9F3E-5D91B6C4A7E1}
 AppName={#AppName}
-AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion}
+AppVerName={#AppName}
 AppPublisher={#AppPublisher}
 AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}
@@ -22,7 +17,7 @@ DefaultDirName={localappdata}\Programs\h4gen
 DefaultGroupName=h4gen
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputDir=..\dist
+OutputDir=..\build\out
 OutputBaseFilename=h4gen-setup
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\h4gen.exe
@@ -43,7 +38,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\dist\h4gen.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\out\h4gen.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion isreadme
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\maps\Claude\*.h4c"; DestDir: "{app}\maps\Claude"; Flags: ignoreversion

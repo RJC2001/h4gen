@@ -1,9 +1,16 @@
 name: Release
 
-# A tag such as v0.2.0 builds the installer, tries it out and publishes it.
+# Every change of the program on main builds the installer, tries it out and
+# puts it in the one release there is, in the place of the last one.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["h4gen/**", "maps/**", "assets/**", "packaging/**", "run_gui.py", ".github/workflows/release.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -21,11 +28,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-
-      - name: Check that the tag matches the version
-        run: |
-          $version = python -c "import h4gen; print(h4gen.__version__)"
-          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME, but the version is $version" }
 
       - name: Install the build tools
         run: |
@@ -52,7 +54,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME dist/h4gen-setup.exe dist/SHA256SUMS.txt `
-            --title "h4gen $env:GITHUB_REF_NAME" --generate-notes `
-            --notes "Download **h4gen-setup.exe** and run it; Python is not needed. / Pobierz **h4gen-setup.exe** i uruchom; Python nie jest potrzebny."
-          if ($LASTEXITCODE -ne 0) { throw "The release was not created" }
+          git tag -f app
+          git push -f origin app
+          if ($LASTEXITCODE -ne 0) { throw "The tag was not moved" }
+          $notes = "Download **h4gen-setup.exe** and run it; Python is not needed. / Pobierz **h4gen-setup.exe** i uruchom; Python nie jest potrzebny."
+          gh release view app *> $null
+          if ($LASTEXITCODE -ne 0) { gh release create app --title h4gen --notes $notes }
+          gh release upload app dist/h4gen-setup.exe dist/SHA256SUMS.txt --clobber
+          if ($LASTEXITCODE -ne 0) { throw "The installer was not uploaded" }
+          gh release edit app --latest
+          if ($LASTEXITCODE -ne 0) { throw "The release was not published" }

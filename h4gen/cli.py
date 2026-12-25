@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, h4map
+from . import h4map
 from .config import (
     BIOME_CHOICES,
     BIOME_MODES,
@@ -202,7 +202,6 @@ def cmd_validate(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="h4gen", description="Random map generator for Heroes of Might and Magic IV")
-    p.add_argument("--version", action="version", version=f"h4gen {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
 
     g = sub.add_parser("generate", help="generate a map")

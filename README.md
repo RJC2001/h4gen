@@ -11,7 +11,7 @@ not require Python.
 **[Download the installer: h4gen-setup.exe](https://github.com/RJC2001/h4gen/releases/latest/download/h4gen-setup.exe)**
 and run it. No Python and no administrator rights are needed; Windows 10 or 11
 (64-bit) and an installed copy of Heroes of Might and Magic IV are. To update,
-run a newer installer over the old version.
+download and run the installer again.
 
 The installer is not signed, so Windows may show "Windows protected your PC":
 choose *More info*, then *Run anyway*.
@@ -20,8 +20,6 @@ choose *More info*, then *Run anyway*.
 i go uruchom. Python nie jest potrzebny, wystarczy zainstalowana gra. Jeśli
 Windows pokaże okno „System Windows ochronił ten komputer”, kliknij *Więcej
 informacji*, a potem *Uruchom mimo to*.
-
-[All versions](https://github.com/RJC2001/h4gen/releases)
 
 ## Features
 
@@ -282,9 +280,11 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 The script produces `dist\h4gen.exe`,
 `dist\h4gen-setup.exe` and `dist\SHA256SUMS.txt`.
 
-To publish a version, change `__version__` in `h4gen/__init__.py` and push a tag
-such as `v0.2.0`. GitHub then builds the installer, tries it out and adds it to
-the releases (`.github/workflows/release.yml`).
+The files in `dist` are replaced only once the new ones are ready.
+
+There are no version numbers: every change of the program on `main` makes GitHub
+build the installer, try it out and put it under the download link above
+(`.github/workflows/release.yml`).
 
 ## Known limitations
 
