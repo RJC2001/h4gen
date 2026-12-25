@@ -239,4 +239,6 @@ def scenery_suits(model: str, terrain: int, level: int = 0) -> bool:
             return False
         if ".subterranean" in model:
             return True
+    if not level and terrain == CAVE and (suits(model, ROUGH) or suits(model, DIRT)):
+        return True                    # cave floor under the open sky
     return suits(model, terrain)

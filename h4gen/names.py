@@ -231,7 +231,8 @@ def mission_texts(language: str, guard: str, count: int, category: str) -> dict:
         prize = {"resources": "Zabierasz ich zapasy.", "artifact": "Znajdujesz artefakt.",
                  "units": "Uwolnione istoty dołączają do twojej armii.",
                  "experience": "Zdobywasz doświadczenie.",
-                 "bonus": "Bohater uczy się czegoś na zawsze."}[category]
+                 "level": "Bohater awansuje.", "bonus": "Bohater staje się silniejszy.",
+                 "magic": "Bohater zyskuje punkty magii."}[category]
         return {"title": f"Kryjówka: {guard}",
                 "offer": f"Wnętrza strzegą: {guard} ({count}). Walczyć?",
                 "won": f"Strażnicy pokonani. {prize}",
@@ -239,7 +240,8 @@ def mission_texts(language: str, guard: str, count: int, category: str) -> dict:
     prize = {"resources": "You take their supplies.", "artifact": "You find an artifact.",
              "units": "The freed creatures join your army.",
              "experience": "You gain experience.",
-             "bonus": "The hero learns something for good."}[category]
+             "level": "The hero advances.", "bonus": "The hero grows stronger.",
+             "magic": "The hero gains spell points."}[category]
     return {"title": f"Hideout: {guard}",
             "offer": f"Guards inside: {guard} ({count}). Fight them?",
             "won": f"The guards are defeated. {prize}",
@@ -248,6 +250,10 @@ def mission_texts(language: str, guard: str, count: int, category: str) -> dict:
 
 def bonus_text(language: str, bonus: tuple[str, int]) -> str:
     kind, amount = bonus
+    if kind == "inc_level":
+        if language == "pl":
+            return f"awans bohatera o {amount} {'poziom' if amount == 1 else 'poziomy'}"
+        return f"+{amount} {'level' if amount == 1 else 'levels'} for the hero"
     word = {"inc_max_hp": ("obrony", "defence"), "inc_damage": ("ataku", "attack"),
             "inc_max_mana": ("punktów magii", "spell points")}[kind]
     return (f"+{amount} {word[0]} bohatera na stałe" if language == "pl" else

@@ -1063,7 +1063,7 @@ def _generate(
         water_percent=0 if rc.arena else rc.water_percent,
         towns_per_player=1 if rc.arena else rc.town_count,
         neutral_towns=0, arena=rc.arena, arena_water=rc.arena_water,
-        biome=rc.biome,
+        biome=rc.biome, ground=rc.ground,
     )
     zones = build_surface(w, plan, rng)
     if rc.arena:

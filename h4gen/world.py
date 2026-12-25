@@ -264,6 +264,7 @@ class LayoutPlan:
     arena: bool = False
     arena_water: bool = False       # a lake duel: the heroes start on boats
     biome: str | None = None        # one biome for the whole surface
+    ground: tuple | None = None     # one ground of it, with spots of its kin
 
 
 def _relax(points: list, fixed: int, rng: random.Random, min_gap: float) -> list:
@@ -775,8 +776,14 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
         if plan.water != "islands":
             _bridge_land(world, rng)
     world.zones.extend(zones)
-    _paint_zone_terrain(world, 0, zones, rng, SURFACE_BIOMES,
-                        ONE_BIOME_PATCHES if plan.biome else BIOME_PATCHES)
+    if plan.ground:
+        kin = [k for k, _ in SURFACE_BIOMES[plan.biome] if k != plan.ground]
+        if plan.ground[0] == 8:
+            kin = [(8, 1 - plan.ground[1]), *kin]
+        _paint_zone_terrain(world, 0, zones, rng, {plan.biome: [(plan.ground, 1)]}, {plan.biome: kin})
+    else:
+        _paint_zone_terrain(world, 0, zones, rng, SURFACE_BIOMES,
+                            ONE_BIOME_PATCHES if plan.biome else BIOME_PATCHES)
     if not plan.biome:
         _beaches(world, rng)
     _smooth_terrain(world, 0)

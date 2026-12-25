@@ -22,7 +22,7 @@ from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS,
                    load_creature_costs, load_creature_stats)
 from .h4map import p16, pi32
 from .objects import (
-    MISSION_HUTS, hut_hires, pick_outsiders,
+    HERO_REWARDS, MISSION_HUTS, hut_hires, pick_outsiders,
     PANDORA_MODEL, _action_give_artifact, _action_give_creature, _action_give_material,
     _action_inc_exp, _action_text, _if, both, dwelling_visit, give_hero_bonus, has_creatures,
     has_hero, has_level, has_material, has_won, make_army_object, make_event_trigger,
@@ -523,8 +523,8 @@ def _task_prize(b, hut: str, value: float, *, gold: bool = True) -> tuple[list[b
         amount = min(25000, round(value / 500) * 500)
         words = f"{amount} punktów doświadczenia" if lang == "pl" else f"{amount} experience"
         return [_action_inc_exp(4, amount)], words, True
-    if kind == "bonus":
-        bonus = hero_bonus(value, rng)
+    if kind in HERO_REWARDS:
+        bonus = hero_bonus(kind, value, rng)
         return [give_hero_bonus(bonus)], names.bonus_text(lang, bonus), True
     price = {p: PRICES.get(p, _costs(b)[p][1]).get(0, 2500) for p in strong}
     name = pick_outsiders(rng, [p for p in strong if price[p] <= value * 1.2]
@@ -620,8 +620,8 @@ def fight_hut(b, tmpl) -> bytes | None:
     b.hut_holds = {category}
     texts = names.mission_texts(lang, creature_label(army[0][0], lang),
                                 sum(n for _, n in army), category)
-    if category == "bonus":
-        bonus = hero_bonus(worth * 2.5, rng)
+    if category in HERO_REWARDS:
+        bonus = hero_bonus(category, worth * 2.5, rng)
         # An army without a hero has nobody to teach: it takes gold.
         rewards = [_if(has_hero(), [_action_text(names.bonus_text(lang, bonus) + "."),
                                     give_hero_bonus(bonus)],

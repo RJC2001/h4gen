@@ -24,6 +24,13 @@ from .sounds import CLICK, as_wave
 ARCHIVES = ("x2_override.h4r", "x2.h4r", "storm_override.h4r", "updates.h4r", "storm.h4r",
             "heroes4.h4r")
 LAYER = b"\x00\x01\x01\x00"
+# The first bytes of a whole tile of ground: the length of its columns.
+TILE = struct.pack("<I", 1152)
+TEXTURES = {(t, s): f"{name}.{s + 1}.1" for t, name in enumerate(
+    ("grass", "rough", "swamp", "lava", "snow", "sand", "dirt", "subterranean"), 1) for s in (0, 1)}
+TEXTURES.update({(12, 0): "magic.all", (13, 0): "magic.life", (14, 0): "magic.order",
+                 (15, 0): "magic.death.1", (16, 0): "magic.chaos.1", (17, 0): "magic.nature.1",
+                 (18, 0): "special.personal_combat.1"})
 # Buildings that look unfinished without their fire or light.
 LIVELY = ("sun_temple", "point of power")
 
@@ -158,6 +165,43 @@ def _png(width: int, height: int, pixels: bytes) -> bytes:
             + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
 
 
+def _floor(data: bytes, width: int, height: int) -> bytes:
+    """RGBA pixels of ground laid with whole tiles.
+
+    A tile is a diamond of 64 columns, 1 to 31 pixels high and centred: four
+    bytes of length, then for each column an unused byte, a count and as many
+    palette indices.  The palette (blue, green, red) ends the file.
+    """
+    tiles, at = [], 0
+    while len(tiles) < 8 and (at := data.find(TILE, at)) >= 0:
+        columns, pos = [], at + 4
+        while len(columns) < 64 and pos + 2 <= len(data):
+            columns.append(data[pos + 2:pos + 2 + data[pos + 1]])
+            pos += 2 + data[pos + 1]
+        if pos == at + 4 + 1152:
+            tiles.append(columns)
+            at = pos
+        else:
+            at += 1
+    if not tiles:
+        raise ValueError("no ground")
+    palette = data[-768:]
+    out = bytearray(b"\0\0\0\xff" * (width * height))
+    for row in range(-1, height // 16 + 2):
+        for across in range(-1, width // 64 + 2):
+            tile = tiles[(row * 7 + across * 3) % len(tiles)]
+            left, top = across * 64 + row % 2 * 32 - 32, row * 16 - 16
+            for dx, column in enumerate(tile):
+                x = left + dx
+                if not 0 <= x < width:
+                    continue
+                for y, colour in enumerate(column, top + (31 - len(column)) // 2):
+                    if 0 <= y < height:
+                        o = 4 * (y * width + x)
+                        out[o:o + 3] = palette[3 * colour:3 * colour + 3][::-1]
+    return bytes(out)
+
+
 class Pictures:
     """Pictures of one game folder as PNG files in memory; ``None`` if missing."""
 
@@ -231,6 +275,17 @@ class Pictures:
     def emblem(self, name: str, side: int = 32) -> bytes | None:
         """The sign of a faction, of a team (``team_1``) or of a random choice."""
         return self.png(f"layers.icons.flags.{38 if side <= 34 else 55}.h4d", name, side)
+
+    def ground(self, terrain: int, subtype: int, width: int, height: int) -> bytes | None:
+        """A piece of ground as the game paints it."""
+        key = ("ground", terrain, subtype, width, height)
+        if key not in self._made:
+            try:
+                self._made[key] = _png(width, height, _floor(
+                    self._entry(f"terrain.{TEXTURES[terrain, subtype]}.h4d"), width, height))
+            except (KeyError, OSError, EOFError, ValueError, IndexError, zlib.error):
+                self._made[key] = None
+        return self._made[key]
 
     def click(self, volume: int = 100) -> bytes | None:
         """The sound of the game's buttons as a WAV file."""

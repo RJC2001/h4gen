@@ -76,13 +76,30 @@ MODE_LABELS = {
 HUT_MISSIONS = ("fight", "creatures", "goods", "hunt", "level")
 HUT_SERVICES = ("hire", "shop")
 HUT_KINDS = HUT_MISSIONS + HUT_SERVICES
-HUT_REWARDS = ("units", "artifact", "resources", "experience", "bonus")
+HUT_REWARDS = ("units", "artifact", "resources", "experience", "level", "bonus", "magic")
 
 TRI_STATES = ("no", "yes", "random")
 DECORATION_LEVELS = ("none", "sparse", "normal", "dense", "random")
 # One biome for the whole surface, a different one per zone, or left to chance.
 BIOME_MODES = ("one", "many", "random")
-BIOME_CHOICES = ("random", "grass", "rough", "swamp", "volcanic", "snow", "sand", "dirt")
+BIOMES = ("grass", "rough", "swamp", "volcanic", "snow", "sand", "dirt")
+# Every single ground of the map editor: its key and the biome whose creatures,
+# huts and scenery go with it.
+GROUNDS = {
+    "grass_dry": ((1, 0), "grass"), "grass_lush": ((1, 1), "grass"),
+    "rough_rocky": ((2, 0), "rough"), "rough_dry": ((2, 1), "rough"),
+    "swamp_deep": ((3, 0), "swamp"), "swamp_shallow": ((3, 1), "swamp"),
+    "volcanic_hot": ((4, 0), "volcanic"), "volcanic_cool": ((4, 1), "volcanic"),
+    "snow_soft": ((5, 0), "snow"), "snow_ice": ((5, 1), "snow"),
+    "sand_beach": ((6, 0), "sand"), "sand_desert": ((6, 1), "sand"),
+    "dirt_bare": ((7, 0), "dirt"), "dirt_overgrown": ((7, 1), "dirt"),
+    "cave_soil": ((8, 0), "dirt"), "cave_rock": ((8, 1), "dirt"),
+    "magic_plains": ((12, 0), "snow"), "magic_life": ((13, 0), "grass"),
+    "magic_order": ((14, 0), "dirt"), "magic_death": ((15, 0), "volcanic"),
+    "magic_chaos": ((16, 0), "volcanic"), "magic_nature": ((17, 0), "grass"),
+    "magic_might": ((18, 0), "rough"),
+}
+BIOME_CHOICES = ("random", *BIOMES, *GROUNDS)
 FACTION_CHOICES = ("random", "life", "order", "death", "chaos", "nature", "might")
 WINDOWS_FORBIDDEN = '\\/:*?"<>|'
 WINDOWS_RESERVED = {
@@ -404,6 +421,7 @@ class ResolvedConfig:
     hut_rewards: tuple
     blacksmith: bool
     biome: str | None               # the one biome of the surface, None = many
+    ground: tuple | None            # the one ground of it, None = as it comes
     protect_events: bool
     monster_strength: float
     mixed_monsters: bool
@@ -436,7 +454,8 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     rolled = {key: _roll(tri(getattr(cfg, key)), dice)
               for key in ("single_hero", "events", "blacksmith")}
     one_biome = cfg.biome_mode == "one" or (cfg.biome_mode == "random" and dice.random() < 0.5)
-    biome = cfg.biome if cfg.biome != "random" else dice.choice(BIOME_CHOICES[1:])
+    biome = cfg.biome if cfg.biome != "random" else dice.choice(BIOMES)
+    ground, biome = GROUNDS.get(biome, (None, biome))
     random_teams = cfg.ffa == "random" and dice.random() < 0.5
     generator_mode = cfg.generator_mode
     if generator_mode == "random":
@@ -690,6 +709,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         hut_rewards=tuple(k for k in HUT_REWARDS if k in cfg.hut_rewards),
         blacksmith=rolled["blacksmith"],
         biome=biome if one_biome else None,
+        ground=ground if one_biome else None,
         protect_events=cfg.protect_events,
         monster_strength=monster_strength,
         mixed_monsters=bool(cfg.mixed_monsters),

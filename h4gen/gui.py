@@ -28,7 +28,7 @@ from .config import (
     DIFFICULTY_LABELS,
     FACTION_CHOICES,
     HERO_CLASS_CHOICES,
-    BIOME_CHOICES,
+    GROUNDS,
     MODE_LABELS,
     PlayerConfig,
     SIZE_LABELS,
@@ -68,7 +68,7 @@ GOLD = "#c9a14a"
 GOLD_DARK = "#8a6a2b"
 PARCHMENT = "#e8d9b8"
 MUTED = "#a2906f"
-DEFAULT_VOLUME = 50
+DEFAULT_VOLUME = 25
 RED = "#a33a30"
 GREEN = "#5f8f4e"
 
@@ -330,13 +330,26 @@ class Section(ttk.LabelFrame):
         self.configure(padding=10)
 
 
-def _arrange(buttons: list, wrap: int, first_alone: bool) -> None:
+def _arrange(buttons: list, wrap: int, first_alone: bool, keep: bool = False) -> None:
     """Rows of buttons without a gap at the end of the last one.
 
     What does not divide evenly gets either the first button (the random
     choice) as high as all rows, or rows of nearly as many buttons, each row
-    as wide as the others.
+    as wide as the others.  ``keep`` fills the rows in order after the first
+    button, for choices whose rows mean something.
     """
+    if keep and first_alone:
+        rest = [buttons[i:i + wrap] for i in range(1, len(buttons), wrap)]
+        buttons[0].grid(row=0, column=0, rowspan=len(rest), sticky="nsew", padx=(0, 1), pady=(0, 1))
+        columns = math.lcm(*map(len, rest))
+        for c in range(columns):
+            buttons[0].master.columnconfigure(1 + c, weight=1, uniform="cell")
+        for r, row in enumerate(rest):
+            span = columns // len(row)
+            for c, btn in enumerate(row):
+                btn.grid(row=r, column=1 + c * span, columnspan=span, sticky="nsew",
+                         padx=(0, 1), pady=(0, 1))
+        return
     n = len(buttons)
     rows = math.ceil(n / wrap) if wrap else 1
     master = buttons[0].master
@@ -391,7 +404,7 @@ class Segmented(ttk.Frame):
     """
 
     def __init__(self, master, variable, options, *, command=None,
-                 small: bool = False, wrap: int = 0, both: bool = False):
+                 small: bool = False, wrap: int = 0, both: bool = False, rows: bool = False):
         super().__init__(master)
         self.variable = variable
         self.command = command
@@ -410,9 +423,9 @@ class Segmented(ttk.Frame):
                 btn.configure(image=image, compound="left", text=" " + text)
             self._buttons[key] = btn
             cells.append(frame)
-        if all(btn.pictured for btn in self._buttons.values()):
+        if not rows and all(btn.pictured for btn in self._buttons.values()):
             wrap = 0                       # pictures are small enough for one row
-        _arrange(cells, wrap, options[0][0] in ("random", "auto"))
+        _arrange(cells, wrap, options[0][0] in ("random", "auto"), rows)
         self.refresh()
 
     def _select(self, key: str):
@@ -1047,7 +1060,8 @@ class App(tk.Tk):
             ("many", tr(self.language, "biome_many"))], command=self._sync_biome)
         self.biome_row = self._seg_field(box, tr(self.language, "biome"), self.biome, [
             ("random", tr(self.language, "random_m"))] + [
-            (k, tr(self.language, f"biome_{k}")) for k in BIOME_CHOICES if k != "random"], wrap=4)
+            (k, tr(self.language, f"ground_{k}"), self.picture("ground", *key, 40, 22))
+            for k, (key, _) in GROUNDS.items()], wrap=8, rows=True)
         self.difficulty_row = self._seg_field(box, tr(self.language, "difficulty"),
                                               self.difficulty, [
             ("auto", tr(self.language, "random_m"))] + [
@@ -1300,9 +1314,9 @@ class App(tk.Tk):
         holder.pack(side="left", fill="x", expand=True, anchor="w")
         return row, holder
 
-    def _seg_field(self, parent, label, variable, options, *, wrap=0, command=None):
+    def _seg_field(self, parent, label, variable, options, *, wrap=0, command=None, rows=False):
         row, holder = self._row(parent, label)
-        Segmented(holder, variable, options, wrap=wrap, command=command,
+        Segmented(holder, variable, options, wrap=wrap, command=command, rows=rows,
                   small=True).pack(side="left", anchor="w")
         return row
 

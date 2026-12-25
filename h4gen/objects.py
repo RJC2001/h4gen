@@ -717,18 +717,23 @@ def task_visit(var: str, condition: bytes, price: list[bytes], rewards: list[byt
 
 # What a hut can teach a hero for good, by the worth of the reward.  The names
 # mislead: seen in game, inc_max_hp raises both defences and inc_damage attack.
-HERO_BONUS = {"inc_max_hp": (10, 20, 30), "inc_damage": (10, 20, 30), "inc_max_mana": (20, 30, 50)}
+HERO_BONUS = {"inc_max_hp": (10, 20, 30), "inc_damage": (10, 20, 30), "inc_max_mana": (20, 30, 50),
+              "inc_level": (1, 2, 3)}
+# The rewards that only a hero can take, and the commands behind each.
+HERO_REWARDS = {"bonus": ("inc_damage", "inc_max_hp"), "magic": ("inc_max_mana",), "level": ("inc_level",)}
 
 
-def hero_bonus(value: int, rng: random.Random) -> tuple[str, int]:
+def hero_bonus(reward: str, value: int, rng: random.Random) -> tuple[str, int]:
     """``(script command, amount)`` worth about ``value`` gold."""
-    kind = rng.choice(sorted(HERO_BONUS))
+    kind = rng.choice(HERO_REWARDS[reward])
     return kind, HERO_BONUS[kind][0 if value < 12000 else 1 if value < 20000 else 2]
 
 
 def give_hero_bonus(bonus: tuple[str, int]) -> bytes:
     """Target 1 as in the huts of the original maps: one hero, not all."""
     kind, amount = bonus
+    if kind == "inc_level":
+        return ps16(kind) + p8(1) + p8(amount)
     return ps16(kind) + p8(1) + p16(amount) + p8(1)
 
 

@@ -53,8 +53,10 @@ informacji*, a potem *Uruchom mimo to*.
 - Almost every setting is a three-state choice: off, on or random (heroes,
   arsenals, biomes, quests and events, mission huts, factions, hero levels, teams,
   generator mode, decoration).
-- Biomes: one for the whole surface (rolled or chosen: grass, rough, swamp,
-  volcanic, snow, sand, dirt), many, or random. Creature banks, dwellings,
+- Biomes: one for the whole surface, many, or random. The one can be rolled or
+  chosen from all 23 land grounds of the map editor: both kinds of grass,
+  rough, swamp, volcanic, snow, sand, dirt and cave floor, and the seven magic
+  grounds, shown with the game's own textures. Creature banks, dwellings,
   huts and movement modifiers appear only on ground they belong to, so a swamp
   hut never stands in the snow.
 - Heroes: many, or a single hero per player. In single-hero mode there is no
@@ -118,8 +120,8 @@ informacji*, a potem *Uruchom mimo to*.
   installed game; the arena armies are picked by the same icons.
 - One-time missions: beat the guards inside, bring creatures or
   resources, defeat a band nearby or come with a skilled hero. Each grants
-  exactly one kind of reward: creatures, an artifact, resources, experience or
-  a lasting bonus for the hero.
+  exactly one kind of reward: creatures, an artifact, resources, experience,
+  levels for the hero, or lasting attack or defence, or spell points.
 - Huts with a service on every visit: the creatures that guard such a hut
   for hire (their captives have to be won) or an artifact shop. A
   hut is either a one-time mission or a service, never both.

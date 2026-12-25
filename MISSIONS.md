@@ -18,6 +18,7 @@ Wyjątki: wyglądy chat w pierwszej tabeli i „relikt” (najsilniejsze artefak
   chata pasuje do strażników, bo oni w niej mieszkają, a więźniowie mogą być skądkolwiek.
 
 Gra ma 17 wyglądów: 16 na lądzie i 1 na wodzie. Generator używa wszystkich.
+Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 
 | Wygląd | Teren | Strażnicy | Kogo można wygrać |
 |---|---|---|---|
@@ -58,25 +59,26 @@ Każdą misję można wykonać raz.
 
 ### Nagrody za zadania
 
-Dotyczą wszystkich misji poza walką w chacie. Każda ma równą szansę (20%):
+Dotyczą wszystkich misji poza walką w chacie. Każda ma równą szansę (1 na 7):
 
 - **Istoty** 3 lub 4 poziomu, których pilnują w tej chacie, trzy razy częściej te spoza zamków. Nie ma ich w chatach ze słabszymi więźniami.
 - **Artefakt**: główny, a przy misji wartej co najmniej 16000 złota relikt.
 - **Złoto**: 8000–40000 (nie ma go, gdy chata sama chce złota).
 - **Doświadczenie**: 8000–25000.
-- **Trwałe wzmocnienie bohatera**: patrz niżej.
+- **Awans bohatera**, **atak lub obrona** albo **punkty magii**: patrz niżej.
 
 Nagroda jest warta więcej niż to, co oddajesz: dwa razy tyle co istoty i o jedną czwartą więcej niż złoto, a zawsze co najmniej 8000 złota.
 
-### Trwałe wzmocnienie bohatera
+### Nagrody dla bohatera
 
-Jedno z trzech, po równo. Wielkość zależy od wartości misji:
+Atak, obrona i punkty magii zostają na stałe. Wielkość zależy od wartości misji:
 
-| Wzmocnienie | Do 12000 złota | Do 20000 złota | Powyżej |
+| Nagroda | Do 12000 złota | Do 20000 złota | Powyżej |
 |---|---|---|---|
 | Atak | +10 | +20 | +30 |
 | Obrona | +10 | +20 | +30 |
 | Punkty magii | +20 | +30 | +50 |
+| Awans | 1 poziom | 2 poziomy | 3 poziomy |
 
 ## Walka w chacie
 
@@ -90,11 +92,13 @@ Przebieg jest zawsze taki sam:
 
 | Nagroda | Szansa | Ile |
 |---|---|---|
-| Istoty | 20% | lepsze istoty z tej samej pary, tabele niżej |
-| Artefakt | 20% | pomniejszy, przy strażnikach wartych ponad 2000 doświadczenia główny, a ponad 8000 relikt |
-| Surowce | 20% | 5000–30000 złota i co najmniej 5 sztuk kryształu, siarki, rtęci albo klejnotów |
-| Doświadczenie | 20% | 2000–25000, mniej więcej tyle, ile są warci strażnicy |
-| Trwałe wzmocnienie bohatera | 20% | jak wyżej; armia bez bohatera dostaje 3000 złota |
+| Istoty | 1 na 7 | lepsze istoty z tej samej pary, tabele niżej |
+| Artefakt | 1 na 7 | pomniejszy, przy strażnikach wartych ponad 2000 doświadczenia główny, a ponad 8000 relikt |
+| Surowce | 1 na 7 | 5000–30000 złota i co najmniej 5 sztuk kryształu, siarki, rtęci albo klejnotów |
+| Doświadczenie | 1 na 7 | 2000–25000, mniej więcej tyle, ile są warci strażnicy |
+| Awans bohatera | 1 na 7 | jak wyżej; armia bez bohatera dostaje 3000 złota |
+| Atak lub obrona | 1 na 7 | jak wyżej; armia bez bohatera dostaje 3000 złota |
+| Punkty magii | 1 na 7 | jak wyżej; armia bez bohatera dostaje 3000 złota |
 
 ### Wielkość misji
 
@@ -245,7 +249,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 ## Usługa: najem istot
 
 Połowa chat z usługą (w jaskini 75%) sprzedaje grupę istot. Można odmówić. *„Gryf (4) za 3850 sztuk złota. Nająć?”*
-Nająć można **strażników** tej chaty i samotników, którzy w niej mieszkają. Więźniów trzeba zdobyć w walce albo
+Nająć można tylko **istoty podane w tabeli niżej**. Istoty będące nagrodą trzeba zdobyć w walce albo
 dostać za misję. Dzięki temu najem i walka dają co innego, a nagroda z walki pozostaje rzadka.
 Grupa to dokładnie tygodniowy przyrost z gry, a następna przychodzi 7 dni po zakupie (czarny smok 8 dni),
 więc nie da się nająć więcej istot, niż przybywa w zwykłym siedlisku.

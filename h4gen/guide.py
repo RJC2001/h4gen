@@ -40,7 +40,9 @@ SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch,
     ("reward_artifact", "chaos", "conjuration"),
     ("reward_resources", "nobility", "mining"),
     ("reward_experience", "nature", "meditation"),
+    ("reward_level", "life", "life"),
     ("reward_bonus", "combat", "toughness"),
+    ("reward_magic", "order", "mind"),
 )}
 RULES = "adv_object.artifacts.tomes-books-manuals.parchment.h4d"     # lies open among the huts
 MATERIALS = ("gold", "wood", "ore", "crystal", "sulfur", "mercury", "gems")
