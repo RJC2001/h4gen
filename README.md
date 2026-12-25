@@ -55,7 +55,9 @@ not require Python.
 - Balanced or object-heavy "fun" mode, readable monster-strength scale
   (weak/normal/strong/very strong or random), decoration density, mines,
   resource piles, treasures, artifacts, creature banks/dwellings and one-time
-  events. Mines always start neutral and guarded: players capture them. Everything of value is guarded by one level-tagged random monster
+  events. Mines always start neutral and guarded: players capture them. Everybody has a
+  sawmill, ore pit, gold mine and rare mine about as near home as the others,
+  or nobody has. Everything of value is guarded by one level-tagged random monster
   (now and then the editor's general "Random Monster"); the guard size follows
   the value of the object, so a relic is guarded several times more strongly
   than a minor artifact. Nothing guarded stands within 9 tiles of a player's

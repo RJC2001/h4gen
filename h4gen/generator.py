@@ -32,6 +32,7 @@ from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
 from .doors import open_doors
 from .guards import thin_guards
+from .mines import level_mines
 from .passages import clear_passages
 from .ranges import vary_ranges
 from .reach import cut_off
@@ -1218,6 +1219,8 @@ def _generate(
     # Scenery must not wall anything off (an arena is walled in on purpose).
     if not rc.arena:
         open_pockets(output_path, knowledge)
+        # Everybody has a mine of a kind near home, or nobody does.
+        level_mines(output_path, knowledge)
     # Then no monster may stand within a few steps of a player's start.
     clear_starts(output_path, knowledge)
     # And one guard is enough for things lying side by side.
