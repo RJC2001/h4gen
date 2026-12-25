@@ -133,6 +133,17 @@ def validate_map(path: str) -> list[str]:
         if o["type"] in water_types:
             continue
         model = (o.get("model") or "").lower()
+        # Ice, water lilies and pirate islands float; on dry land they look
+        # stranded.  Lilies also grow in a swamp, and a piece may touch the shore.
+        if (model.startswith(("water objects", "creature bank.pirate islands"))
+                and grid.in_bounds(o["x"], o["y"])
+                and not ("lily pads" in model and grid.get(o["x"], o["y"], o["level"]) == 3)
+                and not any(grid.in_bounds(o["x"] + dx, o["y"] + dy)
+                            and grid.get(o["x"] + dx, o["y"] + dy, o["level"])
+                            in (h4map.WATER_TERRAIN, 9)
+                            for dx in range(-1, 4) for dy in range(-1, 4))):
+            issues.append(f"{model} on dry land at {o['x']},{o['y']}")
+            continue
         if model.startswith(("water objects", "rocks.water")) or is_water_model(
                 Template(type=o["type"], model=o.get("model") or "", raw=b"")):
             continue
