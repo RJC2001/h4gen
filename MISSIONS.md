@@ -21,21 +21,21 @@ Gra ma 17 wyglądów: 16 na lądzie i 1 na wodzie. Generator używa wszystkich.
 | Wygląd | Teren | Kto w środku |
 |---|---|---|
 | Igloo | śnieg, lód | Ład |
-| Chata w grzybie | trawa, bagna, ziemia | Natura |
-| Opuszczona chata | wulkan, piasek, trudny teren | Chaos |
-| Obsydianowa chata | wulkan, ziemia, trudny teren | Śmierć |
-| Dom na farmie | trawa, ziemia | Życie |
-| Zwykły dom | trawa, piasek, ziemia | Życie |
-| Dom | trawa, piasek, ziemia | Życie |
-| Zrujnowany dom | trawa, trudny teren, ziemia | Śmierć |
+| Wielki grzyb | trawa, bagna, ziemia | Natura |
+| Skała z kryształami | wulkan, piasek, trudny teren | Chaos |
+| Obsydianowa skała | wulkan, ziemia, trudny teren | Śmierć |
+| Gospodarstwo | trawa, ziemia | Życie |
+| Domek z kominem | trawa, piasek, ziemia | Życie |
+| Domek | trawa, piasek, ziemia | Życie |
+| Zrujnowany domek | trawa, trudny teren, ziemia | Śmierć |
 | Dwór | trawa, ziemia | Życie |
-| Sklep | trawa, trudny teren, ziemia | Życie |
+| Piętrowy dom | trawa, trudny teren, ziemia | Życie |
 | Jaskinia | trudny teren, ziemia, wulkan, podziemia | Chaos |
-| Ziemianka | ziemia, trawa, piasek | Moc |
+| Gliniana chata pod liśćmi | ziemia, trawa, piasek | Moc |
 | Chata z kości | wulkan, ziemia, podziemia | Śmierć |
 | Mroczna świątynia | wulkan, ziemia, bagna | Chaos |
 | Świątynia słońca | piasek, trudny teren | Ład |
-| Miejsce mocy | trawa, trudny teren, bagna, wulkan, śnieg, piasek, ziemia, lód | Ład |
+| Wieża światła | trawa, trudny teren, bagna, wulkan, śnieg, piasek, ziemia, lód | Ład |
 | Chata na wodzie | morze | Stworzenia morskie |
 
 ## Rodzaje misji

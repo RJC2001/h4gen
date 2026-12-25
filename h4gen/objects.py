@@ -870,8 +870,19 @@ def mission_guard_army(group: str, strength: float, rng: random.Random, stats: d
     from .data import CREATURE_NAMES
     pairs = MISSION_PAIRS.get(group) or MISSION_PAIRS["life"]
     guard, prize = pick_outsiders(rng, [p for p in pairs if p[1] not in skip], lambda p: p[1])
+    g = stats[guard]
+    total, count = fight_size(guard, prize, rng.choices((1, 2, 3, 4), (4, 3, 2, 1))[0],
+                              strength, stats)
+    parts = 1 if total < 12 else 3 if total < 60 else 5
+    kind = CREATURE_NAMES.index(guard)
+    army = [(kind, total // parts + (i < total % parts)) for i in range(parts)]
+    return army, (CREATURE_NAMES.index(prize), count), total * g["exp"]
+
+
+def fight_size(guard: str, prize: str, size: int, strength: float,
+               stats: dict) -> tuple[int, int]:
+    """``(guards, creatures given)`` for one of the four sizes."""
     g, r = stats[guard], stats[prize]
-    size = rng.choices((1, 2, 3, 4), (4, 3, 2, 1))[0]
     if prize != "mega dragon":
         size += 1                 # one creature alone is no reward
     hard = max(0.85, min(1.6, strength))
@@ -886,10 +897,7 @@ def mission_guard_army(group: str, strength: float, rng: random.Random, stats: d
         need = max(MISSION_EDGE * r["power"] / g["power"], r["exp"] / g["exp"] / 0.75) * hard
         count = size * unit
         total = max(6, math.ceil(count * need))
-    parts = 1 if total < 12 else 3 if total < 60 else 5
-    kind = CREATURE_NAMES.index(guard)
-    army = [(kind, total // parts + (i < total % parts)) for i in range(parts)]
-    return army, (CREATURE_NAMES.index(prize), count), total * g["exp"]
+    return total, count
 
 
 def _hut_keyword(model: str) -> str | None:

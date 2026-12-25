@@ -639,7 +639,7 @@ def _houseboat(b, cells) -> None:
     b.hut_seen = set()                     # shared by everyone who sails
     mission = b.rng.choice(kinds) == "fight"
     raw = (mission_hut(b, tmpl) if mission else
-           _hire_hut(b, tmpl, b.rng.choice(("mermaid", "sea monster", "pirate"))))
+           _hire_hut(b, tmpl, b.rng.choice(hirelings("sea"))))
     p = b.occ.place_in(tmpl, cells, 0, water=True, raw=raw)
     if p and p.access and not mission:       # a mission has its guards inside
         sea_army(b, p.access, 2)
@@ -667,9 +667,15 @@ def _hireling(b, tmpl) -> str:
     if "cave" in tmpl.model.lower():
         return "mega dragon"
     faction = mission_hut_faction(tmpl.model)
+    return b.rng.choice(hirelings(faction))
+
+
+def hirelings(faction: str) -> list[str]:
+    """Everybody for hire in a common hut of a faction, or in the one at sea."""
+    if faction == "sea":
+        return ["mermaid", "sea monster", "pirate"]
     levels = CREATURES_BY_FACTION_LEVEL[faction]
-    return CREATURE_NAMES[b.rng.choice([k for k in (*levels[2], *levels[3])
-                                        if k not in SEA_CREATURES])]
+    return [CREATURE_NAMES[k] for k in (*levels[2], *levels[3]) if k not in SEA_CREATURES]
 
 
 def _hire_hut(b, tmpl, creature: str) -> bytes:

@@ -1,4 +1,4 @@
-﻿"""Tkinter desktop interface for h4gen, styled after the Heroes IV editor.
+"""Tkinter desktop interface for h4gen, styled after the Heroes IV editor.
 
 All widget variables store stable internal keys; the visible text is looked up
 from :mod:`h4gen.i18n` and the config label tables.  Switching language rebuilds
@@ -18,9 +18,9 @@ import tempfile
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
-from . import __version__, h4map, preview
+from . import h4map, preview
 from .arena import EXTRA_OPTIONS, creature_label, creature_pool
 from .config import (
     DIFFICULTY_LABELS,
@@ -39,12 +39,13 @@ from .config import (
     HUT_REWARDS,
     filename_errors,
 )
-from .data import find_game_dir, is_game_dir, load_or_scan_catalog, maps_dir
+from .data import CREATURE_NAMES, find_game_dir, is_game_dir, load_or_scan_catalog, maps_dir
 from .generator import generate
 from .knowledge import load_knowledge
 from .i18n import LANGUAGE_NAMES, tr
 from .layout import visual_anchors
 from .world import Noise
+from .pictures import Pictures
 from .paths import (
     app_data_dir,
     load_json,
@@ -160,6 +161,101 @@ class ScrollFrame(ttk.Frame):
         self.canvas.yview_scroll(int(-event.delta / 120), "units")
 
 
+class Tip:
+    """A word shown while the mouse rests on a widget that has only a picture."""
+
+    def __init__(self, widget, text: str):
+        self.widget, self.text, self.window, self.job = widget, text, None, None
+        widget.bind("<Enter>", self._wait, add="+")
+        for event in ("<Leave>", "<Button>", "<Destroy>"):
+            widget.bind(event, self._hide, add="+")
+
+    def _wait(self, _event):
+        self._hide()
+        self.job = self.widget.after(400, self._show)
+
+    def _show(self):
+        self.window = tk.Toplevel(self.widget)
+        self.window.overrideredirect(True)
+        tk.Label(self.window, text=self.text, bg=PANEL, fg=PARCHMENT, font=_font(9), padx=8, pady=3,
+                 highlightthickness=1, highlightbackground=GOLD_DARK).pack()
+        x, y = self.widget.winfo_rootx(), self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        self.window.geometry(f"+{x}+{y}")
+
+    def _hide(self, _event=None):
+        if self.job:
+            self.widget.after_cancel(self.job)
+            self.job = None
+        if self.window:
+            self.window.destroy()
+            self.window = None
+
+
+def dark_title(window) -> None:
+    """The window's title bar in the colours of the program (Windows 10 and up)."""
+    try:
+        import ctypes
+        window.update_idletasks()
+        handle = ctypes.windll.user32.GetParent(window.winfo_id())
+        dark, colour = ctypes.c_int(1), ctypes.c_int(int(BG[5:7] + BG[3:5] + BG[1:3], 16))
+        for key, value in ((20, dark), (35, colour)):
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, key, ctypes.byref(value), 4)
+    except (ImportError, AttributeError, OSError):
+        pass
+
+
+class messagebox:
+    """Messages that look like the rest of the program."""
+
+    @staticmethod
+    def _ask(title: str, text: str, yes: str, no: str | None = None) -> bool:
+        app = tk._get_default_root()
+        box = tk.Toplevel(app, bg=BG)
+        box.withdraw()
+        box.title(title)
+        box.resizable(False, False)
+        answer = []
+
+        def close(value: bool):
+            answer.append(value)
+            box.destroy()
+            return "break"
+
+        ttk.Label(box, text=title, style="Heading.TLabel").pack(anchor="w", padx=20, pady=(16, 4))
+        ttk.Label(box, text=text, wraplength=460, justify="left").pack(anchor="w", padx=20)
+        row = ttk.Frame(box)
+        row.pack(anchor="e", padx=20, pady=16)
+        first = ttk.Button(row, text=yes, style="Gold.TButton", command=lambda: close(True))
+        first.pack(side="left")
+        if no:
+            ttk.Button(row, text=no, command=lambda: close(False)).pack(side="left", padx=(8, 0))
+        box.bind("<Return>", lambda e: close(True))
+        box.bind("<Escape>", lambda e: close(False))
+        box.protocol("WM_DELETE_WINDOW", lambda: close(False))
+        box.update_idletasks()
+        x = app.winfo_rootx() + (app.winfo_width() - box.winfo_reqwidth()) // 2
+        y = app.winfo_rooty() + (app.winfo_height() - box.winfo_reqheight()) // 3
+        box.geometry(f"+{max(0, x)}+{max(0, y)}")
+        box.transient(app)
+        box.deiconify()
+        dark_title(box)
+        box.grab_set()
+        first.focus_set()
+        app.wait_window(box)
+        return bool(answer and answer[-1])
+
+    @staticmethod
+    def showinfo(title: str, text: str) -> None:
+        messagebox._ask(title, text, "OK")
+
+    showerror = showwarning = showinfo
+
+    @staticmethod
+    def askyesno(title: str, text: str) -> bool:
+        language = getattr(tk._get_default_root(), "language", "pl")
+        return messagebox._ask(title, text, tr(language, "yes"), tr(language, "no"))
+
+
 class Section(ttk.LabelFrame):
     def __init__(self, master, text, **kwargs):
         super().__init__(master, text=text, **kwargs)
@@ -189,12 +285,15 @@ class Segmented(ttk.Frame):
                 highlightthickness=0,
                 command=lambda k=key: self._select(k),
             )
+            if key in ("random", "auto") and _die_image() is not None:
+                btn.configure(image=_die_image(), text="", width=30, height=18, padx=0, pady=1)
+                Tip(btn, text)
             if wrap:
                 row, col = divmod(i, wrap)
             else:
                 row, col = 0, i
             btn.grid(row=row, column=col, padx=(0 if col == 0 else 1),
-                     pady=(0 if row == 0 else 1), sticky="ew")
+                     pady=(0 if row == 0 else 1), sticky="nsew")
             self._buttons[key] = btn
         self.refresh()
 
@@ -252,6 +351,62 @@ class Toggles(ttk.Frame):
                           activebackground=GOLD if on else GOLD_DARK)
 
 
+class CreaturePicker(ttk.Frame):
+    """Creatures of one level by their faces; the die leaves the choice open.
+
+    ``picks`` is changed in place: as many entries as the army has places for
+    this level, each a creature's number as text or ``"random"``.
+    """
+
+    def __init__(self, master, app: "App", pool: list[int], picks: list[str]):
+        super().__init__(master)
+        self.picks = picks
+        self.tiles: dict[str, tuple] = {}
+        die = _die_image()
+        for i, key in enumerate(["random"] + [str(k) for k in pool]):
+            name = tr(app.language, "random_f") if key == "random" else creature_label(int(key), app.language)
+            image = (_dice_image() or die) if key == "random" else app.picture(
+                "creature", CREATURE_NAMES[int(key)], 52)
+            tile = tk.Frame(self, bg=BG, highlightthickness=2, highlightbackground=BG, cursor="hand2")
+            tile.grid(row=i // 6, column=i % 6, padx=(0, 3), pady=(0, 3), sticky="nsew")
+            parts = [tile]
+            if image is not None:
+                face = tk.Canvas(tile, width=84, height=60, bg=BG, highlightthickness=0, bd=0, cursor="hand2")
+                face.create_image(42, 31, image=image)
+                face.pack()
+                parts.append(face)
+            if key != "random" or image is None:
+                label = tk.Label(tile, text=name, bg=BG, fg=PARCHMENT, font=_font(8), wraplength=82,
+                                 cursor="hand2")
+                label.pack(fill="both", expand=True, padx=2)
+                parts.append(label)
+            else:
+                Tip(parts[-1], name)
+            for part in parts:
+                part.bind("<Button-1>", lambda e, k=key: self._pick(k))
+            self.tiles[key] = tuple(parts)
+        self.refresh()
+
+    def _pick(self, key: str):
+        picks = self.picks
+        if key == "random":
+            picks[:] = ["random"] * len(picks)
+        elif key in picks:
+            picks[picks.index(key)] = "random"
+        elif "random" in picks:
+            picks[picks.index("random")] = key
+        else:                          # full: the one chosen first makes room
+            picks[:] = picks[1:] + [key]
+        self.refresh()
+
+    def refresh(self):
+        for key, parts in self.tiles.items():
+            on = key in self.picks
+            parts[0].configure(highlightbackground=GOLD if on else BG)
+            for part in parts:
+                part.configure(bg=PANEL_LIGHT if on else BG)
+
+
 class TemplateGallery(ttk.Frame):
     """Square thumbnails for every built-in start layout."""
 
@@ -280,7 +435,10 @@ class TemplateGallery(ttk.Frame):
                              fg=PARCHMENT, font=_label_font(
                                  self.app.gallery_label(key), 9),
                              wraplength=92, cursor="hand2")
-            label.pack(pady=(2, 0))
+            if key == "random" and _dice_image() is not None:
+                Tip(canvas, self.app.gallery_label(key))
+            else:
+                label.pack(pady=(2, 0))
             points = self.app.gallery_points(key, players)
             _draw_thumbnail(canvas, points, dice=(key == "random"),
                             scatter=(key == "scattered"),
@@ -351,6 +509,16 @@ def _dice_image() -> tk.PhotoImage | None:
             return None
         _THUMB_CACHE["dice"] = img
     return img
+
+
+def _die_image() -> tk.PhotoImage | None:
+    """The small die that stands for a random choice."""
+    if "die" not in _THUMB_CACHE:
+        try:
+            _THUMB_CACHE["die"] = tk.PhotoImage(file=str(_ASSETS / "die.png"))
+        except tk.TclError:
+            return None
+    return _THUMB_CACHE["die"]
 
 
 def _town_marker(canvas: tk.Canvas, px: float, py: float, r: float, color: str):
@@ -449,6 +617,7 @@ class App(tk.Tk):
         self._set_icon()
         self._build_style()
         self._place_window()
+        dark_title(self)
         self._build_ui()
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.bind("<Escape>", lambda e: self.on_close())
@@ -465,6 +634,7 @@ class App(tk.Tk):
         }
 
     def _init_vars(self):
+        self._pictures_of, self._pictures, self._images = None, None, {}
         self.map_mode = tk.StringVar(value="classic")
         # Arena: terrain, the two free army slots and each side's army.
         self.arena_terrain = tk.StringVar(value="random")
@@ -537,7 +707,8 @@ class App(tk.Tk):
         style.configure("Status.TLabel", background=PANEL, foreground=PARCHMENT,
                         font=_font(9), padding=6)
         style.configure("TLabelframe", background=BG, bordercolor=GOLD_DARK,
-                        relief="groove", borderwidth=1)
+                        lightcolor=BG, darkcolor=BG,
+                        relief="solid", borderwidth=1)
         style.configure("TLabelframe.Label", background=BG, foreground=GOLD,
                         font=_font(11, True))
         style.configure("TButton", background=PANEL_LIGHT, foreground=PARCHMENT,
@@ -568,6 +739,30 @@ class App(tk.Tk):
         style.configure("TScrollbar", background=PANEL_LIGHT, troughcolor=BG,
                         arrowcolor=GOLD, bordercolor=BG)
         style.configure("TSeparator", background=GOLD_DARK)
+        # What the "clam" theme would leave light grey.
+        edge = dict(lightcolor=PANEL_LIGHT, darkcolor=PANEL_LIGHT, bordercolor=GOLD_DARK)
+        for name in ("TButton", "Gold.TButton", "Dice.TButton", "Symbol.TButton"):
+            style.configure(name, **edge)
+            style.map(name, lightcolor=[("active", GOLD_DARK)], darkcolor=[("active", GOLD_DARK)],
+                      bordercolor=[("focus", GOLD)])
+        style.map("TButton", background=[("disabled", PANEL), ("active", GOLD_DARK)],
+                  foreground=[("disabled", MUTED), ("active", "#fff8e6")])
+        style.map("Gold.TButton", background=[("disabled", PANEL), ("active", GOLD)],
+                  foreground=[("disabled", MUTED), ("active", "#1c1712")])
+        for name in ("TEntry", "TSpinbox"):
+            style.configure(name, lightcolor=FIELD, darkcolor=FIELD, background=PANEL_LIGHT,
+                            selectbackground=GOLD_DARK, selectforeground="#fff3d0")
+            style.map(name, fieldbackground=[("disabled", PANEL)], foreground=[("disabled", MUTED)],
+                      bordercolor=[("focus", GOLD)], lightcolor=[("focus", FIELD)],
+                      background=[("active", GOLD_DARK)])
+        style.configure("TScrollbar", lightcolor=PANEL_LIGHT, darkcolor=PANEL_LIGHT, gripcount=0)
+        style.map("TScrollbar", background=[("disabled", BG), ("active", GOLD_DARK)],
+                  arrowcolor=[("disabled", PANEL_LIGHT)])
+        style.configure("Horizontal.TProgressbar", background=GOLD, troughcolor=FIELD,
+                        bordercolor=GOLD_DARK, lightcolor=GOLD, darkcolor=GOLD_DARK)
+        style.configure("TCheckbutton", indicatorbackground=FIELD, indicatorforeground=GOLD,
+                        upperbordercolor=GOLD_DARK, lowerbordercolor=GOLD_DARK)
+        style.map("TCheckbutton", indicatorbackground=[("selected", FIELD), ("active", PANEL_LIGHT)])
 
     def _place_window(self):
         self.update_idletasks()
@@ -607,8 +802,6 @@ class App(tk.Tk):
         ttk.Label(header, text="h4gen", style="Title.TLabel").pack(side="left")
         ttk.Label(header, text="  Heroes of Might and Magic IV",
                   style="Sub.TLabel").pack(side="left", padx=(4, 0), pady=(8, 0))
-        ttk.Label(header, text=f"v{__version__}", style="Sub.TLabel").pack(
-            side="right", padx=(8, 0))
         Segmented(
             header, self.language_var(),
             [(code, name) for code, name in LANGUAGE_NAMES.items()],
@@ -651,7 +844,12 @@ class App(tk.Tk):
 
         self.status = ttk.Label(root, text=tr(self.language, "ready"),
                                 style="Status.TLabel", anchor="w")
-        self.status.pack(fill="x", pady=(8, 0))
+        # On a low screen the settings give way, not the bars below them.
+        body.pack_forget()
+        actions.pack_forget()
+        self.status.pack(side="bottom", fill="x", pady=(8, 0))
+        actions.pack(side="bottom", fill="x", pady=(8, 0))
+        body.pack(fill="both", expand=True)
 
     def language_var(self) -> tk.StringVar:
         if not hasattr(self, "_language_var"):
@@ -850,35 +1048,20 @@ class App(tk.Tk):
             for level in (1, 2, 3, 4):
                 stacks = 1 + extras.count(str(level))
                 pool = creature_pool(faction, level, water)
-                labels = [tr(lang, "random_f")] + [creature_label(k, lang) for k in pool]
                 lrow = ttk.Frame(card)
-                lrow.pack(fill="x", pady=1)
-                ttk.Label(lrow, text=tr(lang, "arena_level").format(level=level),
-                          width=CARD_LABEL_WIDTH).pack(side="left")
+                lrow.pack(fill="x", pady=2)
+                head = ttk.Frame(lrow)
+                head.pack(side="left", anchor="n", pady=(4, 0))
+                ttk.Label(head, text=tr(lang, "arena_level").format(level=level),
+                          width=CARD_LABEL_WIDTH).pack(anchor="w")
+                if stacks > 1:
+                    ttk.Label(head, text=tr(lang, "arena_two"), style="Sub.TLabel").pack(anchor="w")
                 picks = state["units"].setdefault(str(level), [])
-                while len(picks) < stacks:
-                    picks.append("random")
-                del picks[stacks:]
-                for n in range(stacks):
-                    current = picks[n]
-                    value = labels[0]
-                    if current != "random" and int(current) in pool:
-                        value = creature_label(int(current), lang)
-                    var = tk.StringVar(value=value)
-                    box = ttk.Combobox(lrow, textvariable=var, values=labels,
-                                       state="readonly", width=20)
-                    box.pack(side="left", padx=(0, 6))
-
-                    def chosen(_e=None, s=slot, lv=level, i=n, v=var, p=pool, ls=labels):
-                        idx = ls.index(v.get()) if v.get() in ls else 0
-                        units = self.arena_state[s]["units"].setdefault(str(lv), [])
-                        units[i] = "random" if idx == 0 else str(p[idx - 1])
-                        # Two stacks of one level are two different creatures.
-                        if (len(units) > 1 and units[0] == units[1] and units[0] != "random"):
-                            units[1 - i] = "random"
-                            self._refresh_arena_players()
-
-                    box.bind("<<ComboboxSelected>>", chosen)
+                # Only what this kind of arena offers can stay chosen.
+                picks[:] = [k for k in picks if k == "random" or int(k) in pool]
+                picks.sort(key=lambda k: k == "random")
+                picks[:] = (picks + ["random"] * stacks)[:stacks]
+                CreaturePicker(lrow, self, pool, picks).pack(side="left", anchor="w")
 
     def _build_content(self, s):
         box = Section(s, tr(self.language, "content_section"))
@@ -915,7 +1098,35 @@ class App(tk.Tk):
             Toggles(holder, chosen, [(k, tr(self.language, f"{prefix}_{k}")) for k in chosen],
                     wrap=4).pack(side="left", anchor="w")
             self.hut_rows.append(row)
+        row, holder = self._row(box)
+        ttk.Button(holder, text=tr(self.language, "guide_open"), command=self._open_guide).pack(side="left")
+        self.hut_rows.append(row)
         self._sync_huts()
+
+    def _open_guide(self):
+        from .guide import HutGuide
+        old = getattr(self, "_guide", None)
+        if old is not None and old.winfo_exists():
+            old.destroy()
+        self._guide = HutGuide(self, MONSTER_VALUES.get(self.monster_strength.get(), 1.0))
+
+    # -- pictures of the game ----------------------------------------------
+    def pictures(self) -> Pictures | None:
+        game = self.game_dir.get().strip()
+        if game != self._pictures_of:
+            self._pictures_of, self._images = game, {}
+            self._pictures = Pictures(game) if game and is_game_dir(game) else None
+        return self._pictures
+
+    def picture(self, kind: str, *args) -> tk.PhotoImage | None:
+        """A picture of the installed game, kept for as long as the program runs."""
+        source = self.pictures()
+        if source is None:
+            return None
+        if (kind, args) not in self._images:
+            data = getattr(source, kind)(*args)
+            self._images[kind, args] = tk.PhotoImage(data=data, format="png") if data else None
+        return self._images[kind, args]
 
     def _sync_huts(self):
         """What the huts hold is only asked about when there may be any."""
@@ -951,12 +1162,6 @@ class App(tk.Tk):
                   small=True).pack(side="left", anchor="w")
         return row
 
-    def _check_field(self, parent, text, variable, command=None):
-        row, holder = self._row(parent, "")
-        ttk.Checkbutton(holder, text=text, variable=variable,
-                        command=command).pack(side="left", anchor="w")
-        return row
-
     def _entry_field(self, parent, label, variable, width=34):
         row, holder = self._row(parent, label)
         ttk.Entry(holder, textvariable=variable, width=width).pack(
@@ -971,8 +1176,12 @@ class App(tk.Tk):
     def _seed_field(self, parent):
         row, holder = self._row(parent, tr(self.language, "seed"))
         ttk.Entry(holder, textvariable=self.seed_var, width=16).pack(side="left")
-        ttk.Button(holder, text=tr(self.language, "roll"), style="Dice.TButton",
-                   command=self._roll_seed).pack(side="left", padx=(6, 0))
+        roll = ttk.Button(holder, text=tr(self.language, "roll"), style="Dice.TButton",
+                          command=self._roll_seed)
+        if _die_image() is not None:
+            roll.configure(image=_die_image())
+            Tip(roll, tr(self.language, "roll"))
+        roll.pack(side="left", padx=(6, 0))
 
     # -- dynamic player area ---------------------------------------------
     def _active_slots(self) -> list[int]:
@@ -1031,13 +1240,14 @@ class App(tk.Tk):
 
         top = ttk.Frame(card)
         top.pack(fill="x", pady=(0, 2))
-        swatch = tk.Label(top, width=2, relief="flat")
-        swatch.pack(side="left")
-        ttk.Label(top, text="", width=CARD_LABEL_WIDTH - 3).pack(side="left")
-        human = tk.BooleanVar(value=bool(state.get("human")))
-        ttk.Checkbutton(top, text=tr(self.language, "human"), variable=human,
-                        command=lambda s=slot, v=human: self._set_player(s, "human", v.get())
-                        ).pack(side="left")
+        ttk.Label(top, text=tr(self.language, "controller"), width=CARD_LABEL_WIDTH).pack(side="left")
+        human = tk.StringVar(value={True: "yes", False: "no"}.get(state.get("human"), "random"))
+        Segmented(top, human, [("random", tr(self.language, "random_adv")),
+                               ("yes", tr(self.language, "human")),
+                               ("no", tr(self.language, "computer"))], small=True,
+                  command=lambda s=slot, v=human: self._set_player(
+                      s, "human", {"yes": True, "no": False}.get(v.get(), "random"))
+                  ).pack(side="left")
         if self.single_hero.get() != "yes":
             towns_row = ttk.Frame(card)
             towns_row.pack(fill="x", pady=2)
@@ -1056,6 +1266,8 @@ class App(tk.Tk):
                   width=CARD_LABEL_WIDTH).pack(side="left")
         picker = ttk.Frame(color_row)
         picker.pack(side="left")
+        swatch = tk.Label(color_row, width=2, relief="flat")
+        swatch.pack(side="left", padx=(8, 0))
         color_name = ttk.Label(color_row, text="", width=14)
         color_name.pack(side="left", padx=(8, 0))
         color_var = tk.StringVar(value=str(state.get("color", "random")))
@@ -1068,7 +1280,7 @@ class App(tk.Tk):
             swatch.configure(bg=PLAYER_COLORS[chosen] if chosen is not None else PANEL_LIGHT)
             color_name.configure(
                 text=self._color_label(chosen) if chosen is not None
-                else tr(self.language, "random"))
+                else "")
             for key, frame in frames.items():
                 frame.configure(bg=GOLD if key == raw else BG)
             self._update_team_swatch(slot)
@@ -1081,13 +1293,17 @@ class App(tk.Tk):
         def add_option(key: str, text: str = "", *, bg: str | None = None,
                        fg: str = BG, font=None):
             wrap = tk.Frame(picker, bg=BG, padx=2, pady=2)
-            wrap.pack(side="left", padx=(0, 2))
-            tk.Button(wrap, text=text, width=3, height=1, bd=0, relief="flat",
-                      bg=bg or PANEL_LIGHT, fg=fg,
-                      activebackground=GOLD, activeforeground=BG,
-                      highlightthickness=0, cursor="hand2",
-                      font=font or _font(9),
-                      command=lambda k=key: choose(k)).pack()
+            wrap.pack(side="left", padx=(0, 2), fill="y")
+            button = tk.Button(wrap, text=text, width=3, height=1, bd=0, relief="flat",
+                               bg=bg or PANEL_LIGHT, fg=fg,
+                               activebackground=GOLD, activeforeground=BG,
+                               highlightthickness=0, cursor="hand2",
+                               font=font or _font(9),
+                               command=lambda k=key: choose(k))
+            button.pack(fill="both", expand=True)
+            if key == "random" and _die_image() is not None:
+                button.configure(image=_die_image(), text="", width=26, height=22)
+                Tip(button, text)
             frames[key] = wrap
 
         add_option("random", tr(self.language, "random_m"), fg=GOLD, font=_font(9, True))
@@ -1387,6 +1603,7 @@ class App(tk.Tk):
             self.settings["game_dir"] = path
             save_json(settings_path(), self.settings)
             self.catalog = None
+            self._refresh_arena_players()
             self.log(f"{tr(self.language, 'game_dir')}: {path}")
             if not self.output_dir.get().strip():
                 self.output_dir.set(normalize_path(maps_dir(path)))
@@ -1460,14 +1677,14 @@ class App(tk.Tk):
                     color=state.get("color", "random"),
                     slot=slot,
                     enabled=True,
-                    human=bool(state.get("human", slot == 0)),
+                    human=state.get("human", slot == 0),
                     faction=state.get("faction", "random"),
                     towns=state.get("towns", "1"),
                     hero_class=state.get("hero_class", "random"),
                     hero_name=state.get("hero_name", ""),
                 ))
             if players:
-                human_count = sum(1 for p in players if p.human)
+                human_count = sum(1 for p in players if p.human is True)
             if slots and self.team_mode.get() == "teams":
                 tcount = max(2, min(len(slots), int(self.team_count.get() or 2)))
                 groups = [[] for _ in range(tcount)]
@@ -1633,6 +1850,7 @@ class App(tk.Tk):
                         self.log(f"{tr(self.language, 'game_dir')}: {found}")
                         self.catalog = None
                         self._apply_default_output()
+                        self._refresh_arena_players()
                     else:
                         self.log(tr(self.language, "game_not_found"))
                 elif kind == "catalog":

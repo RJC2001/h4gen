@@ -149,7 +149,7 @@ class PlayerConfig:
     color: Any = "random"          # game colour index or "random"
     slot: Any = None                # player slot (0-based); None = list position
     enabled: bool = True
-    human: bool = False
+    human: Any = False              # True, False or "random"
     faction: str = "random"
     towns: Any = "random"          # int or "random"
     hero_class: str = "random"
@@ -567,6 +567,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     else:
         global_towns = max(1, int(cfg.town_count))
     player_specs = []
+    thrown: list[int] = []             # players left to chance: person or computer
     for slot in range(player_count):
         color = colors[slot]
         override = slot_overrides.get(slot)
@@ -580,9 +581,13 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         else:
             towns = rng.randint(1, 3)
         hero_class = override.hero_class if override else "random"
+        human = override.human if override else slot < human_count
+        if human == "random":
+            thrown.append(slot)
+            human = rng.random() < 0.5
         player_specs.append(dict(
             color=color,
-            human=bool(override.human) if override else slot < human_count,
+            human=bool(human),
             faction=faction,
             towns=max(1, towns),
             hero_class=hero_class,
@@ -590,7 +595,9 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
             arena_units=dict(override.arena_units or {}) if override else {},
         ))
 
-    # Ensure at least one human if requested.
+    # Somebody has to play: one of those left to chance, before anybody else.
+    if thrown and not any(p["human"] for p in player_specs):
+        player_specs[rng.choice(thrown)]["human"] = True
     if human_count and not any(p["human"] for p in player_specs):
         for p in player_specs[:human_count]:
             p["human"] = True

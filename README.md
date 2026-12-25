@@ -11,7 +11,8 @@ not require Python.
 - Small, medium, large and extra-large maps (76/152/228/304), with or without
   an underground level.
 - 1–6 players; humans vs AI, free-for-all or teams assigned in a slot/team
-  table. A slot marked as human can be taken by a person or the computer
+  table. A slot is for a person, for the computer or left to
+  chance. One marked as human can be taken by a person or the computer
   when the game starts; any other slot is played by the computer only, as
   in the original scenario maps (at least one slot always stays open); all players are prevented from ending up in one team. Player colours
   are rolled at random for the chosen player count, and any player may pin a
@@ -92,7 +93,9 @@ not require Python.
     higher level would get random skills).
 - Mission huts near every player (one, or up to three on larger maps) and at
   most one at sea. Huts of one player never repeat a mission or a reward. What
-  they may hold and give can be chosen, or the huts switched off.
+  they may hold and give can be chosen, or the huts switched off. A window in
+  the app shows every hut, fight and hireling with pictures read from the
+  installed game; the arena armies are picked by the same icons.
 - One-time missions: beat the guards inside, bring creatures or
   resources, defeat a band nearby or come with a skilled hero. Each grants
   exactly one kind of reward: creatures, an artifact, resources, experience or
