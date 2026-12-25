@@ -23,7 +23,7 @@ from . import extras, h4map, names
 from .biomes import suits
 from .pockets import open_pockets
 from .config import GenerationConfig, resolve
-from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, Catalog, Template,
+from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, Catalog, Template,
                    load_artifact_names, load_or_scan_catalog)
 from .heroes import load_heroes
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
@@ -31,6 +31,8 @@ from .knowledge import Knowledge, load_knowledge
 from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
 from .passages import clear_passages
+from .reach import cut_off
+from .sailing import seas
 from .startsafety import clear_starts
 from .objects import (
     FACTION_WORDS,
@@ -124,8 +126,6 @@ ROAD_KINDS = {1: (4, 4, 1), 2: (2, 3, 4), 3: (3, 5, 2), 4: (7, 2, 1), 5: (3, 5, 
 # ---------------------------------------------------------------------------
 # records
 # ---------------------------------------------------------------------------
-# The look of the boat an arena hero starts on (the map-army v7 byte).
-BOAT_BY_FACTION = {"life": 0, "order": 1, "death": 2, "chaos": 3, "nature": 4, "might": 5}
 
 
 def _creature_level(kind: int) -> int:
@@ -988,7 +988,7 @@ def generate(cfg: GenerationConfig, **kwargs) -> GenerationResult:
     """Generate a map.  A layout that cannot hold every player's town is
     redrawn (deterministically, so a seed still gives the same map)."""
     last = None
-    for attempt in range(6):
+    for attempt in range(12):
         try:
             return _generate(cfg, attempt=attempt, **kwargs)
         except _Retry as exc:
@@ -1212,6 +1212,10 @@ def _generate(
         open_pockets(output_path, knowledge)
     # Then no monster may stand within a few steps of a player's start.
     clear_starts(output_path, knowledge)
+    if not rc.arena:
+        apart = cut_off(h4map.parse(output_path), knowledge)
+        if apart:
+            raise _Retry(f"player {apart[0][0]} has no way to player {apart[0][1]}")
     # A cave ends in a wall, not in a bare black edge.
     build_cave_walls(output_path)
     step("done")
@@ -1941,42 +1945,26 @@ def _neutral_town(b: Builder, zone) -> dict:
 
 
 def _town_on_coast(b: Builder, town: Placed) -> bool:
-    """A town within reach of water builds its own shipyard."""
-    w = b.world
+    """A town within reach of the open sea builds its own shipyard."""
+    if town.level:
+        return False
+    sea = _largest_water_body(b.world, 0)
     for c in town.cells:
         for dx in range(-2, 3):
             for dy in range(-2, 3):
-                if w.is_water(town.level, (c[0] + dx, c[1] + dy)):
+                if (c[0] + dx, c[1] + dy) in sea:
                     return True
     return False
 
 
 def _largest_water_body(w: World, level: int, min_size: int = 120) -> set:
-    """Cells of the map's largest connected sea (four-neighbour water).
+    """Cells of the map's largest sea a ship can sail.
 
-    A shipyard must open onto this body instead of a tiny pond or a puddle
-    cut off by land, even though both show up as water tiles.
+    A shipyard must open onto this body, not onto a pond or a cove behind a
+    channel so narrow that its shores close it.
     """
-    water = {c for c in w.cells if w.is_water(level, c)}
-    seen: set = set()
-    best: set = set()
-    for start in water:
-        if start in seen:
-            continue
-        comp = {start}
-        seen.add(start)
-        stack = [start]
-        while stack:
-            x, y = stack.pop()
-            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                n = (x + dx, y + dy)
-                if n in water and n not in seen:
-                    seen.add(n)
-                    comp.add(n)
-                    stack.append(n)
-        if len(comp) > len(best):
-            best = comp
-    return best if len(best) >= min_size else set()
+    bodies = seas({c for c in w.cells if w.is_water(level, c)})
+    return bodies[0] if bodies and len(bodies[0]) >= min_size else set()
 
 
 def _shipyards(b: Builder, zones, rc, warnings, towns) -> None:
@@ -1998,7 +1986,7 @@ def _shipyards(b: Builder, zones, rc, warnings, towns) -> None:
             continue
         coast = [c for c in z.cells
                  if any(w.is_water(0, n) and n in ocean for n in w.neighbours8(c))]
-        if not coast:
+        if not coast and rc.water != "islands":
             continue
         own = [t for t in towns.get(z.owner, []) if t.zone == z.index]
         if any(_town_on_coast(b, t) for t in own):

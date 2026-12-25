@@ -523,7 +523,9 @@ def read_map_army(r: R) -> dict:
         read_owned_events(r, 3)
     for x in range(7, 10):
         if v >= x:
-            r.u8()
+            b = r.u8()
+            if x == 7:
+                info["boat"] = b
     return info
 
 

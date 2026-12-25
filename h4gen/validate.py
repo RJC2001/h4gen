@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from . import h4map
 from .cavewalls import bare_edges
-from .data import Template
+from .data import NO_BOAT, SWIMMERS, Template
 from .placement import is_water_model
+from .sailing import closed_shipyards
 from .terrain import TerrainMap
 
 
@@ -76,6 +77,9 @@ def validate_map(path: str) -> list[str]:
     if rock:
         issues.append(f"{rock} cave rock tiles on the surface (black holes)")
 
+    for x, y in closed_shipyards(m):
+        issues.append(f"shipyard at {x},{y} has no way out to the open sea")
+
     bare = bare_edges(m)
     if bare:
         issues.append(f"{bare} cave edges without a wall (bare black edges)")
@@ -115,7 +119,17 @@ def validate_map(path: str) -> list[str]:
         "__army__", "deletion_marker", "pandoras_box", "bridge", "chain", "ferry", "port",
     }
     shore_types = {"shipyard", "lighthouse", "ferry"}
+    bridges = [(o["x"], o["y"]) for o in m["objects"] if "bridge" in (o.get("model") or "").lower()]
     for o in m["objects"]:
+        # Only mermaids and sea monsters swim; anyone else needs a boat.
+        if ((o.get("army") or "monster" in o["type"]) and o["type"] != "sea_monster"
+                and o["level"] == 0 and grid.in_bounds(o["x"], o["y"])
+                and grid.get(o["x"], o["y"], 0) == h4map.WATER_TERRAIN
+                and not any(0 <= o["x"] - x <= 8 and 0 <= o["y"] - y <= 8 for x, y in bridges)):
+            crew = [s for s in o.get("army") or [("any",)] if s[0] != "empty"]
+            if o.get("boat", NO_BOAT) == NO_BOAT and any(
+                    s[0] != "creatures" or s[1] not in SWIMMERS for s in crew):
+                issues.append(f"army on water without a boat at {o['x']},{o['y']}")
         if o["type"] in water_types:
             continue
         model = (o.get("model") or "").lower()

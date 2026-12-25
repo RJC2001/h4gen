@@ -123,6 +123,10 @@ not require Python.
   appear with a garrison, and the underground uses both kinds of cave walls;
   caverns are always separated by cave rock and joined only by tunnels, and
   every edge of the rock carries a wall piece, as in the original maps.
+- Every player can walk, sail or use a portal to every enemy, or the map is
+  drawn again. Shipyards open onto the main sea, through water at least three
+  tiles wide. At sea only mermaids and sea monsters swim; other creatures sail
+  in a boat of their faction.
 - Subterranean gates always come in pairs: the gate down stands exactly above
   the gate up.
 - PL/EN interface using the game's own terminology; settings and custom

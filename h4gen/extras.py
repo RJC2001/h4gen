@@ -16,7 +16,7 @@ from collections import Counter
 from . import h4map, names
 from .arena import creature_label
 from .biomes import suits
-from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS,
+from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, SWIMMERS, boat_for,
                    load_creature_costs, load_creature_stats)
 from .h4map import p16, pi32
 from .objects import (
@@ -34,7 +34,6 @@ KEY_COLOURS = {"green": "green", "teal": "teal", "red": "red", "blue": "blue",
                "purple": "purple", "yellow": "orange"}
 EVIL_GROUND = (3, 4, 7)           # swamp, volcanic, dirt: the darker model set
 NEUTRAL = 6
-ON_FOOT_AT_SEA = 0xFF             # "no fixed boat": the game picks one
 
 # Price of an artifact in a shop, by the game's own class.
 ARTIFACT_PRICE = {"item": 750, "treasure": 1500, "minor": 3000, "major": 7000, "relic": 16000}
@@ -46,7 +45,7 @@ HIRE = {
     # about twice its worth, so twice its 8000 gold and 4 sulfur.
     "mega dragon": (1, {0: 16000, 4: 8}),
 }
-SEA_CREATURES = {CREATURE_NAMES.index(n) for n in ("mermaid", "sea monster")}
+SEA_CREATURES = SWIMMERS
 # Spells the original maps put on scrolls and parchments.
 SCROLL_ARTIFACTS = {124, 166}
 SCROLL_SPELLS = (8, 10, 18, 155)
@@ -345,8 +344,8 @@ def sea_army(b, cell, level: int = 1) -> None:
     name = rng.choice(pool)
     size = {"pirate": 22, "mermaid": 14, "sea monster": 2}[name] * level / 2
     count = max(1, round(size * b.rc.monster_strength * rng.uniform(0.8, 1.2)))
-    raw = make_army_object(cell[0], cell[1], 0, NEUTRAL, [(CREATURE_NAMES.index(name), count)],
-                           boat=ON_FOOT_AT_SEA)
+    kind = CREATURE_NAMES.index(name)
+    raw = make_army_object(cell[0], cell[1], 0, NEUTRAL, [(kind, count)], boat=boat_for([kind]))
     b.occ.put_raw(raw, "__army__", "sea monsters", cell[0], cell[1], 0, blocking=False, keep=True)
     b.guard_spots.append((cell[0], cell[1], 0))
 

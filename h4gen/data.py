@@ -84,6 +84,25 @@ CREATURES_BY_FACTION_LEVEL = {
     for faction, levels in _FACTION_LEVEL_NAMES.items()
 }
 
+# The look of each faction's boat (the map-army v7 byte); NO_BOAT is none.
+BOAT_BY_FACTION = {"life": 0, "order": 1, "death": 2, "chaos": 3, "nature": 4, "might": 5}
+NO_BOAT = 0xFF
+SWIMMERS = {CREATURE_NAMES.index(n) for n in ("mermaid", "sea monster")}
+
+
+def boat_for(kinds) -> int:
+    """The boat an army of these creatures needs on water.
+
+    Only mermaids and sea monsters move through water by themselves; everyone
+    else sails in a boat of their own faction, as in the original maps.
+    """
+    for kind in kinds:
+        if kind not in SWIMMERS:
+            return next((BOAT_BY_FACTION[f] for f, levels in CREATURES_BY_FACTION_LEVEL.items()
+                         if any(kind in level for level in levels)), BOAT_BY_FACTION["chaos"])
+    return NO_BOAT
+
+
 FACTION_TOWN_MODEL = {
     "life": "castle.Haven.Fort",
     "order": "castle.Academy.Fort",
