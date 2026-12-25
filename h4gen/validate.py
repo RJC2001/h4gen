@@ -68,6 +68,13 @@ def validate_map(path: str) -> list[str]:
     if len(m["heights"]) != expected_heights:
         issues.append("height count does not match map size")
 
+    # Cave rock belongs underground.  On the surface the game draws it as plain
+    # ground that cannot be entered, or as a black hole.
+    surface = expected_tiles // max(1, m["levels"])
+    rock = sum(1 for t in m["tiles"][:surface] if t["rock"])
+    if rock:
+        issues.append(f"{rock} cave rock tiles on the surface (black holes)")
+
     grid = grid_from_map(m)
     for level in range(m["levels"]):
         comps = _components(grid, level)
@@ -146,6 +153,13 @@ def validate_map(path: str) -> list[str]:
             issues.append(f"player {c} has no town and no hero")
         elif not heroes and not towns:
             issues.append(f"player {c} has no hero")
+
+    # Mines, towns or armies of a colour nobody plays make no sense.
+    for o in m["objects"]:
+        owner = o.get("owner")
+        if owner is not None and owner != 6 and owner not in colours:
+            issues.append(f"{o['type']} at {o['x']},{o['y']} belongs to colour {owner}, "
+                          "which is not in the game")
 
     # Overlapping object origins are a strong signal of a placement bug.
     seen = set()
