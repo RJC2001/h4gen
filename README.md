@@ -162,6 +162,9 @@ towns, mines, dwellings, artifacts and guards placed by hand and roads only
 where a road makes sense. Each takes its idea from two or three original
 Heroes IV maps. Titles and descriptions are in Polish.
 
+On the maps with even starts the way to the middle is guarded against every
+player, by equally strong monsters, or against nobody (`h4gen/ways.py`).
+
 In six maps (Caravan Trails, Corsair Isles, Sea Serpent, Six Valleys,
 Thicket, Thorn Maze) every player starts with a random town and a hero of
 any class, so the faction is chosen when the game starts. The other four
