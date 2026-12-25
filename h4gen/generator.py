@@ -30,6 +30,7 @@ from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
 from .knowledge import Knowledge, load_knowledge
 from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
+from .doors import open_doors
 from .passages import clear_passages
 from .reach import cut_off
 from .sailing import seas
@@ -1206,6 +1207,8 @@ def _generate(
     # Last: move mines, dwellings and the like out of narrow passages.  Shrubs
     # left under a moved object are dropped, so this comes after the check.
     clear_passages(output_path, knowledge)
+    # Nothing stands right in front of a building's door.
+    open_doors(output_path, catalog, knowledge)
     # Scenery must not wall anything off (an arena is walled in on purpose).
     if not rc.arena:
         open_pockets(output_path, knowledge)
@@ -1721,6 +1724,8 @@ def _roads(b: Builder, passages, towns) -> None:
     if style == "none":
         return
     # One kind of road per map, by the ground most roads will run over.
+    if not any(w.is_open(0, c) for c in w.cells):
+        return                      # an arena at sea has no land for a road
     ground = Counter(w.terrain[0][c][0] for c in w.cells if w.is_open(0, c)).most_common(1)[0][0]
     kind = b.rng.choices((1, 2, 3), ROAD_KINDS.get(ground, (3, 3, 1)))[0]
     used = None
