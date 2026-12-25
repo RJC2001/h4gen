@@ -4,9 +4,11 @@ Wood, ore, gold and a rare material decide how fast a player grows, so either
 everybody has such a mine near home or nobody does.  :func:`level_mines`
 counts the steps on foot from every player's town to the mines of a finished
 map.  Where one player has a mine near and another has none, the far mine
-comes closer (or a new one is put up) together with its guard; a mine that
-only few have beyond their first one goes further out instead.  Nothing is
-put where it would close a way or open one through a wall.
+comes closer (or a new one is put up) together with its guard, if need be in
+the place of something less important; a mine that only few have beyond their
+first one goes further out instead.  What cannot be given to somebody is taken
+from everybody.  Nothing is put where it would close a way or open one through
+a wall.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from collections import defaultdict, deque
 
 from . import h4map
 from .biomes import suits
-from .doors import SCENERY, _near, _write, door_sides, has_door
+from .doors import LEAK, SCENERY, _near, _write, door_sides, has_door
 from .guards import _splits
 from .objects import patch_position
 from .passages import N8, PICKUPS, _is_army, _is_bridge, _Shapes, _distances, _terrain, is_field
@@ -34,6 +36,15 @@ LONGER = 8          # no walk to a building may grow by more
 KINDS = {"sawmill": "wood", "ore pit": "ore", "gold": "gold", "gem": "rare",
          "crystal": "rare", "sulfur": "rare", "alchemists lab": "rare"}
 FAR = 10 ** 6
+# What gives way to a mine when a home is too crowded.
+MINOR = PICKUPS - {"pandoras_box"} | {
+    "sign", "shrine", "random_shrine", "school", "teacher", "random_teacher", "fountain",
+    "mana_recharger", "movement_booster", "idol_of_fortune", "windmill", "faerie_ring",
+    "weekly_material_generator", "random_weekly_material_generator", "clover_field",
+    "sacred_grove", "medicine_wagon", "rainbow", "vein", "temple", "random_temple",
+    "blattner_stone", "trading_post", "creature_bank", "arena", "coliseum", "sanctuary",
+    "pathfinder", "training_grounds", "tree_of_knowledge", "tower",
+}
 
 
 def mine_kind(o: dict) -> str | None:
@@ -204,6 +215,67 @@ class _Field:
                 return there
         return None
 
+    def lone_guard(self, o: dict, but: set = frozenset()) -> dict | None:
+        """The guard of ``o`` if it keeps nothing else, apart from ``but``."""
+        guard = self.guard(o)
+        return guard if guard is not None and all(
+            id(k) in but for k in self.kept(guard, o)) else None
+
+    def minor(self, colour: int, reach: int, mines: dict) -> list[dict]:
+        """What may give way to a mine near the home of ``colour``."""
+        spare = {id(o) for of in mines.values() for near in of.values() for _, o in near[2:]}
+        near = {c for c, d in self.dist[colour].items() if d <= reach + 4}
+        return [o for o in self.objs
+                if (o["type"] in MINOR or id(o) in spare) and b"H4Gen" not in o["raw"]
+                and any((o["level"], *c) in near
+                        for c in [e[1:] for e in self.doors(o)] + [(o["x"], o["y"])])]
+
+    def overlap(self, o: dict, mine: dict, door: tuple) -> bool:
+        """Whether ``o`` cannot stay where ``mine`` is to stand."""
+        if o["level"] != mine["level"]:
+            return False
+        full = set(self.sh.full(mine, mine["x"], mine["y"]))
+        sides = {c for side in door_sides(mine, self.sh) for c in side}
+        body = set(self.sh.full(o, o["x"], o["y"])) | {(o["x"], o["y"])}
+        fronts = {c for side in door_sides(o, self.sh) for c in side} if has_door(o) else set()
+        return bool(body & (full | sides | {door}) or fronts & full)
+
+    def removable(self, mine: dict) -> bool:
+        """Whether the ways around stay as they are without ``mine``."""
+        lv, x, y = mine["level"], mine["x"], mine["y"]
+        freed = {c for c in self.sh.blocked(mine, x, y) if self.solid[lv].get(c) == {id(mine)}}
+        before, after = self.ground[lv], self.ground[lv] | (freed & self.walk[lv])
+        ring = {(a + i, b + j) for a, b in freed for i in (-1, 0, 1) for j in (-1, 0, 1)} & before
+        if sorted(map(sorted, _near(ring, before))) == sorted(map(sorted, _near(ring, after))):
+            return True
+        # A shorter way round the corner does no harm, a hole in a wall does.
+        return ring <= set(_distances(before, min(ring), LEAK))
+
+    def plugs(self, mine: dict) -> list[dict] | None:
+        """Trees or rocks to put where ``mine`` was, so that no wall gets a
+        hole; None when the map has none that suit the ground."""
+        if self.removable(mine):
+            return []
+        lv, out = mine["level"], []
+        small = {}
+        for o in self.objs:
+            if o["type"] in SCENERY and not is_field(o) and o["level"] == lv:
+                at = (o["x"], o["y"])
+                model = o.get("model") or ""
+                if (not model.lower().startswith(("walls.", "farms.", "internal."))
+                        and "column" not in model.lower()
+                        and list(self.sh.blocked(o, *at)) == [at] == list(self.sh.full(o, *at))):
+                    small.setdefault(model, o)
+        for x, y in sorted(self.sh.blocked(mine, mine["x"], mine["y"])):
+            if self.solid[lv].get((x, y)) != {id(mine)} or (x, y) not in self.walk[lv]:
+                continue
+            fit = [o for k, o in sorted(small.items()) if suits(k, self.kind[(lv, x, y)])]
+            if not fit:
+                return None
+            o = fit[(x * 7 + y * 3) % len(fit)]
+            out.append(dict(o, x=x, y=y, raw=patch_position(o["raw"], x, y, lv)))
+        return out
+
     # -- a new place ------------------------------------------------------
     def spots(self, mine: dict, colour: int, low: int, high: int, wish: int, clear: bool):
         """``(x, y, level, door, scenery to take away)`` for ``mine``, best first."""
@@ -233,6 +305,8 @@ class _Field:
         if door in self.origins[lv]:
             return None
         full = set(self.sh.full(mine, x, y))
+        if (x, y) in self.origins[lv] and (x, y) not in full:
+            return None
         there = dict(mine, x=x, y=y, level=lv)
         sides = {c for side in door_sides(there, self.sh) for c in side}
         need = full | sides
@@ -272,50 +346,82 @@ class _Field:
         return [scenery[s] for s in stands | under]
 
 
-def _uneven(field: _Field, skip: set):
-    """The next thing to put right: ``(kind, rank, colour, bring)``."""
-    mines = field.mines()
+def _lacks(mines: dict):
+    """``(kind, rank, steps, limit, lacking)`` of everything uneven."""
     for rank in (0, 1):
         for kind, of in mines.items():
             steps = {c: near[rank][0] if len(near) > rank else FAR for c, near in of.items()}
             best = min(steps.values())
-            if best > NEAR:
-                continue             # nobody has one near
             limit = max(LEAST, best + GAP)
             lacking = [c for c, d in steps.items() if d > limit]
-            having = [c for c in steps if c not in lacking]
-            if not lacking:
-                continue
-            # Nobody loses the first sawmill or ore pit.
-            if len(having) < len(lacking) + rank and (rank or kind in ("gold", "rare")):
-                c = min(having, key=steps.get)
-                if (kind, rank, c, False) not in skip:
-                    return mines, kind, rank, c, False, 0, 0
-            wish = round(statistics.median(steps[c] for c in having))
-            for c in sorted(lacking, key=steps.get, reverse=True):
-                if (kind, rank, c, True) not in skip:
-                    return mines, kind, rank, c, True, wish, limit
+            if best <= NEAR and lacking:         # else nobody has one near
+                yield kind, rank, steps, limit, lacking
+
+
+def _uneven(field: _Field, skip: set, spare_first: bool):
+    """The next thing to put right: ``(mines, kind, rank, colour, what, wish,
+    limit)``, where ``what`` is "bring", "away" or "drop"."""
+    mines = field.mines()
+    for kind, rank, steps, limit, lacking in _lacks(mines):
+        having = [c for c in steps if c not in lacking]
+        first = rank == 0 and kind in ("wood", "ore")
+        nearest = min(having, key=steps.get)
+        # Nobody loses the first sawmill or ore pit for being in the minority.
+        if (len(having) < len(lacking) + rank and not first
+                and (kind, rank, nearest, "away") not in skip):
+            return mines, kind, rank, nearest, "away", 0, 0
+        wish = round(statistics.median(steps[c] for c in having))
+        for c in sorted(lacking, key=steps.get, reverse=True):
+            if (kind, rank, c, "bring") not in skip and (kind, rank) not in skip:
+                return mines, kind, rank, c, "bring", wish, limit
+        if first and spare_first:
+            continue
+        # There is no room for somebody, so the others do without as well,
+        # unless one of them has to keep it anyway.
+        if (kind, rank) not in skip and not all(
+                field.plugs(o) is not None for of in mines[kind].values() for d, o in of[rank:rank + 1]
+                if d <= limit):
+            continue
+        for c in sorted(having, key=steps.get):
+            for what in ("away", "drop"):
+                if (kind, rank, c, what) not in skip:
+                    return mines, kind, rank, c, what, 0, 0
     return None
 
 
-def level_mines(path: str, knowledge, clear: bool = True) -> list[str]:
+def level_mines(path: str, knowledge, clear: bool = True, spare_first: bool = True) -> list[str]:
     """Even out the mines of a finished map; tells what was done.
 
-    With ``clear`` a few trees or rocks may give way to a mine.
+    With ``clear`` a few trees or rocks, or else a lesser building, may give
+    way to a mine.  With ``spare_first`` nobody loses the first sawmill or ore
+    pit because somebody else has no room for one.
     """
     field = _Field(h4map.parse(path), knowledge)
     skip, log = set(), []
     if len(field.colours) < 2:
         return log
-    for _ in range(60):
-        found = _uneven(field, skip)
+    for _ in range(120):
+        found = _uneven(field, skip, spare_first)
         if found is None:
             break
-        mines, kind, rank, colour, bring, wish, limit = found
+        mines, kind, rank, colour, what, wish, limit = found
+        bring = what == "bring"
         of = mines[kind]
-        key = (kind, rank, colour, bring)
+        key = (kind, rank, colour, what)
         skip.add(key)                       # tried once, whatever comes of it
         own = of[colour][rank][1] if len(of[colour]) > rank else None
+        if what == "drop":
+            plugs = field.plugs(own)
+            if plugs is None:
+                log.append(f"must stay: {kind} {rank + 1} of player {colour}")
+                continue
+            guard = field.lone_guard(own)
+            field.objs = [o for o in field.objs if o is not own and o is not guard] + plugs
+            field.update()
+            skip -= {(kind, rank, colour, "away"), key}       # the next one moves up
+            skip.add((kind, rank))         # given up, so nobody gets a new one
+            log.append(f"{kind} {rank + 1} of player {colour}: taken away")
+            continue
         peers = [near[rank][1] for c, near in of.items()
                  if c != colour and len(near) > rank and near[rank][0] <= limit]
         if bring and own is None:
@@ -340,15 +446,24 @@ def level_mines(path: str, knowledge, clear: bool = True) -> list[str]:
             if guard is not None and not field.kept(guard, own):
                 gone.add(id(guard))
         was = next((d for c, near in of.items() for d, o in near if o is own), "-")
-        objs, walks = field.objs, field.walks()
-        tiers = [(False, high)] + [(True, high)] * clear
-        if bring and rank == 0:
-            tiers.append((clear, max(high, NEAR + GAP // 2)))   # better far than none
+        objs, walks, done = field.objs, field.walks(), False
+        minor = field.minor(colour, high, mines) if bring and clear else []
+        minor = [o for o in minor if id(o) not in gone and o is not own]
+        lesser = {id(o) for o in minor}
+        lesser |= {id(g) for o in minor if (g := field.lone_guard(o, lesser)) is not None}
+        tiers = [(False, high, False)] + [(True, high, False)] * clear
+        tiers += [(True, high, True)] * bool(lesser)
+        if bring and rank == 0 and kind not in ("wood", "ore"):
+            tiers.append((clear, max(high, NEAR + GAP // 2), False))   # better far than none
         # Another model may suit the ground better; the first one comes first.
         looks = {o.get("model"): o for near in of.values() for _, o in near}
         looks = [mine] + [o for k, o in looks.items() if k != mine.get("model")] * bring
-        for free, high, mine in [(*t, o) for t in tiers for o in looks]:
+        for free, high, crowded, mine in [(*t, o) for t in tiers for o in looks]:
             tried: list = []
+            base = [o for o in objs if not (crowded and id(o) in lesser)]
+            if crowded or field.objs is not objs:
+                field.objs = base
+                field.update()
             for x, y, lv, door, stands in field.spots(mine, colour, low, high, wish, free):
                 if any(max(abs(x - a), abs(y - b)) <= 1 for a, b in tried):
                     continue
@@ -363,18 +478,26 @@ def level_mines(path: str, knowledge, clear: bool = True) -> list[str]:
                     added.append(dict(model, x=door[0], y=door[1], level=lv,
                                       raw=patch_position(model["raw"], *door, lv)))
                 taken = gone | {id(o) for o in stands}
+                if crowded:
+                    out = {id(o) for o in objs if id(o) in lesser and field.overlap(o, new, door)}
+                    out |= {id(g) for o in objs if id(o) in out
+                            if (g := field.guard(o)) is not None and id(g) in lesser}
+                    taken |= out
                 field.objs = [o for o in objs if id(o) not in taken] + added
                 field.update()
                 after = field.walks()
                 now = after[colour, id(new)]
                 if (min(low, 4) if bring else low) <= now <= high and all(after.get(k, 0) <= d + LONGER
                                               for k, d in walks.items() if d < FAR):
+                    done = True
                     break
-                field.objs = objs
+                field.objs = base
                 field.update()
-            if field.objs is not objs:
+            if done:
                 break
         else:
+            field.objs = objs
+            field.update()
             log.append(f"no room: {kind} {rank + 1} of player {colour}")
             continue
         log.append(f"{kind} {rank + 1} of player {colour}: {was} -> {now} steps"
@@ -431,9 +554,7 @@ def _even_guards(field: _Field) -> list[str]:
 
 
 def uneven_mines(path: str, knowledge) -> list[str]:
-    """What is still uneven, for checks."""
-    field, skip, out = _Field(h4map.parse(path), knowledge), set(), []
-    while (found := _uneven(field, skip)) is not None:
-        skip.add((found[1], found[2], found[3], found[4]))
-        out.append(f"{found[1]} {found[2] + 1} of player {found[3]}")
-    return out
+    """What is uneven, for checks."""
+    field = _Field(h4map.parse(path), knowledge)
+    return [f"{kind} {rank + 1} of player {c}"
+            for kind, rank, _, _, lacking in _lacks(field.mines()) for c in lacking]

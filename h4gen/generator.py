@@ -32,7 +32,7 @@ from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
 from .doors import open_doors
 from .guards import thin_guards
-from .mines import level_mines
+from .mines import level_mines, uneven_mines
 from .passages import clear_passages
 from .ranges import vary_ranges
 from .reach import cut_off
@@ -98,6 +98,9 @@ MINE_GUARD = {
     "sulfur_mine": 2, "alchemists_lab": 2, "gem_mine": 2, "crystal_mine": 2,
     "gold_mine": 3,
 }
+# So many layouts are drawn before everybody has to do without a sawmill or
+# an ore pit because somebody has no room for one.
+MINE_TRIES = 3
 RARE_MINES = ("sulfur_mine", "alchemists_lab", "gem_mine", "crystal_mine")
 ARTIFACT_GUARD = {"item": 1, "treasure": 2, "minor": 2, "major": 3, "relic": 4}
 # How much stronger each class is than the previous one: a relic is worth
@@ -1227,7 +1230,11 @@ def _generate(
     if not rc.arena:
         open_pockets(output_path, knowledge)
         # Everybody has a mine of a kind near home, or nobody does.
-        level_mines(output_path, knowledge)
+        level_mines(output_path, knowledge, spare_first=attempt < MINE_TRIES)
+        if attempt < 2 * MINE_TRIES:
+            uneven = uneven_mines(output_path, knowledge)
+            if uneven:
+                raise _Retry("no room for " + uneven[0])
     # Then no monster may stand within a few steps of a player's start.
     clear_starts(output_path, knowledge)
     # And one guard is enough for things lying side by side.
@@ -1583,7 +1590,9 @@ def _fortify(b: Builder, passages, zones) -> None:
             if not ok:
                 break
             line += run
-        if not ok:
+        # The wall of a passage next to this one may already run here.
+        if not ok or any(c in b.occ.used[0] or c in b.occ.blocked[0]
+                         for c in line + g_cells + fronts):
             continue
         blocked = set(line) | {g_cells[0], g_cells[-1]}
         area = set(za.cells) | set(zb.cells) | set(ps.cells)
