@@ -31,7 +31,9 @@ from .knowledge import Knowledge, load_knowledge
 from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
 from .doors import open_doors
+from .guards import thin_guards
 from .passages import clear_passages
+from .ranges import vary_ranges
 from .reach import cut_off
 from .sailing import seas
 from .startsafety import clear_starts
@@ -1209,11 +1211,15 @@ def _generate(
     clear_passages(output_path, knowledge)
     # Nothing stands right in front of a building's door.
     open_doors(output_path, catalog, knowledge)
+    # A range is not one mountain over and over.
+    vary_ranges(output_path, catalog, knowledge)
     # Scenery must not wall anything off (an arena is walled in on purpose).
     if not rc.arena:
         open_pockets(output_path, knowledge)
     # Then no monster may stand within a few steps of a player's start.
     clear_starts(output_path, knowledge)
+    # And one guard is enough for things lying side by side.
+    thin_guards(output_path, knowledge)
     if not rc.arena:
         apart = cut_off(h4map.parse(output_path), knowledge)
         if apart:

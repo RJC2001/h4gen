@@ -117,6 +117,10 @@ not require Python.
   The new spot must block no other way and keep its door reachable; a few
   trees or a loose pickup may be cleared or nudged to make room. Buildings
   that merely stand beside a way stay where they are.
+- Mountain ranges mix many different mountains, trees and rocks, and one
+  guard watches over things lying side by side instead of one for each.
+- [MISSIONS.md](MISSIONS.md) (in Polish) lists every mission and service a
+  hut can offer.
 - Terrain transitions, rock walls and object placement probabilities are
   learned from the maps shipped with the game, so biome borders blend like in
   hand-made maps. Mountains, forests and farms grow in groups, walls only
