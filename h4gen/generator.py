@@ -314,8 +314,7 @@ class Builder:
         return self.rng.choice(pool) if pool else None
 
     def mine(self, major: str) -> Template | None:
-        pool = [t for t in self.cat.of_type("mine") if t.major == major and t.owner in (None, 6)]
-        pool = pool or [t for t in self.cat.of_type("mine") if t.major == major]
+        pool = [t for t in self.cat.of_type("mine") if t.major == major]
         return self.rng.choice(pool) if pool else None
 
     def artifact(self, grade: str) -> Template | None:
@@ -944,7 +943,7 @@ class Builder:
 
 CHAIN_ONLY = ("walls.", "farms.")
 SAFE_RADIUS = 9
-GROUPED_FAMILIES = ("mountains.", "farms.", "trees.snow", "trees.pine",
+GROUPED_FAMILIES = ("mountains.", "trees.snow", "trees.pine",
                     "rocks.swamp", "lava flows-mud", "water falls")
 
 

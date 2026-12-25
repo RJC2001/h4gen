@@ -18,9 +18,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import h4map
-from .h4map import R, p16, ps16, row_ranges
+from .h4map import R, p8, p16, ps16, row_ranges
 
-CATALOG_VERSION = 10
+CATALOG_VERSION = 11
 FOOTPRINT_VERSION = 1
 ROSTER_VERSION = 2
 ARTIFACT_LEVELS_VERSION = 1
@@ -296,6 +296,9 @@ def roster_candidates(roster: list[dict], cls: str, sex: str | None = None) -> l
 # ---------------------------------------------------------------------------
 # object templates
 # ---------------------------------------------------------------------------
+NOBODY = 6          # the owner byte of an object no player holds
+
+
 @dataclass
 class Template:
     type: str
@@ -317,6 +320,15 @@ class Template:
     footprint: list[int] | None = None   # [width, height] from adv_object.*.h4d
     artifact_id: int | None = None       # index into the game's artifact table
     artifact_level: str = ""             # Treasure/Minor/Major/Relic/Divine/Fragment
+
+    def __post_init__(self):
+        # A template belongs to nobody, whoever held the object on the map it
+        # was read from.  Only what is given to a player on purpose, such as
+        # the starting town, gets a colour when it is placed.
+        if self.owner_off is not None and self.owner != NOBODY:
+            raw = bytearray(self.raw)
+            raw[self.owner_off] = NOBODY
+            self.raw, self.owner = bytes(raw), NOBODY
 
     def to_json(self) -> dict:
         d = asdict(self)
@@ -841,6 +853,63 @@ def _header_length(raw: bytes) -> int:
     return r.pos
 
 
+def _unlinked(tmpl: dict, link: tuple | None) -> dict:
+    """The template's fields without the tie a random object had to a player
+    or a town of its own map: here it would point at the wrong one."""
+    if not link or link[0] == "none":
+        return tmpl
+    tie = p8(link[1]) if link[0] == "player" else ps16(link[1])
+    old, new = p16(0) + ps16(link[0]) + tie, p16(0) + ps16("none")
+    raw = tmpl["raw"]
+    at = raw.find(old)
+    if at < 0 or raw.find(old, at + 1) >= 0:
+        return tmpl
+    out = dict(tmpl, raw=raw[:at] + new + raw[at + len(old):])
+    for key in ("owner_off", "name_off"):
+        if out[key] is not None and out[key] > at:
+            out[key] += len(new) - len(old)
+    return out
+
+
+def _town_scripts(raw: bytes) -> tuple[int, int] | None:
+    """Where a town record keeps its scripts: ``(start, end)``."""
+    from .objects import town_buildings
+    found = town_buildings(raw)
+    if found is None:
+        return None
+    r = R(raw)
+    r.pos = start = found[0] + found[1]
+    try:
+        for _ in range(4):
+            h4map.read_built_in(r)
+        h4map.read_owned_timed(r)
+        h4map.read_owned_triggerable(r)
+        h4map.read_owned_continuous(r)
+    except Exception:
+        return None
+    return start, r.pos
+
+
+def _clear_towns(towns: list) -> None:
+    """Give every town the empty scripts of the plainest one and no garrison:
+    some towns were only ever used on maps where a script hands them from
+    player to player."""
+    parts = [(t, _town_scripts(t.raw)) for t in towns]
+    parts = [(t, p) for t, p in parts if p]
+    if not parts:
+        return
+    empty = min((t.raw[a:b] for t, (a, b) in parts), key=len)
+    for t, (a, b) in parts:
+        t.raw = t.raw[:a] + empty + t.raw[b:]
+        r = R(t.raw)
+        r.pos = t.name_off
+        r.text()
+        at = r.pos
+        if r.u8() != 0:                 # the garrison it had on that map
+            h4map.read_army(r)
+            t.raw = t.raw[:at] + p8(0) + t.raw[r.pos:]
+
+
 def scan_catalog(root: str | os.PathLike, progress=None,
                  footprints: dict[str, list[int]] | None = None,
                  artifact_levels: dict[str, str] | None = None) -> Catalog:
@@ -851,6 +920,9 @@ def scan_catalog(root: str | os.PathLike, progress=None,
     cat = Catalog()
     seen: dict[tuple, int] = {}
     artifact_levels = artifact_levels or {}
+    # The plainest record of each object: held by nobody and without the
+    # texts, armies and scripts its own map gave it.
+    plain: dict[tuple, tuple] = {}
 
     def keep(key, cap=1):
         n = seen.get(key, 0)
@@ -858,6 +930,11 @@ def scan_catalog(root: str | os.PathLike, progress=None,
             return False
         seen[key] = n + 1
         return True
+
+    def offer(key, base):
+        rank = (base["owner"] not in (None, NOBODY), len(base["raw"]))
+        if key not in plain or rank < plain[key][0]:
+            plain[key] = (rank, base)
 
     for idx, path in enumerate(files):
         if progress:
@@ -883,6 +960,7 @@ def scan_catalog(root: str | os.PathLike, progress=None,
                 terrain=terrain, level=o["level"], source=source,
                 footprint=(footprints.get(model.lower()) if footprints else None),
             )
+            base = _unlinked(base, o.get("random_link"))
             if t == "town":
                 if not keep(("town", model)):
                     continue
@@ -892,10 +970,7 @@ def scan_catalog(root: str | os.PathLike, progress=None,
                     continue
                 cat.add(Template(**base))
             elif t in ("mine", "garrison"):
-                owned = owner not in (None, 6)
-                if not keep((t, model, owned)):
-                    continue
-                cat.add(Template(**base))
+                offer((t, model), base)
             elif t == "__army__":
                 info = _army_hero_info(base["raw"])
                 if info:
@@ -932,9 +1007,10 @@ def scan_catalog(root: str | os.PathLike, progress=None,
                     continue
                 cat.add(Template(**base))
             else:
-                if not keep((t, model, o.get("major"), o.get("minor"))):
-                    continue
-                cat.add(Template(**base))
+                offer((t, model, o.get("major"), o.get("minor")), base)
+    for _rank, base in plain.values():
+        cat.add(Template(**base))
+    _clear_towns(cat.of_type("town", "random_town"))
     cat.maps_scanned = len(files)
     cat.created = time.time()
     return cat

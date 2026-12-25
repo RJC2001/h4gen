@@ -88,6 +88,11 @@ def _obstacle(o: dict) -> bool:
     return not (_is_army(o) or o["type"] in PICKUPS or _is_bridge(o) or movable(o))
 
 
+def is_field(o: dict) -> bool:
+    """Crops: walked through like grass, but one piece with their fence."""
+    return (o.get("model") or "").lower().startswith("farms.")
+
+
 def movable(o: dict) -> bool:
     if _is_army(o) or o["type"] in PICKUPS or o["type"] in FIXED:
         return False
@@ -495,7 +500,7 @@ def _clear_once(path: str, knowledge, plan: dict) -> int:
                 big[level].add((x, y))
                 continue
             cells = sh.full(o, x, y)
-            if o["type"] != "decorative":
+            if o["type"] != "decorative" or is_field(o):
                 busy[level].update(cells)
                 if o["type"] not in PICKUPS:
                     big[level].update(cells)
@@ -507,6 +512,8 @@ def _clear_once(path: str, knowledge, plan: dict) -> int:
         # Scenery anyone can walk through, such as shrubs and grass tufts:
         # it may disappear under an object that is moved onto it.
         g = objs[j]
+        if is_field(g):
+            return False
         return g["type"] == "decorative" and not sh.get(g).blocked if sh.get(g) else False
 
     board = {(x, y) for lv, x, y in kind if lv == 0}

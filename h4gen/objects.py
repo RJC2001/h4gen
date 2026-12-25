@@ -867,20 +867,6 @@ def choose_town_template(cat: Catalog, faction: str, *, random_town: bool,
     return rng.choice(candidates) if candidates else None
 
 
-def choose_mine_template(cat: Catalog, model: str, *, owned: bool,
-                         rng: random.Random) -> Template | None:
-    candidates = [
-        t for t in cat.of_type("mine")
-        if t.model.lower() == model.lower() and (t.owner not in (None, 6)) == owned
-    ]
-    if not candidates:
-        candidates = [
-            t for t in cat.of_type("mine")
-            if t.model.lower() == model.lower()
-        ]
-    return rng.choice(candidates) if candidates else None
-
-
 def choose_hero_template(cat: Catalog, cls: str = "random",
                          rng: random.Random | None = None) -> Template | None:
     """Pick a hero record to use as a base.
