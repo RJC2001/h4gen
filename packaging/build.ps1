@@ -9,6 +9,9 @@ Write-Host "==> Cleaning build/dist"
 if (Test-Path build) { Remove-Item -Recurse -Force build }
 if (Test-Path dist) { Remove-Item -Recurse -Force dist }
 
+$version = [regex]::Match((Get-Content -Raw h4gen\__init__.py), '__version__ = "([^"]+)"').Groups[1].Value
+if (-not $version) { throw "No version in h4gen\__init__.py" }
+
 Write-Host "==> Building h4gen.exe with PyInstaller"
 python -m PyInstaller `
     --noconfirm `
@@ -20,6 +23,7 @@ python -m PyInstaller `
     --add-data "assets;assets" `
     --paths "." `
     "run_gui.py"
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
 $iscc = Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $iscc)) {
@@ -30,7 +34,8 @@ if (-not (Test-Path $iscc)) {
 }
 
 Write-Host "==> Building installer"
-& $iscc "packaging\h4gen.iss"
+& $iscc "/DAppVersion=$version" "packaging\h4gen.iss"
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 
 Write-Host "==> Checksums (SHA-256)"
 Get-ChildItem dist -File | ForEach-Object {

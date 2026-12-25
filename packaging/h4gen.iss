@@ -1,9 +1,11 @@
 ; Inno Setup script for h4gen.
-; Build with:  ISCC.exe packaging\h4gen.iss
+; Build with packaging\build.ps1, which passes the version from h4gen\__init__.py.
 ; The compiled application is expected in dist\h4gen.exe (PyInstaller).
 
 #define AppName "h4gen"
-#define AppVersion "0.1.0"
+#ifndef AppVersion
+  #error Pass the version: ISCC.exe /DAppVersion=x.y.z
+#endif
 #define AppPublisher "h4gen contributors"
 #define AppUrl "https://github.com/RJC2001/h4gen"
 
@@ -21,7 +23,7 @@ DefaultGroupName=h4gen
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=h4gen-{#AppVersion}-setup
+OutputBaseFilename=h4gen-setup
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\h4gen.exe
 UninstallDisplayName={#AppName}

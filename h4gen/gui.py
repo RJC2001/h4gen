@@ -728,7 +728,6 @@ class App(tk.Tk):
         self.water_percent = tk.StringVar(value="")
         self.template = tk.StringVar(value="random")
         self.difficulty = tk.StringVar(value="auto")
-        self.seed_var = tk.StringVar(value="")
         self.title_var = tk.StringVar(value="")
         self.description = tk.StringVar(value="")
         self.notes = tk.StringVar(value="")
@@ -993,8 +992,6 @@ class App(tk.Tk):
         self._entry_field(box, tr(self.language, "description"), self.description)
         self._entry_field(box, tr(self.language, "notes"), self.notes)
 
-        self._seed_field(box)
-
         # ---- template gallery -------------------------------------------
         box = Section(s, tr(self.language, "template"))
         box.pack(fill="x", pady=(0, 10))
@@ -1053,7 +1050,6 @@ class App(tk.Tk):
         self._entry_field(box, tr(self.language, "title"), self.title_var)
         self._entry_field(box, tr(self.language, "description"), self.description)
         self._entry_field(box, tr(self.language, "notes"), self.notes)
-        self._seed_field(box)
         self._build_arena_armies(s)
         self._build_content(s)
 
@@ -1257,16 +1253,6 @@ class App(tk.Tk):
         ttk.Entry(holder, textvariable=variable).pack(side="left", fill="x", expand=True)
         ttk.Button(holder, text=tr(self.language, "browse"),
                    command=command).pack(side="left", padx=(6, 0))
-
-    def _seed_field(self, parent):
-        row, holder = self._row(parent, tr(self.language, "seed"))
-        ttk.Entry(holder, textvariable=self.seed_var, width=16).pack(side="left")
-        roll = ttk.Button(holder, text=tr(self.language, "roll"), style="Dice.TButton",
-                          command=self._roll_seed)
-        if _die_image() is not None:
-            roll.configure(image=_die_image())
-            Tip(roll, tr(self.language, "roll"))
-        roll.pack(side="left", padx=(6, 0))
 
     # -- dynamic player area ---------------------------------------------
     def _active_slots(self) -> list[int]:
@@ -1625,7 +1611,7 @@ class App(tk.Tk):
         self._redraw_preview()
         self.status.configure(text=tr(self.language, "ready"))
 
-    # -- water / seed helpers --------------------------------------------
+    # -- water --------------------------------------------
     def _sync_water_state(self):
         if not getattr(self, "water_spin", None):
             return
@@ -1633,9 +1619,6 @@ class App(tk.Tk):
         # The row stays in place so the form does not jump.
         enabled = self.water.get() != "none"
         self.water_spin.enable(enabled)
-
-    def _roll_seed(self):
-        self.seed_var.set(str(random.SystemRandom().randint(0, 0xFFFFFFFF)))
 
     # -- game detection ---------------------------------------------------
     def _detect_game_async(self):
@@ -1778,11 +1761,7 @@ class App(tk.Tk):
         else:
             monster_strength = MONSTER_VALUES[strength_key]
 
-        seed_raw = self.seed_var.get().strip()
-        seed = int(seed_raw) if seed_raw.isdigit() else None
-
         return GenerationConfig(
-            seed=seed,
             size=self.size.get(),
             underground=self.underground.get(),
             difficulty="auto" if self.difficulty.get() == "auto" else int(self.difficulty.get()),
@@ -1843,10 +1822,7 @@ class App(tk.Tk):
             messagebox.showerror(tr(self.language, "error"), str(exc))
             return
 
-        seed = cfg.seed
-        if seed is None:
-            seed = random.SystemRandom().randint(0, 0xFFFFFFFF)
-        seed = int(seed) & 0xFFFFFFFF
+        seed = random.SystemRandom().randint(0, 0xFFFFFFFF)
 
         preview_dir = Path(tempfile.gettempdir()) / "h4gen_preview"
         preview_dir.mkdir(parents=True, exist_ok=True)
@@ -1867,7 +1843,7 @@ class App(tk.Tk):
         self.discard_button.configure(state="disabled")
         self._show_progress()
         self.status.configure(text=tr(self.language, "generating"))
-        self.log(f"{tr(self.language, 'generating_status')} seed={seed:08X}")
+        self.log(tr(self.language, "generating_status"))
 
         self._start_worker()
         self.busy = self._preview_counter
@@ -1954,7 +1930,7 @@ class App(tk.Tk):
         self.log("")
         self.log(f"{tr(self.language, 'done')} {result.path}")
         self.log(tr(self.language, "map_summary").format(
-            seed=f"{result.seed:08X}", size=result.size, levels=result.levels,
+            size=result.size, levels=result.levels,
             objects=result.object_count))
         for w in result.warnings:
             self.log(f"{tr(self.language, 'warning')}: {w}")

@@ -1,0 +1,58 @@
+name: Release
+
+# A tag such as v0.2.0 builds the installer, tries it out and publishes it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Check that the tag matches the version
+        run: |
+          $version = python -c "import h4gen; print(h4gen.__version__)"
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME, but the version is $version" }
+
+      - name: Install the build tools
+        run: |
+          python -m pip install pyinstaller==6.22.3
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build
+        run: ./packaging/build.ps1
+
+      - name: Install and start the program
+        run: |
+          $setup = Start-Process dist/h4gen-setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)" }
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\h4gen\h4gen.exe" -PassThru
+          Start-Sleep 20
+          if ($app.HasExited) { throw "The program closed by itself" }
+          $title = (Get-Process h4gen).MainWindowTitle -join ""
+          if ($title -notlike "*h4gen*") { throw "The program shows no window" }
+          Get-Process h4gen | Stop-Process -Force
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME dist/h4gen-setup.exe dist/SHA256SUMS.txt `
+            --title "h4gen $env:GITHUB_REF_NAME" --generate-notes `
+            --notes "Download **h4gen-setup.exe** and run it; Python is not needed. / Pobierz **h4gen-setup.exe** i uruchom; Python nie jest potrzebny."
+          if ($LASTEXITCODE -ne 0) { throw "The release was not created" }
