@@ -18,7 +18,7 @@ from collections import defaultdict
 
 from . import h4map
 from .objects import patch_position
-from .biomes import suits
+from .biomes import scenery_suits, suits
 from .passages import (N8, PICKUPS, _distances, _is_army, _is_bridge, _Shapes, _terrain, is_field,
                        movable)
 
@@ -129,7 +129,8 @@ def _fill(cells: set, model: str, terrain: str, pieces: dict, knowledge, rng, bo
                     continue
                 for rank, kind in enumerate(kinds):
                     fits = [t for t in templates if t.model.lower().startswith(kind)
-                            and knowledge.terrain_fit(t.model, terrain) >= 0.1]
+                            and knowledge.terrain_fit(t.model, terrain) >= 0.1
+                            and scenery_suits(t.model, int(terrain.split(".")[0]))]
                     if fits:
                         if best is None or (len(shape), -rank) > best[:2]:
                             best = (len(shape), -rank, fits, x - ax, y - ay, spot)

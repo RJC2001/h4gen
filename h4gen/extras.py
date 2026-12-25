@@ -16,7 +16,7 @@ from collections import Counter
 
 from . import h4map, names
 from .arena import creature_label
-from .biomes import suits
+from .biomes import climate, scenery_suits, suits
 from .config import HUT_SERVICES
 from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, SWIMMERS, boat_for,
                    load_creature_costs, load_creature_stats)
@@ -1103,6 +1103,16 @@ def _best_ground(aff: dict) -> list[tuple[str, float, int]]:
     return keys
 
 
+def grounds_of(b, model: str, level: int = 0) -> list[tuple[str, int]]:
+    """Terrain keys a decoration may stand on, with how often it does in the
+    original maps.  Their few odd ones (a snowy pine in the desert) are left out."""
+    aff = affinity_of(b, model)
+    if climate(model) is None:
+        total = sum(aff.values())
+        return [(k, n) for k, n in aff.items() if n >= 0.05 * total]
+    return [(k, n) for k, n in aff.items() if scenery_suits(model, int(k.split(".")[0]), level)]
+
+
 def ground_cover(b, density: float) -> None:
     """Flowers, grass, mushrooms, reeds and fields: scenery to walk through."""
     if density <= 0:
@@ -1113,10 +1123,11 @@ def ground_cover(b, density: float) -> None:
         model = t.model.lower()
         shape = b.k.shape(model)
         aff = affinity_of(b, model)
-        if shape.blocked or not aff or is_water_model(t) or model.startswith(("farms.", "walls.")):
+        if shape.blocked or not aff or is_water_model(t) or model.startswith(("farms.", "walls.", "animals.")):
             continue
         for key, share, n in _best_ground(aff):
-            pools.setdefault(key, []).append((t, shape, share * min(30, n) ** 0.5))
+            if suits(model, int(key.split(".")[0])):
+                pools.setdefault(key, []).append((t, shape, share * min(30, n) ** 0.5))
     families: dict[tuple, list] = {}
     for key, pool in pools.items():
         for item in pool:
@@ -1161,6 +1172,44 @@ def ground_cover(b, density: float) -> None:
 
 # The river that suits a ground: lava, ice, otherwise water.
 RIVER_KINDS = {4: 10, 16: 10, 10: 10, 5: 11, 12: 11}
+
+
+def _footbridge(b, run: list, kind: int, free) -> bool:
+    """A wooden bridge over a stream, which widens to two tiles below it."""
+    w, occ, rng = b.world, b.occ, b.rng
+    models = by_model(b, "bridge")
+    spots = [i for i in range(1, len(run) - 1)
+             if run[i][0] - run[i - 1][0] == run[i + 1][0] - run[i][0]
+             and run[i][1] - run[i - 1][1] == run[i + 1][1] - run[i][1]]
+    rng.shuffle(spots)
+    for i in spots:
+        c = run[i]
+        along_x = run[i][0] != run[i - 1][0]
+        for sign in rng.sample((-1, 1), 2):
+            dx, dy = (0, sign) if along_x else (sign, 0)
+            wide = [(q[0] + dx, q[1] + dy) for q in run[i - 1:i + 2]]
+            one, two = (c[0] - dx, c[1] - dy), (c[0] + 2 * dx, c[1] + 2 * dy)
+            za, zb = _land_zone(b, one), _land_zone(b, two)
+            if (za is None or za is not zb or any(q in run or not free(q) for q in wide)
+                    or not all(_free_land(b, q) and free(q) for q in (one, two))):
+                continue
+            tmpl = models.get("movement modifiers.bridge.wood." + ("r" if along_x else "l"))
+            if tmpl is None:
+                return False
+            if not (b.link(za, one) and b.link(zb, two)):
+                continue
+            for q in wide:
+                if q in occ.keep[0]:           # the path to the bridge needs it
+                    return False
+            for q in wide:
+                w.terrain[0][q] = (kind, 0)
+                occ.blocked[0].add(q)
+                occ.decor[0].add(q)
+            p = occ.put(tmpl, *min(c, wide[1]), 0, None, zone=za.index)
+            occ.blocked[0] -= set(p.blocked)   # walked over, not round
+            p.blocked = []
+            return True
+    return False
 
 
 def rivers(b) -> None:
@@ -1208,6 +1257,8 @@ def rivers(b) -> None:
             w.terrain[0][n] = (kind, 0)
             occ.blocked[0].add(n)
             occ.decor[0].add(n)
+        if rng.random() < 0.75:
+            _footbridge(b, run, kind, free)
         wanted -= 1
 
 
@@ -1276,6 +1327,144 @@ def fields(b, zones, density: float) -> None:
                 ring.pop(c, None)
             for c, part in ring.items():
                 lay(fence[part], c, [c], [c])
+
+
+# What columns stand beside in the original maps, and the grounds for gargoyles.
+FLANKED = ("creature_bank", "shrine", "school", "temple", "academy", "conservatory", "sanctuary",
+           "arena", "coliseum", "teacher", "sphinx", "fountain", "garrison", "border_gate",
+           "pandoras_box", "artifact", "random_artifact")
+
+
+def columns(b, passages) -> int:
+    """Pairs of like columns, one on either side of an entrance or of the
+    monster in a passage: the original maps hardly ever show a single one."""
+    w, occ, rng = b.world, b.occ, b.rng
+    kinds = {t.model.lower(): t for t in b.cat.of_type("decorative")
+             if t.model.lower().startswith("columns.")}
+    if len(kinds) < 4:
+        return 0
+    spots = [(p.access[0], p.access[1], p.level) for p in occ.objects
+             if p.access and p.type in FLANKED]
+    spots += [(*ps.guard_cell, 0) for ps in passages if ps.guard_cell and not ps.fortified] * 2
+    rng.shuffle(spots)
+    wanted = max(1, round(len(w.cells) / 2500))
+    made, done = 0, []
+
+    def free(lv, c):
+        return (c in w.cell_set and w.is_open(lv, c) and c not in occ.used[lv]
+                and c not in occ.keep[lv] and c not in occ.blocked[lv] and c not in occ.decor[lv]
+                and not w.road[lv].get(c))
+
+    for x, y, lv in spots:
+        if made >= wanted:
+            break
+        if any(l == lv and w.tile_distance((x, y), c) < 12 for *c, l in done):
+            continue
+        axes = [(1, 0), (0, 1)]
+        rng.shuffle(axes)
+        for gap in (1, 2):
+            pairs = [((x - gap * dx, y - gap * dy), (x + gap * dx, y + gap * dy)) for dx, dy in axes]
+            pair = next((p for p in pairs if all(free(lv, c) for c in p)), None)
+            if pair:
+                break
+        else:
+            continue
+        gloomy = w.terrain[lv][(x, y)][0] in (3, 4, 7, 8, 10, 15, 16)
+        t = kinds[rng.choice(("columns.3", "columns.4") if gloomy else ("columns.1", "columns.2"))]
+        for c in pair:
+            raw = struct.pack("<iii", c[0], c[1], lv) + t.raw[12:]
+            occ.objects.append(Placed(raw, "decorative", t.model, c[0], c[1], lv, None, [c], [c],
+                                      decor=True))
+            occ.blocked[lv].add(c)
+            occ.decor[lv].add(c)
+        done.append((x, y, lv))
+        made += 1
+    return made
+
+
+# Animals: names, the grounds they live on, how many together, how common.
+ANIMALS = (
+    (("chicken01", "chicken02", "rooster", "rooster2"), (1, 7), (2, 4), 2),
+    (("pig",), (1, 7), (1, 3), 1),
+    (("reindeer_1", "reindeer_2"), (1, 5), (2, 4), 2),
+    (("song bird 01", "song bird 02", "song bird 03", "songbird 04"), (1, 3, 7), (1, 2), 2),
+    (("crow 01",), (2, 4, 6, 7), (1, 3), 2),
+    (("frog 01", "frog 02", "frog 03"), (3,), (1, 3), 2),
+    (("crocodile", "crocodile2"), (3,), (1, 2), 1),
+)
+# In water: names, grounds of the nearest shore, together, share, open sea only.
+SWIMMING = (
+    (("fish01", "fish02"), (1, 2, 3, 4, 5, 6, 7), (3, 6), 5, False),
+    (("salmon_01", "salmon_02", "salmon_03"), (1, 5, 7), (2, 5), 3, False),
+    (("duck", "duck02"), (1, 3, 7), (2, 4), 2, False),
+    (("frog 01", "frog 02", "frog 03"), (3,), (1, 3), 2, False),
+    (("crocodile",), (3, 6), (1, 2), 2, False),
+    (("shark",), (1, 2, 3, 4, 6, 7), (1, 3), 2, True),
+    (("whale",), (1, 2, 3, 4, 5, 6, 7), (1, 1), 1, True),
+)
+
+
+def animals(b, density: float) -> int:
+    """Animals where they live: fowl and pigs on meadows, frogs and crocodiles
+    in swamps, fish, ducks and whales in the water."""
+    if density <= 0:
+        return 0
+    w, occ, rng = b.world, b.occ, b.rng
+    kinds = {t.model.lower().split(".", 1)[1]: t for t in b.cat.of_type("decorative", "nothing")
+             if t.model.lower().startswith("animals.")}
+    made = 0
+
+    def lay(c, name, ground, wet: bool) -> bool:
+        t = kinds.get(name)
+        if t is None:
+            return False
+        s, cells, blocked = occ._cells(t.model, *c)
+        for q in cells:
+            if (q not in w.cell_set or w.is_water(0, q) != wet or q in occ.used[0]
+                    or q in occ.decor[0] or q in occ.blocked[0] or q in occ.keep[0]
+                    or w.road[0].get(q)
+                    or (not wet and (not w.is_open(0, q) or w.terrain[0][q][0] not in ground))):
+                return False
+        # One that stands in the way needs room to walk round it.
+        if blocked and not _roomy(b, cells):
+            return False
+        raw = struct.pack("<iii", c[0], c[1], 0) + t.raw[12:]
+        occ.objects.append(Placed(raw, t.type, t.model, c[0], c[1], 0, None, cells, blocked,
+                                  decor=True))
+        occ.decor[0] |= set(cells)
+        occ.blocked[0] |= set(blocked)
+        return True
+
+    def group(c, names, ground, many, wet: bool) -> int:
+        n = 0
+        for _ in range(rng.randint(*many)):
+            q = (c[0] + rng.randint(-2, 2), c[1] + rng.randint(-2, 2)) if n else c
+            n += lay(q, rng.choice(names), ground, wet)
+        return n
+
+    def shore(c, reach: int = 4) -> set:
+        return {w.terrain[0][q][0] for dx in range(-reach, reach + 1) for dy in range(-reach, reach + 1)
+                if (q := (c[0] + dx, c[1] + dy)) in w.cell_set and not w.is_water(0, q)}
+
+    land = [c for c in w.cells if w.is_open(0, c) and c not in occ.used[0]]
+    sea = [c for c in w.cells if w.is_water(0, c) and c not in occ.used[0]]
+    scale = min(2.0, density / 0.05)
+    for _ in range(round(len(land) / 500 * scale)):
+        c = rng.choice(land)
+        fit = [a for a in ANIMALS if w.terrain[0][c][0] in a[1]]
+        if fit:
+            names, ground, many, _w = rng.choices(fit, [a[3] for a in fit])[0]
+            made += group(c, names, ground, many, False)
+    for _ in range(round(len(sea) / 130 * scale)):
+        c = rng.choice(sea)
+        near, close = shore(c), shore(c, 2)
+        fit = [a for a in SWIMMING
+               if (not near or near & set(a[1])) and (not close if a[4] else True)
+               and (a[4] or near or a[0][0].startswith(("fish", "salmon")))]
+        if fit:
+            names, ground, many, _w, _deep = rng.choices(fit, [a[3] for a in fit])[0]
+            made += group(c, names, ground, many, True)
+    return made
 
 
 def zone_grounds(w, zone) -> set[int]:

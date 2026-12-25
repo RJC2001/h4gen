@@ -171,11 +171,55 @@ for _school, _where in _SCHOOLS.items():
     for _level in range(1, 6):
         CLIMATE[f"{_school} {_level}"] = _where
 
+# Scenery by the beginning of its name; the longest one that fits counts.
+SCENERY: dict[str, tuple[int, ...]] = {
+    "trees.pine.": (GRASS, DIRT),
+    "trees.grass.": (GRASS, DIRT),
+    "trees.grass.willow": (GRASS, DIRT, SWAMP),
+    "trees.autumn": (GRASS, DIRT, ROUGH),
+    "trees.dead": (VOLCANIC, DIRT, ROUGH, SWAMP, SAND),
+    "trees.desert": (SAND, ROUGH),
+    "trees.snow": (SNOW,),
+    "trees.swamps": (SWAMP,),
+    "trees.subterranean": (CAVE,),
+    "mountains.grass": (GRASS, SWAMP),
+    "mountains.grass rough": (GRASS, DIRT, ROUGH, SWAMP),
+    "mountains.rough": (ROUGH,),
+    "mountains.lava": (VOLCANIC,),
+    "mountains.desert": (SAND,),
+    "mountains.snow": (SNOW,),
+    "mountains.subterranean": (CAVE,),
+    "rocks.grass": (GRASS, DIRT),
+    "rocks.rough": (ROUGH, DIRT, GRASS, SWAMP, CAVE),
+    "rocks.lava": (VOLCANIC,),
+    "rocks.sand": (SAND,),
+    "rocks.snow": (SNOW,),
+    "rocks.swamp": (SWAMP, GRASS),
+    "rocks.subterranean": (CAVE,),
+    "shrubs.cactus": (SAND, ROUGH),
+    "shrubs.cattails.snow": (SNOW,),
+    "dunes.sand": (SAND,),
+    "dunes.snow": (SNOW,),
+    "cracks-holes.lava": (VOLCANIC,),
+    "lava flows-mud.flow": (VOLCANIC,),
+    "lava flows-mud.mud": (DIRT, CAVE, SWAMP, ROUGH),
+    "geysers.lava": (VOLCANIC,),
+    "farms.snow": (SNOW,),
+    "farms.green": (GRASS, DIRT),
+}
+# These need the sky above them.
+SURFACE = ("trees.pine.", "trees.grass.", "trees.autumn", "mountains.grass", "rocks.grass", "farms.")
+
 
 def climate(model: str) -> tuple[int, ...] | None:
     """Terrains ``model`` belongs to, or ``None`` for an object that fits
     everywhere."""
-    return CLIMATE.get((model or "").lower())
+    model = (model or "").lower()
+    found = CLIMATE.get(model)
+    if found is None:
+        name = max((n for n in SCENERY if model.startswith(n)), key=len, default=None)
+        found = SCENERY.get(name)
+    return found
 
 
 def suits(model: str, terrain: int) -> bool:
@@ -184,3 +228,15 @@ def suits(model: str, terrain: int) -> bool:
     if where is None or terrain in where:
         return True
     return any(t in where for t in BLENDED.get(terrain, ()))
+
+
+def scenery_suits(model: str, terrain: int, level: int = 0) -> bool:
+    """:func:`suits` for trees, mountains and rocks, which also differ above
+    and below the ground: bare earth has woods above and cave growth below."""
+    model = (model or "").lower()
+    if level and terrain == DIRT:
+        if model.startswith(SURFACE):
+            return False
+        if ".subterranean" in model:
+            return True
+    return suits(model, terrain)

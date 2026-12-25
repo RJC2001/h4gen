@@ -20,7 +20,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from . import extras, h4map, names
-from .biomes import suits
+from .biomes import scenery_suits, suits
 from .pockets import open_pockets
 from .config import HUT_MISSIONS, HUT_SERVICES, GenerationConfig, resolve
 from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, Catalog, Template,
@@ -37,6 +37,7 @@ from .passages import clear_passages
 from .ranges import vary_ranges
 from .reach import cut_off
 from .sailing import seas
+from .scenery import settle
 from .startsafety import clear_starts
 from .objects import (
     FACTION_WORDS,
@@ -817,16 +818,14 @@ class Builder:
             if model.startswith(CHAIN_ONLY) or is_water_model(t):
                 continue
             shape = self.k.shape(model)
+            # Columns stand in pairs and animals where they live (see extras); a
+            # waterfall needs a cliff over a river.
+            if model.startswith(("columns.", "animals.", "water falls.")):
+                continue
             if not shape.blocked or shape.width * shape.height > 36:
                 continue
-            aff = extras.affinity_of(self, model)
-            if not aff:
-                continue
-            if level == 0 and ".subterranean" in model:
-                aff = {k: n for k, n in aff.items() if k.startswith("8.")}
-            for key, share, n in extras._best_ground(aff):
-                weight = share * min(30, n) * len(shape.blocked) ** 0.5
-                pools.setdefault(key, []).append((t, shape, weight))
+            for key, n in extras.grounds_of(self, model, level):
+                pools.setdefault(key, []).append((t, shape, (n * len(shape.blocked)) ** 0.5))
         return pools
 
     def decorate(self, density: float, water_border: bool = False) -> None:
@@ -871,6 +870,10 @@ class Builder:
                         ok = False
                         break
                 if not ok or any(bc in occ.blocked[lv] for bc in blocked):
+                    continue
+                # No snowy mountain that lies mostly in the meadow next door.
+                fit = sum(scenery_suits(tmpl.model, w.terrain[lv][bc][0], lv) for bc in blocked)
+                if not water and fit * 3 < len(blocked) * 2:
                     continue
                 raw = struct.pack("<iii", x, y, lv) + tmpl.raw[12:]
                 occ.objects.append(Placed(raw, "decorative", tmpl.model, x, y, lv,
@@ -1166,8 +1169,12 @@ def _generate(
     if not rc.arena:
         extras.rivers(b)
         extras.fields(b, zones, density)
+        if density:
+            extras.columns(b, passages)
     b.decorate(0.04 if rc.arena else density, water_border=rc.arena and rc.arena_water)
     _seal_diagonals(b, warnings)
+    if not rc.arena:
+        extras.animals(b, density)
     extras.ground_cover(b, 0.04 if rc.arena else density)
     if rc.arena:
         if rc.arena_water and not _heroes_apart(b):
@@ -1225,6 +1232,8 @@ def _generate(
     clear_starts(output_path, knowledge)
     # And one guard is enough for things lying side by side.
     thin_guards(output_path, knowledge)
+    # Trees and rocks suit their ground, and no column has lost its pair.
+    settle(output_path, catalog, knowledge)
     if not rc.arena:
         apart = cut_off(h4map.parse(output_path), knowledge)
         if apart:
@@ -1855,7 +1864,8 @@ def _seal_diagonals(b: Builder, warnings) -> None:
         left += unresolved
         for c in cells:
             t, sub = w.terrain[lv][c]
-            pool = singles.get(f"{t}.{sub}") or anywhere
+            suited = [p for p in anywhere if scenery_suits(p[0].model, t, lv)]
+            pool = singles.get(f"{t}.{sub}") or suited or anywhere
             if not pool:
                 left += 1
                 continue
@@ -1863,7 +1873,7 @@ def _seal_diagonals(b: Builder, warnings) -> None:
             bx, by = shape.blocked[0]
             x, y = c[0] - bx, c[1] - by
             if (x, y) not in w.cell_set:
-                fitting = [p for p in anywhere if p[1].blocked[0] == (0, 0)]
+                fitting = [p for p in suited or anywhere if p[1].blocked[0] == (0, 0)]
                 if not fitting:
                     left += 1
                     continue
