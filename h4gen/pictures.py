@@ -48,6 +48,16 @@ VIEWS = {
         (x, y, (_OAK, _PINE, _FIR, _WILLOW)[(i + j) % 4])
         for j, y in enumerate((14, 23, 33)) for i, x in enumerate((6, 15, 24, 33, 40)))),
 }
+# Mouse pointers: ``(entry, layer, where it clicks)``.
+POINTERS = {
+    "arrow": ("combat.normal", "", (-1, -1)),
+    "hand": ("combat.displacement", "north_northwest", (0, -1)),
+    "write": ("sample_animated_cursor", "", (-1, 1)),
+    "wait": ("wait", "", None),
+    "blocked": ("blocked", "", None),
+    "ask": ("combat.info", "", None),
+    "slide": ("exchange", "", None),
+}
 # Buildings that look unfinished without their fire or light.
 LIVELY = ("sun_temple", "point of power")
 
@@ -79,10 +89,12 @@ def _index(path: Path) -> dict[str, tuple[str, int, int]]:
 class Layer:
     """One layer: its rectangle and, on demand, its pixels as RGBA."""
 
-    def __init__(self, data: bytes, start: int):
-        length = struct.unpack_from("<H", data, start + 772)[0]
-        pos = start + 774 + length
-        self.name = data[start + 774:pos].decode("cp1251").lower()
+    def __init__(self, data: bytes, start: int, colours: int = 256):
+        self._data, self._palette, self._colours = data, start + 4, colours
+        head = start + 4 + 3 * colours
+        pos = head + 2 + struct.unpack_from("<H", data, head)[0]
+        length = pos - head - 2
+        self.name = data[head + 2:pos].decode("cp1251").lower()
         self.kind = data[pos]
         left, top, right, bottom = struct.unpack_from("<4i", data, pos + 1)
         self.left, self.top = left, top
@@ -91,7 +103,6 @@ class Layer:
                 and self.kind in (0, 1, 4)):
             raise ValueError("not a layer")
         pos += 17
-        self._data, self._palette = data, start + 4
         self._rows = [struct.unpack_from("<HHI", data, pos + 8 * y) for y in range(self.height)]
         self._pixels = pos + 8 * self.height
         self._count = sum(b - a for a, b, _ in self._rows)
@@ -100,7 +111,7 @@ class Layer:
     def rgba(self) -> bytearray:
         data, at = self._data, self._palette
         colours = [bytes((data[at + 3 * i + 2], data[at + 3 * i + 1], data[at + 3 * i]))
-                   for i in range(256)]
+                   for i in range(self._colours)]
         out, seen = bytearray(4 * self.width * self.height), 0
         for y, (a, b, offset) in enumerate(self._rows):
             for k in range(b - a):
@@ -180,6 +191,24 @@ def _png(width: int, height: int, pixels: bytes) -> bytes:
     rows = b"".join(b"\0" + pixels[4 * y * width:4 * (y + 1) * width] for y in range(height))
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
+
+
+def _cursor(width: int, height: int, pixels: bytes, spot: tuple[int, int] | None) -> bytes:
+    """A cursor file of 32 x 32.  It clicks with the pixel furthest in the
+    direction of ``spot``, or with its middle."""
+    seen = [(x, y) for y in range(height) for x in range(width) if pixels[4 * (y * width + x) + 3] > 127]
+    hot = (max(seen, key=lambda c: c[0] * spot[0] + c[1] * spot[1]) if spot
+           else (width // 2, height // 2))
+    rows = bytearray(4 * 32 * 32)          # blue, green, red, alpha from the bottom up
+    for y in range(height):
+        for x in range(width):
+            at, to = 4 * (y * width + x), 4 * ((31 - y) * 32 + x)
+            rows[to:to + 4] = bytes((pixels[at + 2], pixels[at + 1], pixels[at], pixels[at + 3]))
+    # The mask is for screens without transparency.
+    mask = b"".join(sum((rows[4 * (y * 32 + x) + 3] < 128) << (31 - x) for x in range(32)).to_bytes(4, "big")
+                    for y in range(32))
+    image = struct.pack("<IiiHHIIiiII", 40, 32, 64, 1, 32, 0, len(rows), 0, 0, 0, 0) + rows + mask
+    return struct.pack("<HHHBBBBHHII", 0, 2, 1, 32, 32, 0, 0, *hot, len(image), 22) + image
 
 
 def _floor(data: bytes, width: int, height: int) -> bytes:
@@ -283,6 +312,22 @@ class Pictures:
                 self._made[key] = _png(*_shrink(*shape, side))
             except (KeyError, OSError, ValueError, IndexError, struct.error,
                     EOFError, zlib.error):
+                self._made[key] = None
+        return self._made[key]
+
+    def pointer(self, name: str) -> bytes | None:
+        """A mouse pointer of the game as a Windows cursor file."""
+        key = ("pointer", name)
+        if key not in self._made:
+            entry, layer, spot = POINTERS[name]
+            try:
+                if layer:
+                    first = self.layers(f"layers.cursor.{entry}.h4d")[layer]
+                else:                  # frames with a palette as long as needed
+                    data = self._entry(f"layers.cursor.{entry}.h4d")
+                    first = Layer(data, 2, struct.unpack_from("<H", data, 2)[0])
+                self._made[key] = _cursor(*_shrink(*_cut(*_stack([first])), 32), spot)
+            except (KeyError, OSError, ValueError, IndexError, struct.error, EOFError, zlib.error):
                 self._made[key] = None
         return self._made[key]
 

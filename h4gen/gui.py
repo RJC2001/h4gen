@@ -23,6 +23,7 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 
 from . import h4map, preview, skills, sounds
+from .pointers import Pointers, clicks
 from .arena import CLASS_PAIRS, ELEMENTALS, creature_label, creature_pool
 from .config import (
     DIFFICULTY_LABELS,
@@ -218,6 +219,7 @@ class Volume(tk.Canvas):
         super().__init__(master, width=self.LEFT + self.LONG + 50, height=24, bg=BG,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.app, self.speaker = app, None
+        self.slides = True
         self.bind("<Button-1>", self._drag)
         self.bind("<B1-Motion>", self._drag)
         self.bind("<ButtonRelease-1>", lambda e: self.app.set_sound(self.app.volume() > 0))
@@ -246,6 +248,7 @@ class Tip:
 
     def __init__(self, widget, text: str):
         self.widget, self.text, self.window, self.job = widget, text, None, None
+        widget.has_tip = True
         widget.bind("<Enter>", self._wait, add="+")
         for event in ("<Leave>", "<Button>", "<Destroy>"):
             widget.bind(event, self._hide, add="+")
@@ -874,6 +877,7 @@ class App(tk.Tk):
         self.queue: queue.Queue = queue.Queue()
         self.worker = None                 # the process that makes the maps
         self.busy = 0                      # number of the map being made
+        self.pointers: Pointers | None = None
         self.log_lines: list[str] = []
         self._preview_counter = 0
         self._previews: dict[tuple, tk.PhotoImage] = {}
@@ -1059,6 +1063,9 @@ class App(tk.Tk):
 
     # -- layout -----------------------------------------------------------
     def _build_ui(self):
+        if self.pointers is None:
+            self.pointers = Pointers(self)
+        self.pointers.load(self.pictures())
         _THUMB_CACHE["sign"] = self.picture("emblem", "random", SIGN)
         for child in self.winfo_children():
             child.destroy()
@@ -1864,11 +1871,7 @@ class App(tk.Tk):
             off = "disabled" in str(widget.cget("state"))
         except tk.TclError:
             off = False
-        try:
-            hand = str(widget.cget("cursor")) == "hand2"
-        except tk.TclError:
-            hand = False
-        if not off and (hand or widget.winfo_class() in ("Button", "TButton", "TCheckbutton")):
+        if not off and clicks(widget) and widget.winfo_class() != "TScrollbar":
             self._click()
 
     def _click(self):
@@ -2147,6 +2150,7 @@ class App(tk.Tk):
         self._start_worker()
         self.busy = self._preview_counter
         self.jobs.put(("generate", self.busy, cfg, game, out_path, seed))
+        self.pointers.refresh()
 
     def _show_progress(self):
         self.progress.pack(side="right", padx=(8, 0))
@@ -2224,6 +2228,7 @@ class App(tk.Tk):
         self.progress.stop()
         self.progress.pack_forget()
         self.generate_button.configure(state="normal")
+        self.pointers.refresh()
         self.pending_map = result.path
         self.last_map = result.path
         self.log("")
@@ -2251,6 +2256,7 @@ class App(tk.Tk):
         self.progress.stop()
         self.progress.pack_forget()
         self.generate_button.configure(state="normal")
+        self.pointers.refresh()
         self.status.configure(text=tr(self.language, "error"))
         self.log(f"{tr(self.language, 'error')}: {exc}")
         self._sync_action_buttons()
