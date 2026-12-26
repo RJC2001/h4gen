@@ -118,9 +118,10 @@ def hires(hut: str, stats: dict, costs: dict) -> list[tuple[str, int, dict[int, 
         if name not in costs or name not in stats:
             out.append((name, 0, {}, 0))
             continue
-        count, cost, days = hire_group(name, costs)
+        count, cost, days = hire_group(name, costs, stats)
         price = {k: str(v) for k, v in cost.items()}
-        price[0] = _span([round(cost.get(0, 0) * fee / 25) * 25 for fee in HIRE_FEE])
+        if days:
+            price[0] = _span([round(cost.get(0, 0) * fee / 25) * 25 for fee in HIRE_FEE])
         out.append((name, count, price, days))
     return out
 

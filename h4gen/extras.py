@@ -770,24 +770,31 @@ def _houseboat(b, cells) -> None:
 # ---------------------------------------------------------------------------
 # huts that offer a service on every visit
 # ---------------------------------------------------------------------------
-# A hut asks a little more than a town, not every hut the same.
 # What the one lesson gives and costs: ``(experience, gold)``.
 TRAINING = ((1000, 1500), (2000, 3000), (3000, 4500))
+# Who comes again and again asks a little more than the game, not every hut the same.
 HIRE_FEE = (1.1, 1.15, 1.2, 1.25, 1.3)
+# Who is hired once comes at the plain price and in a group worth the way: so
+# many weeks of growth by level, about what the largest fight in a hut gives.
+HIRE_WEEKS = {1: 4, 2: 3, 3: 2, 4: 2}
 
 
-def hire_group(creature: str, costs: dict) -> tuple[int, dict[int, int], int]:
-    """``(how many, {material: amount}, days until the next group)`` at the town
-    price: a week's growth, and 0 days when nobody comes after them."""
+def hire_group(creature: str, costs: dict, stats: dict) -> tuple[int, dict[int, int], int]:
+    """``(how many, {material: amount}, days until the next group)`` at the
+    price of the game; 0 days when nobody comes after them."""
     growth, one = costs.get(creature, (2, {0: 2500}))
-    count, days = STEADY_HIRES.get(creature, (growth, 0))
+    level = stats.get(creature, {}).get("level", 4)
+    count, days = STEADY_HIRES.get(creature, (growth * HIRE_WEEKS[level], 0))
     one = PRICES.get(creature, one)
-    return count, {kind: amount * count for kind, amount in one.items()}, days
+    price = {kind: amount * count for kind, amount in one.items()}
+    price[0] = round(price.get(0, 0) / 50) * 50
+    return count, price, days
 
 
 def _hire_hut(b, tmpl, creature: str) -> bytes:
-    count, price, days = hire_group(creature, _costs(b))
-    price[0] = round(price.get(0, 0) * b.rng.choice(HIRE_FEE) / 25) * 25
+    count, price, days = hire_group(creature, _costs(b), creature_stats(b))
+    if days:
+        price[0] = round(price.get(0, 0) * b.rng.choice(HIRE_FEE) / 25) * 25
     b.var_index += 1
     kind = CREATURE_NAMES.index(creature)
     texts = names.dwelling_texts(b.rc.language, creature_label(kind, b.rc.language), count, price, days)

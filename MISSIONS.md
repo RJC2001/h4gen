@@ -285,64 +285,66 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 ## Usługa: najem istot
 
-Połowa chat z usługą (w jaskini trzy czwarte) sprzedaje grupę istot, tylko raz. Można odmówić i wrócić później. *„Cyklop (3) za 2700 sztuk złota. Tylko raz. Nająć?”*
+Połowa chat z usługą (w jaskini trzy czwarte) sprzedaje grupę istot, tylko raz. Można odmówić i wrócić później. *„Cyklop (6) za 4500 sztuk złota. Tylko raz. Nająć?”*
 Nająć można tylko **istoty podane w tabeli niżej**. To strażnicy chat: mają na mapach własne siedliska, więc chata daje tylko jedną grupę.
 Więźniów trzeba zdobyć w walce albo dostać za misję.
 
 Wyjątkiem są **demosmok, potwór morski i syrena**. Gra nie ma dla nich siedlisk, więc w chacie można je kupować stale.
 Następna grupa przychodzi po tylu dniach od zakupu, ile podaje tabela.
 
-Grupa to tygodniowy przyrost z gry. Cena to cena z gry i 10–30% więcej, w każdej chacie inaczej (demosmok kosztuje dwa razy tyle co czarny smok).
+Jednorazowa grupa to przyrost z gry z kilku tygodni: czterech dla 1 poziomu, trzech dla 2 i dwóch dla 3 i 4, po zwykłej cenie z gry.
+To mniej więcej tyle, ile daje największa walka w chacie. Kto przychodzi stale, kosztuje 10–30% więcej, w każdej chacie inaczej
+(demosmok kosztuje dwa razy tyle co czarny smok).
 Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu pilnują istoty morskie.
 
 | Istoty | W grupie | Cena | Kiedy | Chata |
 |---|---|---|---|---|
-| Czarny smok | 1 | 8800–10400 sztuk złota i 4 siarki | raz | Jaskinia |
+| Czarny smok | 2 | 16000 sztuk złota i 8 siarki | raz | Jaskinia |
 | Demosmok | 1 | 17600–20800 sztuk złota i 8 siarki | co 28 dni | Jaskinia |
-| Kościany smok | 2 | 8800–10400 sztuk złota i 4 kryształów | raz | Kościane leże |
+| Kościany smok | 4 | 16000 sztuk złota i 8 kryształów | raz | Kościane leże |
 | Potwór morski | 2 | 6050–7150 sztuk złota | co 14 dni | Dom na wodzie |
-| Ptak gromu | 3 | 5950–7025 sztuk złota i 6 rtęci | raz | Skalna pustelnia |
-| Tytan | 2 | 8800–10400 sztuk złota i 4 klejnotów | raz | Świątynia słońca |
-| Cyklop | 3 | 2475–2925 sztuk złota | raz | Jaskinia |
-| Dżinn | 6 | 3625–4300 sztuk złota | raz | Wieża maga |
-| Gobliński rycerz | 4 | 4400–5200 sztuk złota | raz | Mroczna świątynia |
-| Ifrit | 4 | 3750–4425 sztuk złota | raz | Obsydianowa skała |
-| Krzyżowiec | 5 | 3575–4225 sztuk złota | raz | Świątynia słońca |
-| Lodowy demon | 4 | 3750–4425 sztuk złota | raz | Igloo |
-| Mnich | 6 | 3625–4300 sztuk złota | raz | Świątynia słońca |
-| Ogrzy mag | 6 | 2300–2725 sztuk złota | raz | Lepianka |
-| Osetnica | 6 | 3625–4300 sztuk złota | raz | Wielki grzyb |
-| Wampir | 3 | 3625–4300 sztuk złota | raz | Dwór |
-| Żywiołak ognia | 6 | 2300–2725 sztuk złota | raz | Obsydianowa skała |
-| Żywiołak powietrza | 6 | 2300–2725 sztuk złota | raz | Wieża maga |
-| Żywiołak wody | 6 | 2300–2725 sztuk złota | raz | Igloo, Dom na wodzie |
-| Żywiołak ziemi | 6 | 2475–2925 sztuk złota | raz | Skalna pustelnia |
-| Balista | 7 | 1475–1725 sztuk złota | raz | Warsztat |
-| Biały tygrys | 6 | 1450–1725 sztuk złota | raz | Jaskinia |
-| Duch | 9 | 1375–1650 sztuk złota | raz | Rudera |
-| Elf | 7 | 1475–1725 sztuk złota | raz | Wielki grzyb, Leśniczówka |
-| Gargulec | 8 | 1400–1675 sztuk złota | raz | Dwór |
-| Harpia | 8 | 975–1150 sztuk złota | raz | Skalna pustelnia |
-| Mag | 8 | 1400–1675 sztuk złota | raz | Wieża maga |
-| Meduza | 6 | 1450–1725 sztuk złota | raz | Mroczna świątynia |
-| Mumia | 8 | 1500–1775 sztuk złota | raz | Mroczna świątynia |
-| Nomad | 6 | 1000–1175 sztuk złota | raz | Chałupa |
-| Syrena | 8 | 975–1150 sztuk złota | co 7 dni | Dom na wodzie |
-| Bandyta | 26 | 575–675 sztuk złota | raz | Chałupa |
-| Berserker | 19 | 425–500 sztuk złota | raz | Igloo, Leśniczówka |
-| Centaur | 9 | 400–475 sztuk złota | raz | Lepianka |
-| Chochlik | 28 | 550–650 sztuk złota | raz | Obsydianowa skała |
-| Chłop | 36 | 600–700 sztuk złota | raz | Gospodarstwo |
-| Krasnolud | 18 | 550–650 sztuk złota | raz | Warsztat |
-| Kusznik | 16 | 575–675 sztuk złota | raz | Chałupa |
-| Leprekaun | 22 | 575–675 sztuk złota | raz | Warsztat |
-| Niziołek | 23 | 550–650 sztuk złota | raz | Gospodarstwo |
-| Ork | 16 | 600–700 sztuk złota | raz | Lepianka |
-| Pirat | 24 | 575–675 sztuk złota | raz | Dom na wodzie |
-| Szkielet | 25 | 600–725 sztuk złota | raz | Kościane leże |
-| Troglodyta | 19 | 575–700 sztuk złota | raz | Wielki grzyb |
-| Wilk | 15 | 600–700 sztuk złota | raz | Kościane leże |
-| Zombie | 15 | 575–675 sztuk złota | raz | Rudera |
+| Ptak gromu | 6 | 10800 sztuk złota i 12 rtęci | raz | Skalna pustelnia |
+| Tytan | 4 | 16000 sztuk złota i 8 klejnotów | raz | Świątynia słońca |
+| Cyklop | 6 | 4500 sztuk złota | raz | Jaskinia |
+| Dżinn | 12 | 6600 sztuk złota | raz | Wieża maga |
+| Gobliński rycerz | 8 | 8000 sztuk złota | raz | Mroczna świątynia |
+| Ifrit | 8 | 6800 sztuk złota | raz | Obsydianowa skała |
+| Krzyżowiec | 10 | 6500 sztuk złota | raz | Świątynia słońca |
+| Lodowy demon | 8 | 6800 sztuk złota | raz | Igloo |
+| Mnich | 12 | 6600 sztuk złota | raz | Świątynia słońca |
+| Ogrzy mag | 12 | 4200 sztuk złota | raz | Lepianka |
+| Osetnica | 12 | 6600 sztuk złota | raz | Wielki grzyb |
+| Wampir | 6 | 6600 sztuk złota | raz | Dwór |
+| Żywiołak ognia | 12 | 4200 sztuk złota | raz | Obsydianowa skała |
+| Żywiołak powietrza | 12 | 4200 sztuk złota | raz | Wieża maga |
+| Żywiołak wody | 12 | 4200 sztuk złota | raz | Igloo, Dom na wodzie |
+| Żywiołak ziemi | 12 | 4500 sztuk złota | raz | Skalna pustelnia |
+| Balista | 21 | 4000 sztuk złota | raz | Warsztat |
+| Biały tygrys | 18 | 3950 sztuk złota | raz | Jaskinia |
+| Duch | 27 | 3800 sztuk złota | raz | Rudera |
+| Elf | 21 | 4000 sztuk złota | raz | Wielki grzyb, Leśniczówka |
+| Gargulec | 24 | 3850 sztuk złota | raz | Dwór |
+| Harpia | 24 | 2650 sztuk złota | raz | Skalna pustelnia |
+| Mag | 24 | 3850 sztuk złota | raz | Wieża maga |
+| Meduza | 18 | 3950 sztuk złota | raz | Mroczna świątynia |
+| Mumia | 24 | 4100 sztuk złota | raz | Mroczna świątynia |
+| Nomad | 18 | 2700 sztuk złota | raz | Chałupa |
+| Syrena | 8 | 1000–1175 sztuk złota | co 7 dni | Dom na wodzie |
+| Bandyta | 104 | 2100 sztuk złota | raz | Chałupa |
+| Berserker | 76 | 1500 sztuk złota | raz | Igloo, Leśniczówka |
+| Centaur | 36 | 1450 sztuk złota | raz | Lepianka |
+| Chochlik | 112 | 2000 sztuk złota | raz | Obsydianowa skała |
+| Chłop | 144 | 2150 sztuk złota | raz | Gospodarstwo |
+| Krasnolud | 72 | 2000 sztuk złota | raz | Warsztat |
+| Kusznik | 64 | 2050 sztuk złota | raz | Chałupa |
+| Leprekaun | 88 | 2100 sztuk złota | raz | Warsztat |
+| Niziołek | 92 | 2000 sztuk złota | raz | Gospodarstwo |
+| Ork | 64 | 2200 sztuk złota | raz | Lepianka |
+| Pirat | 96 | 2100 sztuk złota | raz | Dom na wodzie |
+| Szkielet | 100 | 2200 sztuk złota | raz | Kościane leże |
+| Troglodyta | 76 | 2150 sztuk złota | raz | Wielki grzyb |
+| Wilk | 60 | 2150 sztuk złota | raz | Kościane leże |
+| Zombie | 60 | 2100 sztuk złota | raz | Rudera |
 
 ## Usługa: sklep z artefaktami
 
