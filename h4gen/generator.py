@@ -258,6 +258,7 @@ class Builder:
         self.sealed: set = set()       # beside a border or quest guard: never a way
         self.starts: list[tuple[int, int, int]] = []
         self.town_owners: dict[int, int] = {}
+        self.networks: set = set()
         self.guard_spots: list[tuple[int, int, int]] = []
         self.wall_ends: list = []
         self.prison_used = False
@@ -374,6 +375,11 @@ class Builder:
         elif s >= 1.7 or (s >= 1.2 and self.rng.random() < 0.5):
             base += 1
         return max(1, min(4, base))
+
+    @property
+    def way_guard(self) -> int:
+        """Level of the monsters at gates and monoliths, alike on a whole map."""
+        return 2 + self.rc.seed % 2
 
     # -- placing ----------------------------------------------------------------
     def zone_cells(self, zone) -> list:
@@ -797,26 +803,39 @@ class Builder:
             return False
         return True
 
-    def teleport_network(self, zones: list, two_way: bool, number: int) -> None:
+    def teleport_network(self, zones: list, two_way: bool, number: int, only_way=False) -> None:
         """Two-way gateways, or a one-way entrance with one or more exits."""
         if len(zones) < 2:
             return
+        # Every network has a colour of its own, or two would be one.
+        number = next((n for n in (*range(number, 7), *range(1, number))
+                       if (two_way, n) not in self.networks), None)
+        if number is None:
+            return
+        self.networks.add((two_way, number))
         if two_way:
             pool = [t for t in self.cat.of_type("gateway") if (t.major or "") == str(number)]
             if pool:
-                placed = [p for p in (self.place(pool[0], z) for z in zones) if p]
+                placed = [p for p in (self.place(pool[0], z, guarded=True)
+                                      or (self.place(pool[0], z) if only_way else None)
+                                      for z in zones) if p]
                 if len(placed) == 1:
                     self.remove(placed[0])
+                else:
+                    for p in placed:
+                        self.guard(p, self.way_guard)
             return
         ins = [t for t in self.cat.of_type("teleporter_entrance") if (t.major or "") == str(number)]
         outs = [t for t in self.cat.of_type("teleporter_exit") if (t.major or "") == str(number)]
         if not ins or not outs:
             return
-        first = self.place(self.rng.choice(ins), zones[0])
+        first = self.place(self.rng.choice(ins), zones[0], guarded=True)
         if first is None:
             return
         if not any([self.place(self.rng.choice(outs), z) for z in zones[1:]]):
             self.remove(first)           # an entrance that leads nowhere
+        else:
+            self.guard(first, self.way_guard)
 
     # -- decoration -------------------------------------------------------------------
     def decor_pools(self, level: int = 0) -> dict:
@@ -1151,6 +1170,7 @@ def _generate(
             extras.ferries(b)
             extras.shore_buildings(b, zones)
         _gates(b, zones, caves, warnings)
+        _transport(b, zones, caves, rc, warnings)
         recipes = b.recipes()
         for z in zones:
             if not z.cells or z.kind == "water":
@@ -1172,7 +1192,6 @@ def _generate(
                     and cell not in occ.blocked[0]):
                 if not _border_guard(b, ps, zones):
                     b.guard(None, ps.strength, cell=(cell[0], cell[1], 0))
-        _transport(b, zones, caves, rc, warnings)
         _missions(b, zones, rc)
         _obelisks(b, zones)
         extras.magi(b, zones)
@@ -2069,7 +2088,8 @@ def _shipyards(b: Builder, zones, rc, warnings, towns) -> None:
             others = [q for q in zones if q is not z and q.cells and q.kind != "water"]
             if others:
                 near = min(others, key=lambda q: math.dist(q.center, z.center))
-                b.teleport_network([z, near], two_way=True, number=rng.randint(1, 6))
+                b.teleport_network([z, near], two_way=True, number=rng.randint(1, 6),
+                                   only_way=True)
 
 
 def _link_passages(b: Builder, passages, towns) -> None:
@@ -2153,7 +2173,7 @@ def _gate_at(b: Builder, za, c, down: Template, up: Template) -> bool:
     occ = b.occ
     x, y = c
     acc0 = occ.fits(down, x, y, 0)
-    if acc0 is None:
+    if acc0 is None or b.safe_area(acc0, 0) or b.near_guard(acc0, 0):
         return False
     carved = []
     acc1 = occ.fits(up, x, y, 1)
@@ -2180,6 +2200,8 @@ def _gate_at(b: Builder, za, c, down: Template, up: Template) -> bool:
         b.remove(p0)
         _uncarve(b, carved)
         return False
+    # One guard for the way down and up, on the surface, as in the originals.
+    b.guard(p0, b.way_guard)
     return True
 
 

@@ -177,7 +177,8 @@ informacji*, a potem *Uruchom mimo to*.
   tiles wide. At sea only mermaids and sea monsters swim; other creatures sail
   in a boat of their faction.
 - Subterranean gates always come in pairs: the gate down stands exactly above
-  the gate up.
+  the gate up. The gate down, both ends of a two-way monolith and the entrance
+  of a one-way one are guarded, none of them within 9 tiles of a start.
 - PL/EN interface using the game's own terminology; settings, the
   volume of the clicks and custom templates are persisted between sessions.
 - Normal resizable window opened maximized (Esc closes). Generation shows a

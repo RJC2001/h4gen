@@ -78,11 +78,11 @@ CARD_LABEL_WIDTH = 14
 # A hero of the game for every class; the ring round the face has the colour of
 # the faction.
 FACES = {
-    "barbarian": ("might", "crag hack"), "knight": ("life", "dallas"), "priest": ("life", "adelaide"),
-    "lord": ("order", "hedegraus"), "mage": ("order", "astral"),
-    "death_knight": ("death", "moander"), "necromancer": ("death", "aislinn"),
-    "thief": ("chaos", "ajit"), "sorcerer": ("chaos", "darkstorm"),
-    "archer": ("nature", "avanine"), "druid": ("nature", "elleshar"),
+    "barbarian": ("might", "waerjak"), "knight": ("life", "lord_lysander"),
+    "priest": ("life", "alita eventide"), "lord": ("order", "tharj"),
+    "mage": ("order", "emilia_nighthaven"), "death_knight": ("death", "suraze"),
+    "necromancer": ("death", "gauldoth"), "thief": ("chaos", "tawni_balfour"),
+    "sorcerer": ("chaos", "cyrca"), "archer": ("nature", "gramin"), "druid": ("nature", "elwin"),
 }
 PENCIL = "\u270e"
 CHECK = "\u2713"

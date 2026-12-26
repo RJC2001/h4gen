@@ -15,6 +15,7 @@ from .passages import MONSTERS, _distances, _is_army, _Shapes, _terrain
 
 CLOSE = 3           # guards at most this many steps apart share their work
 WATCH = 2           # what a guard stands by
+WAYS = ("subterranean_gate", "gateway", "teleporter_entrance")
 REACH = 4           # how far a guard that stays keeps an eye
 
 
@@ -57,9 +58,13 @@ def thin_guards(path: str, knowledge) -> int:
             continue
         spots = {c for side in door_sides(o, sh) for c in side} if has_door(o) else {(o["x"], o["y"])}
         prizes.append((o["level"], spots & walk[o["level"]]))
+    # Who stands in the door of a gate or a monolith stays there.
+    doors = {(o["level"], x, y) for o in objs if o["type"] in WAYS
+             for x, y in sh.entrances(o, o["x"], o["y"])}
     stays = set(armies)
     gone = set()
-    for i in sorted((i for i in armies if objs[i]["type"] in MONSTERS and objs[i].get("model")),
+    for i in sorted((i for i in armies if objs[i]["type"] in MONSTERS and objs[i].get("model")
+                     and (objs[i]["level"], objs[i]["x"], objs[i]["y"]) not in doors),
                     key=lambda i: (_strength(objs[i]), i)):
         o = objs[i]
         lv, at = o["level"], (o["x"], o["y"])
