@@ -51,7 +51,7 @@ informacji*, a potem *Uruchom mimo to*.
   and options give the same map in the same version of h4gen. The player must enter both a map title and a file
   name; neither is filled in automatically.
 - Visual gallery of start layouts: Random (a random template, shown as dice),
-  Scattered (towns at random positions) and templates A–L, with square
+  and templates A–M (M puts the towns at random positions), with square
   thumbnails in the style of the game minimap that follow the chosen player
   and town counts.
 - Almost every setting is a three-state choice: off, on or random (heroes,
@@ -158,8 +158,8 @@ informacji*, a potem *Uruchom mimo to*.
   exactly one kind of reward: creatures, an artifact, gold, resources, experience,
   levels for the hero, or lasting attack or defence, or spell points.
 - Huts with a service on every visit: the creatures that guard such a hut
-  for hire (their captives have to be won), an artifact shop, or training of a
-  hero for gold. A hut is either a one-time mission or a service, never both.
+  for hire (their captives have to be won), an artifact shop, or a trader who sells
+  resources every week. A hut is either a one-time mission or a service, never both.
 - Quest gates and quest guards that ask for a level, resources or a won
   battle, Pandora's boxes, map events, signs and obelisks. Linked objects
   (magi huts and eyes, ferries, whirlpools, teleporters, keymaster tents with

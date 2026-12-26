@@ -925,7 +925,6 @@ class App(tk.Tk):
         self.town_count = tk.StringVar(value="1")
         self.hero_level = tk.StringVar(value="1")
         self.team_mode = tk.StringVar(value="ffa")
-        self.team_count = tk.StringVar(value="2")
         self.generator_mode = tk.StringVar(value="balanced")
         self.decoration = tk.StringVar(value="normal")
         self.quest_gates = tk.StringVar(value="yes")
@@ -1204,11 +1203,11 @@ class App(tk.Tk):
         box = Section(s, tr(self.language, "players_section"))
         box.pack(fill="x", pady=(0, 10))
         self._seg_field(box, tr(self.language, "player_count"), self.player_count, [
-            ("random", tr(self.language, "random_f"))] + [(str(n), str(n)) for n in range(2, 7)],
+            ("random", tr(self.language, "random_f"))] + [self._number(n) for n in range(2, 7)],
             wrap=7, command=self._on_player_change)
         self.towns_row = self._seg_field(
             box, tr(self.language, "towns_per_player"), self.town_count,
-            [("random", tr(self.language, "random_f"))] + [(str(n), str(n)) for n in range(1, 5)],
+            [("random", tr(self.language, "random_f"))] + [self._number(n) for n in range(1, 5)],
             wrap=5, command=self._sync_gallery)
         self.level_row, holder = self._row(box, tr(self.language, "hero_level"))
         NumberField(holder, self, self.hero_level, 1, MAX_HERO_LEVEL).pack(side="left")
@@ -1244,7 +1243,7 @@ class App(tk.Tk):
     def _extra_options(self):
         lang = self.language
         return [("random", tr(lang, "random_n")), ("hero", tr(lang, "arena_hero"), self._button_picture("find_hero"))] + [
-            (str(n), tr(lang, "arena_level").format(level=n)) for n in range(1, 5)]
+            self._number(n, tr(lang, "arena_level").format(level=n)) for n in range(1, 5)]
 
     def _build_arena_armies(self, s):
         box = Section(s, tr(self.language, "rules_section"))
@@ -1462,6 +1461,10 @@ class App(tk.Tk):
         return (key or cls, h4map.HERO_CLASS_NAMES[cls][_idx(self.language)],
                 self.picture("png", f"layers.icons.hero.{faction}.52.h4d", hero, 36))
 
+    def _number(self, n: int, word: str = "") -> tuple:
+        """A button for a number: the numeral of the game's team flags."""
+        return str(n), word or str(n), self.picture("emblem", f"team_{n}", SIGN)
+
     def _swatch(self, colour: str, width: int) -> tk.PhotoImage:
         """A plain field of a player's colour."""
         key = ("swatch", (colour, width))
@@ -1542,8 +1545,8 @@ class App(tk.Tk):
             child.destroy()
         self.team_swatches = {}
         slots = self._active_slots()
-        # Game mode: FFA or teams (teams need at least two players).
-        if len(slots) >= 2:
+        # Two players cannot have an ally, so there is nothing to choose.
+        if len(slots) >= 3:
             row = self._seg_field(box, tr(self.language, "team_mode"),
                             self.team_mode, [
                                 ("random", tr(self.language, "random_adv")),
@@ -1556,11 +1559,7 @@ class App(tk.Tk):
         else:
             self.team_mode.set("ffa")
             box.configure(height=1)        # an empty frame would keep its height
-        if len(slots) >= 2 and self.team_mode.get() == "teams":
-            self._seg_field(box, tr(self.language, "team_count"),
-                            self.team_count, [
-                                (str(n), str(n)) for n in range(2, len(slots) + 1)
-                            ], wrap=5, command=self._refresh_players)
+        if self.team_mode.get() == "teams":
             self._build_team_table(box, slots)
         for slot in [s for s in self.player_cards if s not in slots]:
             self.player_cards.pop(slot).destroy()
@@ -1596,7 +1595,7 @@ class App(tk.Tk):
                   width=CARD_LABEL_WIDTH).pack(side="left")
         towns_var = tk.StringVar(value=str(state.get("towns", "random")))
         Segmented(towns_row, towns_var, [("random", tr(self.language, "random_f"))] +
-                  [(str(n), str(n)) for n in range(1, 5)],
+                  [self._number(n) for n in range(1, 5)],
                   small=True,
                   command=lambda s=slot, v=towns_var: self._set_player(s, "towns", v.get())
                   ).pack(side="left")
@@ -1656,19 +1655,14 @@ class App(tk.Tk):
             entry.configure(image="", bg=PLAYER_COLORS[chosen])
 
     def _build_team_table(self, parent, slots):
-        team_count = int(self.team_count.get() or 2)
-        if team_count < 2:
-            team_count = 2
-        if team_count > len(slots):
-            team_count = len(slots)
-            self.team_count.set(str(team_count))
+        """A row for every player.  With one team fewer than players somebody
+        always has an ally; a team nobody is in does not count."""
+        team_count = len(slots) - 1
         frame = Section(parent, tr(self.language, "alliances"))
         frame.pack(fill="x", pady=(6, 0))
         for slot in slots:
-            if slot not in self.team_assignment:
-                self.team_assignment[slot] = slot % team_count
-            if self.team_assignment[slot] >= team_count:
-                self.team_assignment[slot] = slot % team_count
+            if self.team_assignment.get(slot, team_count) >= team_count:
+                self.team_assignment[slot] = slot % 2
         self._keep_enemy(slots, team_count)
         for slot in slots:
             row = ttk.Frame(frame)
@@ -1683,8 +1677,8 @@ class App(tk.Tk):
             self.team_swatches[slot] = swatch
             var = tk.StringVar(value=str(self.team_assignment[slot]))
             Segmented(row, var, [
-                (str(t), f"{tr(self.language, 'team')} {t + 1}",
-                 self.picture("emblem", f"team_{t + 1}", SIGN)) for t in range(team_count)],
+                (str(t), *self._number(t + 1, f"{tr(self.language, 'team')} {t + 1}")[1:])
+                for t in range(team_count)],
                 small=True, command=lambda s=slot, v=var: self._set_team(slots, s, int(v.get()))
             ).pack(side="left")
         self._refresh_team_swatches()
@@ -2016,14 +2010,8 @@ class App(tk.Tk):
             if players:
                 human_count = sum(1 for p in players if p.human is True)
             if slots and self.team_mode.get() == "teams":
-                tcount = max(2, min(len(slots), int(self.team_count.get() or 2)))
-                groups = [[] for _ in range(tcount)]
-                for slot in slots:
-                    t = self.team_assignment.get(slot, slot % tcount)
-                    if not 0 <= t < tcount:
-                        t = slot % tcount
-                    groups[t].append(slot)
-                teams = [g for g in groups if g]
+                teams = [group for t in range(len(slots)) if (group := [
+                    s for s in slots if self.team_assignment.get(s, s % 2) == t])]
                 ffa = False
             elif self.team_mode.get() == "random":
                 ffa = "random"

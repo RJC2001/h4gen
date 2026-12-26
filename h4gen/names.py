@@ -135,17 +135,15 @@ def dwelling_texts(language: str, creature: str, count: int, price: dict[int, in
     }
 
 
-def training_texts(language: str, price: int, experience: int) -> dict:
-    cost = cost_text(language, {0: price})
+def trade_texts(language: str, goods: dict[int, int], price: int) -> dict:
+    what, cost = cost_text(language, goods), cost_text(language, {0: price})
     if language == "pl":
-        return {"title": "Szkolenie",
-                "offer": f"Szkolenie bohatera: {experience} punktów doświadczenia za {cost}. Zapłacić?",
-                "poor": f"Nie stać cię. Cena: {cost}.", "nobody": "Szkolić można tylko bohatera.",
-                "empty": "Szkolenie już się odbyło. Następnego nie będzie."}
-    return {"title": "Training",
-            "offer": f"Training for the hero: {experience} experience for {cost}. Pay?",
-            "poor": f"You cannot afford it. Price: {cost}.", "nobody": "Only a hero can be trained.",
-            "empty": "The training is over. There will not be another."}
+        return {"title": "Handel surowcami", "offer": f"{what} za {cost}. Kupić?",
+                "poor": f"Nie stać cię. Cena: {cost}.",
+                "empty": "Towar wyprzedany. Następny przychodzi 7 dni po zakupie."}
+    return {"title": "Resource trade", "offer": f"{what} for {cost}. Buy?",
+            "poor": f"You cannot afford it. Price: {cost}.",
+            "empty": "Sold out. New goods come 7 days after a purchase."}
 
 
 def shop_texts(language: str) -> dict:

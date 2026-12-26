@@ -28,7 +28,7 @@ from .objects import (
     has_hero, has_level, has_material, has_won, make_army_object, make_event_trigger,
     make_mission_guard, make_pandora_box, make_quest_barrier, make_service_hut, make_sign,
     mission_guard_army, mission_hut_kind, mission_reward, mission_visit, reward_event,
-    hero_bonus, shop_visit, some_goods, training_visit, take_creatures, take_material, task_visit,
+    hero_bonus, shop_visit, some_goods, trade_visit, take_creatures, take_material, task_visit,
 )
 from .placement import Placed, is_water_model
 from .world import ORTHO
@@ -688,20 +688,18 @@ def _hire_hut(b, tmpl, creature: str) -> bytes:
                             dwelling_visit(f"H4GenHire{b.var_index}", kind, count, price, texts, days))
 
 
-# ``(gold, experience)`` of a training.
-TRAINING = ((3000, 2000), (4500, 3000), (6000, 4000))
-
-
-def _training_hut(b, tmpl) -> bytes:
-    price, experience = b.rng.choice(TRAINING)
+def _trade_hut(b, tmpl) -> bytes:
+    """Ten of one resource a week, a little dearer than they are worth."""
+    kind, amount = b.rng.randint(1, 6), 10
+    price = round(GOODS_VALUE[kind] * amount * b.rng.choice(HIRE_FEE) / 50) * 50
     b.var_index += 1
-    texts = names.training_texts(b.rc.language, price, experience)
+    texts = names.trade_texts(b.rc.language, {kind: amount}, price)
     return make_service_hut(tmpl, 0, 0, 0, texts["title"],
-                            training_visit(f"H4GenTraining{b.var_index}", price, experience, texts))
+                            trade_visit(f"H4GenTrade{b.var_index}", kind, amount, price, texts))
 
 
 def service_hut(b, tmpl) -> tuple[bytes, int] | None:
-    """``(record, guard level)`` of a land hut: hirelings, a shop or training."""
+    """``(record, guard level)`` of a land hut: hirelings, a shop or resources."""
     rng = b.rng
     kinds = _hut_choice(b, [k for k in HUT_SERVICES if k in b.rc.hut_kinds])
     if not kinds:
@@ -709,8 +707,8 @@ def service_hut(b, tmpl) -> tuple[bytes, int] | None:
     weight = {"hire": 6 if "cave" in tmpl.model.lower() else 2}
     kind = rng.choices(kinds, [weight.get(k, 1) for k in kinds])[0]
     b.hut_holds = {kind}
-    if kind == "training":
-        return _training_hut(b, tmpl), 2
+    if kind == "trade":
+        return _trade_hut(b, tmpl), 2
     if kind == "hire":
         creature = rng.choice(hut_hires(mission_hut_kind(tmpl.model)))
         return _hire_hut(b, tmpl, creature), min(3, creature_stats(b)[creature]["level"])

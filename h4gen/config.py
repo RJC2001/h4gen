@@ -51,13 +51,12 @@ MONSTER_LEVELS = {
     2.0: ("Huge", "Ogromna"),
 }
 TEMPLATES = (
-    "random", "scattered",
-    "diamond", "circle", "plus", "corners", "ring",
+    "random", "diamond", "circle", "plus", "corners", "ring",
     "edges", "cross", "square", "star", "clock", "lines", "pairs",
+    "scattered",
 )
 TEMPLATE_LABELS = {
     "random": ("Random", "Losowy"),
-    "scattered": ("Scattered", "Rozproszony"),
     "diamond": ("A", "A"),
     "circle": ("B", "B"),
     "plus": ("C", "C"),
@@ -70,6 +69,7 @@ TEMPLATE_LABELS = {
     "clock": ("J", "J"),
     "lines": ("K", "K"),
     "pairs": ("L", "L"),
+    "scattered": ("M", "M"),
 }
 WATER_MODES = ("random", "none", "normal", "islands")
 WATER_LABELS = {
@@ -89,7 +89,7 @@ MODE_LABELS = {
 # What a hut may hold (a fight or a task to do once, or a service on every
 # visit) and what a mission may give.
 HUT_MISSIONS = ("fight", "creatures", "goods", "hunt", "level")
-HUT_SERVICES = ("hire", "shop", "training")
+HUT_SERVICES = ("hire", "shop", "trade")
 HUT_KINDS = HUT_MISSIONS + HUT_SERVICES
 HUT_REWARDS = ("units", "artifact", "gold", "resources", "experience", "level", "bonus", "magic")
 
