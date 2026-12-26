@@ -817,71 +817,76 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 
 # Who lives in each kind of mission hut: ``fights`` are the pairs of guards and
 # the creatures they keep.  The look of the hut suits the guards, who are at
-# home there, and every pair is alike in a way seen at once: stone, fire, birds,
-# giants, riders; a few are makers or robbers and what they hold.  Guards are of the level of their
+# home there.  Nobody guards their own kind: a captive is the enemy, the rival or
+# the opposite of the guards (fire and water, heaven and hell, orcs and elves), or
+# their catch, and that is seen at once.  Guards are of the level of their
 # captives or lower, up to three levels, and then come in great numbers.  A
 # creature may be in several pairs where it makes sense.  Some huts suit many
-# guards and some just one: nobody is there to make up the number.
+# guards and some few: nobody is there to make up the number.
 # The guards can also be hired where they live, while captives have to be won.
 MISSION_HUTS = {
     "igloo": dict(fights=(
-        ("wolf", "white tiger"),                    # predators of the snow
-        ("ice demon", "archdevil"))),               # demons, of ice and of fire
+        ("wolf", "white tiger"),                    # dog and cat of the snow
+        ("ice demon", "fire elemental"))),          # ice and fire
     "mushroom": dict(fights=(
         ("leprechaun", "gold golem"),               # they never leave their gold
-        ("sprite", "faerie dragon"),                # fairies
-        ("satyr", "unicorn"),                       # the enchanted wood
-        ("waspwort", "mantis"))),                   # a plant and an insect
+        ("sprite", "evil sorceress"),               # good fairies and a wicked witch
+        ("unicorn", "nightmare"),                   # horses, of light and of darkness
+        ("waspwort", "mantis"))),                   # a plant that catches insects
     "desolate": dict(fights=(
-        ("gargoyle", "earth elemental"),            # made of stone
-        ("harpy", "griffin"),                       # winged, from nests on the rocks
+        ("harpy", "griffin"),                       # rivals from nests on the rocks
         ("thunderbird", "phoenix"),                 # great birds, of storm and of fire
-        ("earth elemental", "air elemental"))),     # elementals
+        ("earth elemental", "air elemental"),       # stone and wind
+        ("air elemental", "earth elemental"))),     # wind and stone
     "obsidian": dict(fights=(
-        ("imp", "cerberus"),                        # servants of hell
-        ("cerberus", "nightmare"),                  # beasts of hell
         ("efreet", "genie"),                        # spirits, of fire and of air
-        ("efreet", "fire elemental"))),             # made of fire
+        ("fire elemental", "water elemental"),      # fire and water
+        ("archdevil", "archangel"))),               # hell and heaven
     "farmhouse": dict(fights=(
         ("bandit", "peasant"),                      # a raid on the farm
-        ("halfling", "titan"))),                    # giant slayers
+        ("halfling", "gargantuan"))),               # giant slayers and a giant
     "normalhouse": dict(fights=(
-        ("crossbowman", "elf"),                     # marksmen
-        ("crossbowman", "ballista"))),              # crossbows, small and great
+        ("crossbowman", "elf"),                     # crossbow against bow
+        ("elf", "troll"))),                         # elves and trolls of the forest
     "house": dict(fights=(
-        ("squire", "pikeman"),                      # foot soldiers
-        ("pikeman", "crusader"))),                  # foot soldiers, plain and armoured
+        ("squire", "skeleton"),                     # soldiers, living and dead
+        ("pikeman", "goblin knight"))),             # men against goblins
     "dillapidated house": dict(fights=(
-        ("zombie", "ghost"),                        # the restless dead
-        ("ghost", "vampire"))),                     # they haunt old houses
+        ("zombie", "pikeman"),                      # the dead and the living
+        ("ghost", "monk"))),                        # a ghost and a priest
     "mansion": dict(fights=(
-        ("vampire", "bone dragon"),)),              # the mightiest undead
+        ("vampire", "crusader"),                    # darkness and light
+        ("dark champion", "champion"),              # riders, dark and noble
+        ("evil sorceress", "faerie dragon"))),      # black magic and fairy magic
     "shop": dict(fights=(
-        ("dwarf", "dragon golem"),                  # smiths and the golem they forged
-        ("gold golem", "dragon golem"),             # golems
-        ("ballista", "catapult"))),                 # siege engines
+        ("dwarf", "black dragon"),                  # dwarves and a dragon
+        ("gold golem", "earth elemental"),          # metal and stone
+        ("ballista", "catapult"))),                 # siege engines of two sides
     "cave": dict(fights=(
-        ("troglodyte", "beholder"),                 # they live underground
-        ("cyclops", "gargantuan"),                  # giants
-        ("venom spawn", "hydra"),                   # reptiles
-        ("black dragon", "mega dragon"))),          # dragons
+        ("troglodyte", "beholder"),                 # the blind and the all-seeing
+        ("cyclops", "titan"),                       # giants, wild and noble
+        ("black dragon", "faerie dragon"))),        # dragons, evil and good
     "earthy": dict(fights=(
-        ("centaur", "minotaur"),                    # half men, half beasts
-        ("orc", "ogre mage"),                       # orcs and ogres
-        ("berserker", "behemoth"))),                # wild warriors and their beast
+        ("centaur", "minotaur"),                    # half horse, half bull
+        ("orc", "elf"),                             # orcs and elves
+        ("berserker", "crusader"))),                # a wild warrior and a knight
     "bone": dict(fights=(
-        ("skeleton", "bone dragon"),                # living bones
-        ("troll", "frenzied gnasher"))),            # ravenous brutes
+        ("skeleton", "squire"),                     # soldiers, dead and living
+        ("bone dragon", "phoenix"))),               # death and rebirth
     "evil temple": dict(fights=(
-        ("medusa", "naga"),                         # snake women
-        ("goblin knight", "champion"))),            # riders, evil and good
+        ("medusa", "naga"),                         # rival snake women
+        ("goblin knight", "champion"),              # riders, evil and good
+        ("gargoyle", "archangel"))),                # wings of stone and of light
     "sun_temple": dict(fights=(
-        ("monk", "archangel"),                      # servants of heaven
+        ("archangel", "archdevil"),                 # heaven and hell
+        ("monk", "vampire"),                        # a priest and a vampire
         ("crusader", "dark champion"),              # knights, of light and of darkness
         ("nomad", "mummy"))),                       # people of the desert and its tombs
     "point of power": dict(fights=(
-        ("mage", "evil sorceress"),                 # spellcasters
-        ("genie", "efreet"))),                      # spirits, of air and of fire
+        ("mage", "evil sorceress"),                 # magic, good and evil
+        ("genie", "efreet"),                        # spirits, of air and of fire
+        ("water elemental", "fire elemental"),      # water and fire
+        ("titan", "black dragon"))),                # age-old enemies
     "houseboat": dict(fights=(
         ("pirate", "mermaid"),                      # a catch at sea
         ("water elemental", "sea monster"))),       # the deep
@@ -963,7 +968,7 @@ def fight_size(guard: str, prize: str, size: int, strength: float,
     """``(guards, creatures given)`` for one of the four sizes."""
     g, r = stats[guard], stats[prize]
     gap = max(0, r["level"] - g["level"])
-    if prize != "mega dragon" and gap < 3:
+    if gap < 3:
         size = (2, 3, 4, 6)[size - 1]        # one creature alone is no reward
     hard = max(0.7, min(2.0, strength))
     # Two levels up it is a smaller part, or the guards run into hundreds.

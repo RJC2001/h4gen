@@ -115,9 +115,9 @@ informacji*, a potem *Uruchom mimo to*.
   border gates and guards, huts of the magi, conservatories, potions, staffs,
   tomes) are part of the pools as well.
 - Mission huts keep their guards inside: creatures that suit the look of the hut
-  (a black dragon in a cave) hold captives like themselves: gargoyles earth
-  elementals, crusaders dark champions, skeletons bone dragons. Guards are of the captives'
-  level or lower, and then more numerous. Every creature belongs to one pair.
+  (a black dragon in a cave) hold their enemies, rivals or opposites, never their own
+  kind: vampires crusaders, efreet genies, water elementals fire elementals. Guards are of
+  the captives' level or lower, and then more numerous.
   Abandoned mines are held by Chaos or Death creatures the game picks itself.
   Quest and border guards stand in a one-tile passage between mountains, trees
   or walls and face along it, so nobody can walk round them.
