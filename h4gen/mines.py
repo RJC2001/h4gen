@@ -18,7 +18,7 @@ from collections import defaultdict, deque
 
 from . import h4map
 from .biomes import suits
-from .doors import LEAK, SCENERY, _near, _write, door_sides, has_door
+from .doors import BUILT, LEAK, SCENERY, _near, _write, door_sides, has_door
 from .guards import _splits
 from .objects import patch_position
 from .passages import N8, PICKUPS, _is_army, _is_bridge, _Shapes, _distances, _terrain, is_field
@@ -83,6 +83,9 @@ class _Field:
         self.busy = [set() for _ in levels]
         self.front = [set() for _ in levels]
         self.origins = [{(o["x"], o["y"]) for o in self.objs if o["level"] == lv} for lv in levels]
+        # Built scenery stays: nothing new stands on a crop or a wall.
+        self.built = [{(o["x"], o["y"]) for o in self.objs if o["level"] == lv
+                       and (o.get("model") or "").lower().startswith(BUILT)} for lv in levels]
         self.guards = {}
         towns, heroes, ways = defaultdict(list), defaultdict(list), []
         for o in self.objs:
@@ -262,7 +265,7 @@ class _Field:
             if o["type"] in SCENERY and not is_field(o) and o["level"] == lv:
                 at = (o["x"], o["y"])
                 model = o.get("model") or ""
-                if (not model.lower().startswith(("walls.", "farms.", "internal."))
+                if (not model.lower().startswith(BUILT)
                         and "column" not in model.lower()
                         and list(self.sh.blocked(o, *at)) == [at] == list(self.sh.full(o, *at))):
                     small.setdefault(model, o)
@@ -292,7 +295,7 @@ class _Field:
                 elif lead >= d and high < AWAY[1]:     # on the border of a neighbour
                     cells.append((abs(d - wish) + AWAY[0], c))
         scenery = {id(o): o for o in self.objs if o["type"] in SCENERY and not is_field(o)
-                   and not (o.get("model") or "").lower().startswith(("walls.", "farms.", "internal."))}
+                   and not (o.get("model") or "").lower().startswith(BUILT)}
         for _, (lv, cx, cy) in sorted(cells):
             for dx, dy in shape.entrance_cells():
                 x, y = cx - dx, cy - dy
@@ -315,7 +318,7 @@ class _Field:
             return None
         if not need <= self.walk[lv] or need & self.roads[lv] & full:
             return None
-        if full & self.front[lv] or need & self.busy[lv]:
+        if full & self.built[lv] or full & self.front[lv] or need & self.busy[lv]:
             return None
         if any(max(abs(a - door[0]), abs(b - door[1])) <= 3 for g, a, b in self.guards if g == lv):
             return None

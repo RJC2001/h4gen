@@ -87,7 +87,13 @@ informacji*, a potem *Uruchom mimo to*.
   near any town belong to that town's faction; further out they are of any
   kind. Every player starts with the same town buildings (hall, fort, tavern,
   mage guild, first dwellings; a Stronghold has no mage guild), an equally
-  strong army and about as many piles, chests and gems around home. Rarer objects (prison, tavern, abandoned mines, keymaster tents with
+  strong army and about as many piles, chests, altars and other useful
+  places around home; a prison with its hero is near nobody or near everybody.
+  Gems (which raise a hero's stats for good) and trees of knowledge are counted
+  exactly: as many of each kind on everybody's land.
+  Altars, shrines and schools by a home teach skills its faction knows (those
+  of its own heroes and of the neighbouring factions'; a Stronghold only the
+  four might skills); where the faction is random, so is the altar. Rarer objects (prison, tavern, abandoned mines, keymaster tents with
   border gates and guards, huts of the magi, conservatories, potions, staffs,
   tomes) are part of the pools as well.
 - Mission huts keep their guards inside: creatures that suit the look of the hut

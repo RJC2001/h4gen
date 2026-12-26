@@ -2,9 +2,11 @@
 
 Towns start with the same buildings (:data:`objects.START_BUILT`), armies are
 equally strong (:func:`even_army`), and :func:`level_loot` shares out the
-piles, chests and gems around the homes of a finished map: where one player
-has clearly more within reach than another, some of it moves over.  Mines are
-the business of :mod:`mines`.
+piles and chests around the homes of a finished map: where one player
+has clearly more within reach than another, some of it moves over.
+:func:`level_gems` counts exactly: gems and trees of knowledge make heroes
+stronger for good, so everybody has as many of each kind on their land.  Mines
+are the business of :mod:`mines`.
 """
 
 from __future__ import annotations
@@ -13,17 +15,22 @@ import random
 
 from . import h4map
 from .biomes import suits
+from .altars import _nearest, put
 from .doors import _write
 from .mines import _Field
 from .objects import patch_position
 from .passages import N8
+from .placement import is_water_model
 
 RINGS = ((0, 15), (16, 30))     # steps from the town
 LOOT = {"material_pile": 1, "random_material_pile": 1, "campfire": 1, "treasure": 2,
-        "magic_gem": 1, "random_potion": 1}
+        "random_potion": 1}
 SPREAD = 0.25       # the poorest may lack this part of what the richest has
 SMALL = 3           # and this much is never worth a change
 GUARDED = 2         # loot this close to a monster is guarded and stays
+LAND = 998          # further than this from everybody lies across the sea
+CLOSE = 30          # gems this close are taken in the first days
+OUT = 60            # none is put further out
 ARMY = 2000         # power of a starting army
 
 
@@ -64,9 +71,8 @@ def _guarded(field: _Field, o: dict, reach: int) -> bool:
                for g, x, y in field.guards)
 
 
-def _place(field: _Field, o: dict, colour: int, ring: int, rng) -> tuple | None:
-    """A clear spot for ``o`` in the ring around the home of ``colour``."""
-    low, high = RINGS[ring]
+def _place(field: _Field, o: dict, colour: int, low: int, high: int, rng) -> tuple | None:
+    """A clear spot for ``o`` that many steps from the home of ``colour``."""
     spots, tight = [], []
     for cell, far in field.dist[colour].items():
         lv, x, y = cell
@@ -125,7 +131,7 @@ def level_loot(path: str, knowledge, colours=None) -> int:
                 stuck.add(rich)
                 continue
             o = rng.choice(things)
-            spot = _place(field, o, poor, ring, rng)
+            spot = _place(field, o, poor, *RINGS[ring], rng)
             if spot is None:
                 full.add(poor)
                 continue
@@ -149,3 +155,148 @@ def uneven_loot(path: str, knowledge, colours=None) -> list[str]:
         if len(sums) > 1 and not _even(sums):
             out.append(f"loot {low}-{high} steps from home: {sums}")
     return out
+
+
+# -- gems and trees of knowledge ----------------------------------------------
+def _lasting(field: _Field, colours) -> dict:
+    """Kind -> colour -> ``(steps, thing)`` of what lies on each player's land."""
+    out: dict = {}
+    for o in field.objs:
+        if o["type"] not in ("magic_gem", "tree_of_knowledge") or b"H4Gen" in o["raw"]:
+            continue
+        steps, c = _nearest(field, o)
+        if steps <= LAND and c in colours:
+            kind = o["major"] if o["type"] == "magic_gem" else "tree"
+            out.setdefault(kind, {q: [] for q in colours})[c].append((steps, o))
+    return out
+
+
+def _move(field: _Field, o: dict, spot: tuple) -> None:
+    """Lay a pickup down elsewhere; nothing has to walk round it."""
+    field.busy[o["level"]].discard((o["x"], o["y"]))
+    field.origins[o["level"]].discard((o["x"], o["y"]))
+    lv, x, y = spot
+    o.update(level=lv, x=x, y=y, raw=patch_position(o["raw"], x, y, lv))
+    field.busy[lv].add((x, y))
+    field.origins[lv].add((x, y))
+
+
+def _become(o: dict, tmpl) -> None:
+    o.update(type=tmpl.type, model=tmpl.model, major=tmpl.major, minor=tmpl.minor,
+             raw=patch_position(tmpl.raw, o["x"], o["y"], o["level"]))
+
+
+def _share(total: int, most: int, players: int, tree: bool) -> int:
+    """How many everybody gets."""
+    if tree:
+        return min(most, 2)
+    return max(1, round(total / players))
+
+
+def level_gems(path: str, catalog, knowledge, colours=None, gems: bool = True) -> int:
+    """As many gems of each kind and trees of knowledge for every player.
+
+    What somebody has too many of turns into a kind they lack, moves to
+    another player or, under a guard, becomes a chest.  What is still missing
+    is added; where there is no room for it, the others give theirs up.
+    """
+    field = _Field(h4map.parse(path), knowledge)
+    colours = [c for c in field.colours if field.dist[c] and (colours is None or c in colours)]
+    chests = [t for t in catalog.of_type("treasure") if not is_water_model(t)]
+    if len(colours) < 2 or not chests:
+        return 0
+    rng, changed = random.Random(field.m["seed"] ^ 0x6E6), 0
+    kinds = {t.major: t for t in catalog.of_type("magic_gem")}
+
+    def close(c) -> int:
+        return sum(n <= CLOSE for k, by in _lasting(field, colours).items() if k != "tree"
+                   for n, _o in by[c])
+
+    def lay(o: dict, c: int) -> bool:
+        mean = sum(map(close, colours)) / len(colours)
+        rings = [(8, CLOSE), (CLOSE + 1, OUT)]
+        for low, high in rings if close(c) < mean + 0.5 else rings[::-1]:
+            spot = _place(field, o, c, low, high, rng)
+            if spot is not None:
+                _move(field, o, spot)
+                return True
+        return False
+
+    have = _lasting(field, colours)
+    if gems:
+        want = {k: _share(sum(map(len, by.values())), 0, len(colours), False)
+                for k, by in have.items() if k != "tree"}
+        extra = []
+        for c in colours:
+            over = [n for k in want for n in sorted(have[k][c], key=lambda n: (
+                _guarded(field, n[1], GUARDED), n[0]))[::-1][:max(0, len(have[k][c]) - want[k])]]
+            lack = [k for k in want for _ in range(want[k] - len(have[k][c]))]
+            for (_n, o), k in zip(over, lack):
+                _become(o, kinds[k])
+                changed += 1
+            extra += [o for _n, o in over[len(lack):]]
+        have = _lasting(field, colours)
+        for c in colours:
+            for k in want:
+                for _ in range(want[k] - len(have[k][c])):
+                    free = next((o for o in extra if not _guarded(field, o, GUARDED)), None)
+                    if free is not None:
+                        _become(free, kinds[k])
+                        if lay(free, c):
+                            extra = [o for o in extra if o is not free]
+                            changed += 1
+                        continue
+                    t = kinds[k]
+                    new = dict(type=t.type, model=t.model, major=t.major, minor=t.minor, owner=None,
+                               level=0, x=-1, y=-1, raw=t.raw)
+                    if lay(new, c):
+                        field.objs.append(new)
+                        changed += 1
+        for o in extra:
+            _become(o, rng.choice(chests))
+            changed += 1
+    trees = have.get("tree")
+    if trees:
+        want_trees = _share(0, max(map(len, trees.values())), len(colours), True)
+        model = next(o for by in trees.values() for _n, o in by)
+        wish = min(CLOSE, min(n for by in trees.values() for n, _o in by))
+        field.update()
+        for c in colours:
+            for _ in range(want_trees - len(trees[c])):
+                changed += put(field, dict(model), c, max(8, wish), OUT)
+    # Nobody keeps what another one could not get.
+    for kind, by in _lasting(field, colours).items():
+        if kind != "tree" and not gems:
+            continue
+        least = min(map(len, by.values()))
+        for things in by.values():
+            for _n, o in sorted(things, key=lambda n: n[0])[least:]:
+                _become(o, rng.choice(chests))
+                changed += 1
+    # As many of them close to home, as far as they lie unguarded.
+    for _ in range(40 if gems else 0):
+        count = {c: close(c) for c in colours}
+        rich, poor = max(count, key=count.get), min(count, key=count.get)
+        if count[rich] - count[poor] <= 1:
+            break
+        for c, near, (low, high) in ((poor, False, (8, CLOSE)), (rich, True, (CLOSE + 1, OUT))):
+            things = [o for k, by in _lasting(field, colours).items() if k != "tree"
+                      for n, o in by[c] if (n <= CLOSE) == near and not _guarded(field, o, GUARDED)]
+            spot = _place(field, things[0], c, low, high, rng) if things else None
+            if spot is not None:
+                _move(field, things[0], spot)
+                changed += 1
+                break
+        else:
+            break
+    if changed:
+        _write(path, field.m, [o["raw"] for o in field.objs])
+    return changed
+
+
+def uneven_gems(path: str, knowledge, colours=None) -> list[str]:
+    """Kinds of gems, and trees, that one player has more of, for checks."""
+    field = _Field(h4map.parse(path), knowledge)
+    have = _lasting(field, [c for c in field.colours if colours is None or c in colours])
+    return [f"{kind}: { {c: len(v) for c, v in by.items()} }" for kind, by in have.items()
+            if len({len(v) for v in by.values()}) > 1]

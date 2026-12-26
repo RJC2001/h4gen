@@ -28,6 +28,7 @@ from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, 
 from .heroes import load_heroes
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
 from .knowledge import Knowledge, load_knowledge
+from .altars import level_perks, suit_altars
 from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
 from .doors import open_doors
@@ -39,7 +40,7 @@ from .reach import cut_off
 from .sailing import seas
 from .scenery import settle
 from .startsafety import clear_starts
-from .starts import even_army, level_loot
+from .starts import even_army, level_gems, level_loot
 from .objects import (
     FACTION_WORDS,
     _hero_string_offsets,
@@ -578,6 +579,10 @@ class Builder:
         for _ in range(recipe.get("prisons", 0)):
             if not self.prison_used and not self.rc.single_hero:
                 p = self.place(self.pick(("prison",)), zone, guarded=True)
+                if p and not self.fair(p):
+                    # A strong hero near one home only is no equal start.
+                    self.remove(p)
+                    p = None
                 if p:
                     self.prison_used = True
                     self.guard(p, 3)
@@ -655,6 +660,12 @@ class Builder:
             if name not in used:
                 return name
         return f"{name} {len(used) + 1}"
+
+    def fair(self, p: Placed, near: int = 35) -> bool:
+        """Whether ``p`` is far from all players' starts, or about as near to each."""
+        far = [min(self.world.tile_distance(p.access or (p.x, p.y), h[:2]) for h in own)
+               for own in self.heroes.values() if own]
+        return not far or min(far) > near or max(far) - min(far) <= near // 3
 
     def by_town(self, p: Placed, radius: int = 20) -> bool:
         return p.access is not None and any(
@@ -1253,6 +1264,11 @@ def _generate(
             uneven = uneven_mines(output_path, knowledge)
             if uneven:
                 raise _Retry("no room for " + uneven[0])
+        # Altars and shrines by a home teach what its faction can use.
+        suit_altars(output_path, catalog, knowledge)
+        # Gems and trees of knowledge last for good: as many for everybody.
+        level_gems(output_path, catalog, knowledge)
+        level_perks(output_path, catalog, knowledge)
         # Nor does anybody find much more around home than the others.
         level_loot(output_path, knowledge)
     # Then no monster may stand within a few steps of a player's start.
