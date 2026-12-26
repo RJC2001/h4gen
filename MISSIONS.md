@@ -7,12 +7,12 @@ Wyjątki: wyglądy chat w pierwszej tabeli i „relikt” (najsilniejsze artefak
 ## Kiedy pojawia się chata misji
 
 - Opcja **Chaty misji** je włącza, wyłącza albo losuje. Niżej wybiera się, co może być w chatach
-  (walka, polowanie, przyprowadzenie istot, najem, danina, dostawa, sklep, poziom bohatera) i jakie mogą być nagrody.
+  (walka, polowanie, przyprowadzenie istot, najem, danina, dostawa, zaginiony artefakt, sklep, poziom bohatera, nauka) i jakie mogą być nagrody.
 - Na każdego gracza przypada tyle samo chat na lądzie: jedna na małej i średniej mapie, do dwóch na dużej
   i do trzech na bardzo dużej. Gdy brakuje miejsca albo możliwości do wyboru, jest ich mniej.
 - Chaty jednego gracza **nie powtarzają misji ani nagrody**. U różnych graczy mogą być takie same.
 - Stoją w neutralnych strefach najbliżej gracza, a gdy ich nie ma, w jego własnej.
-- **65%** chat to misja z jednorazową nagrodą, **35%** to usługa (najem albo sklep).
+- **65%** chat to misja z jednorazową nagrodą, **35%** to usługa (najem, sklep albo nauka).
 - Na większym morzu może stanąć jedna wspólna chata misji na wodzie: pół na pół misja albo najem.
 - Gdy mapa ma powierzchnię i podziemia, w jaskiniach stoi jeszcze jedna chata, wspólna dla wszystkich.
 - Wygląd chaty zależy od terenu, a wygląd decyduje, kto w niej siedzi. Liczy się miejsce, nie frakcja:
@@ -46,12 +46,13 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 
 | Misja | Szansa | Co trzeba zrobić |
 |---|---|---|
-| Walka w chacie | 50% | pokonać strażników w środku |
-| Polowanie | 15% | pokonać bandę istot 2 lub 3 poziomu, która stoi w okolicy chaty, np. 70 obserwatorów |
-| Przyprowadź istoty | 15% | przyprowadzić z bohaterem istoty, które mają siedlisko na tej mapie: przyrost 6–9 tygodni dla 1 poziomu, 4–7 dla 2, 3–5 dla 3 |
-| Danina | 5% | oddać 10000–25000 złota |
-| Dostawa | 10% | oddać 40–80 drewna lub rudy albo 20–40 innego surowca |
-| Próba doświadczenia | 5% | wrócić z bohaterem 10–16 poziomu (co najmniej 4 powyżej startowego) |
+| Walka w chacie | 43% | pokonać strażników w środku |
+| Polowanie | 13% | pokonać bandę istot 2 lub 3 poziomu, która stoi w okolicy chaty, np. 70 obserwatorów |
+| Przyprowadź istoty | 13% | przyprowadzić z bohaterem istoty, które mają siedlisko na tej mapie: przyrost 6–9 tygodni dla 1 poziomu, 4–7 dla 2, 3–5 dla 3 |
+| Zaginiony artefakt | 13% | znaleźć w okolicy chaty artefakt (skarb albo pomniejszy), którego pilnują potwory, i przynieść go z bohaterem; warte 12000–20000 złota |
+| Danina | 4% | oddać 10000–25000 złota |
+| Dostawa | 9% | oddać 40–80 drewna lub rudy albo 20–40 innego surowca |
+| Próba doświadczenia | 4% | wrócić z bohaterem 10–16 poziomu (co najmniej 4 powyżej startowego) |
 
 Szanse dotyczą chat na lądzie; w chacie na wodzie misją jest zawsze walka. Gdy dla wylosowanego
 polowania nie ma miejsca, chata losuje inną misję. Gdy na mapie nie ma pasujących siedlisk albo
@@ -89,7 +90,7 @@ Atak, obrona i punkty magii zostają na stałe. Wielkość zależy od wartości 
 Przebieg jest zawsze taki sam:
 
 1. *„Wnętrza strzegą: Troll (38). Walczyć?”* Możesz odmówić i wrócić później.
-2. Po wygranej dostajesz nagrodę. Po przegranej lub ucieczce możesz spróbować jeszcze raz.
+2. Po wygranej dostajesz nagrodę, a gra mówi, jaką. Po przegranej lub ucieczce możesz spróbować jeszcze raz.
 3. Potem chata jest pusta: *„Wnętrze jest puste. Strażnicy zostali już pokonani.”*
 
 ### Co można dostać
@@ -100,7 +101,7 @@ Przebieg jest zawsze taki sam:
 | Artefakt | 1 na 8 | pomniejszy, przy strażnikach wartych ponad 2000 doświadczenia główny, a ponad 8000 relikt |
 | Złoto | 1 na 8 | 5000–40000 |
 | Surowce | 1 na 8 | jeden rodzaj o wartości takiej jak złoto, 10–135 sztuk |
-| Doświadczenie | 1 na 8 | 2000–25000, mniej więcej tyle, ile są warci strażnicy, a co najmniej 2000, 3000, 4000 albo 6000 zależnie od wielkości |
+| Doświadczenie | 1 na 8 | 2000–25000, mniej więcej tyle, ile są warci strażnicy, a co najmniej 2000, 3000, 4000 albo 6000 zależnie od wielkości; armia bez bohatera dostaje 3000 złota |
 | Awans bohatera | 1 na 8 | jak wyżej; armia bez bohatera dostaje 3000 złota |
 | Atak lub obrona | 1 na 8 | jak wyżej; armia bez bohatera dostaje 3000 złota |
 | Punkty magii | 1 na 8 | jak wyżej; armia bez bohatera dostaje 3000 złota |
@@ -267,7 +268,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 ## Usługa: najem istot
 
-Dwie trzecie chat z usługą (w jaskini 6 na 7) sprzedaje grupę istot. Można odmówić. *„Gryf (4) za 3850 sztuk złota. Nająć?”*
+Połowa chat z usługą (w jaskini trzy czwarte) sprzedaje grupę istot. Można odmówić. *„Gryf (4) za 3850 sztuk złota. Nająć?”*
 Nająć można tylko **istoty podane w tabeli niżej**. Więźniów trzeba zdobyć w walce albo
 dostać za misję. Dzięki temu najem i walka dają co innego, a nagroda z walki pozostaje rzadka.
 Grupa to dokładnie tygodniowy przyrost z gry, a następna przychodzi 7 dni po zakupie (czarny smok 8 dni),
@@ -321,7 +322,7 @@ Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu p
 
 ## Usługa: sklep z artefaktami
 
-Pozostałe chaty z usługą to sklepy. Sklep ma na półce trzy albo cztery losowe artefakty, sprzedawane po kolei:
+Sklepem jest co czwarta chata z usługą (w jaskini co ósma). Sklep ma na półce trzy albo cztery losowe artefakty, sprzedawane po kolei:
 następny widać dopiero po kupieniu poprzedniego. Towar się nie odnawia. Każdy zestaw ma szansę 1/3:
 
 | Zestaw | Klasy artefaktów po kolei | Razem złota |
@@ -332,3 +333,13 @@ następny widać dopiero po kupieniu poprzedniego. Towar się nie odnawia. Każd
 
 Do sklepów i nagród nie trafiają zwoje z zaklęciami ani Graal.
 
+## Usługa: nauka
+
+Tak samo często jak sklep. Bohater płaci za **jedną lekcję**, potem nauczyciel odchodzi i chata jest już pusta.
+Nie odnawia się, żeby jeden bohater nie urósł na niej ponad wszystkie armie.
+
+| Doświadczenie | Cena |
+|---|---|
+| 1000 | 1500 sztuk złota |
+| 2000 | 3000 sztuk złota |
+| 3000 | 4500 sztuk złota |

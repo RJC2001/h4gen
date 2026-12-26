@@ -124,6 +124,11 @@ informacji*, a potem *Uruchom mimo to*.
   kind: vampires archangels, efreet genies, water elementals fire elementals. A creature
   is kept by one kind of guards only, who may keep several. The weaker
   keep the stronger and come in great numbers; equals only as a true pair (elementals, genies).
+  Besides that a hut may ask for creatures, goods, gold, a hunt, a hero's level or an artifact
+  lost nearby, or hire out creatures, sell artifacts or give one lesson for gold.
+- Pandora's boxes hold gold, resources, experience, creatures, an artifact, a stronger hero,
+  a choice of gold or experience, or an ambush: a fight at once, without a warning, for a
+  greater reward. All are guarded alike, so nobody can tell which is which.
   A scroll beside the quest gates, Pandora's boxes and mission huts opens a window that
   tells what to expect of them.
   Abandoned mines are held by Chaos or Death creatures the game picks itself.

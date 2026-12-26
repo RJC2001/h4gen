@@ -39,7 +39,9 @@ SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch,
     ("hut_tribute", "scouting", "pathfinding"),
     ("hut_goods", "scouting", "seamanship"),
     ("hut_shop", "order", "order"),
+    ("hut_find", "scouting", "scouting"),
     ("hut_level", "nobility", "nobility"),
+    ("hut_train", "order", "enchantment"),
     ("reward_units", "tactics", "tactics"),
     ("reward_gold", "nobility", "estates"),
     ("reward_resources", "nobility", "mining"),
@@ -64,10 +66,13 @@ TASKS = {
     "finds": (
         ("box", ((("adv_object.resources.pandoras box.h4d", None), "find_box"),)),
         ("box_holds", (("reward_gold", "box_gold"), ("reward_resources", "box_goods"),
-                       ("reward_experience", "box_exp"), ("reward_units", "box_units"))),
+                       ("reward_experience", "box_exp"), ("reward_units", "box_units"),
+                       ("reward_artifact", "box_artifact"), ("reward_bonus", "box_bonus"),
+                       ("hut_shop", "box_choice"), ("hut_fight", "box_ambush"))),
         ("spot", ((("layers.button.find_army.h4d", "released"), "find_spot"),)),
         ("spot_holds", (("reward_gold", "spot_gold"), ("reward_resources", "spot_goods"),
-                        ("reward_experience", "spot_exp")))),
+                        ("reward_experience", "spot_exp"), ("reward_units", "spot_units"),
+                        ("reward_artifact", "spot_artifact")))),
 }
 MATERIALS = ("gold", "wood", "ore", "crystal", "sulfur", "mercury", "gems")
 

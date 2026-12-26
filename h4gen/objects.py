@@ -459,11 +459,21 @@ def make_pandora_box(x: int, y: int, level: int, name: str) -> bytes:
     return out
 
 
-def reward_event(name: str, actions: list[bytes], text: str) -> bytes:
-    """Placed event of a Pandora's box or an event trigger: whoever comes
-    first gets the reward and the object is gone."""
-    script = _script_seq([*actions, ps16("rem_this")])
-    return p16(1) + script + ps16(text) + pi32(0) * 7 + p8(0x3F) + p8(3) + ps16(name)
+def choice(question: str, yes: list[bytes], no: list[bytes]) -> bytes:
+    """Ask, and do one thing or the other."""
+    return ps16("ask") + ps16(question) + _seq(yes) + _seq(no)
+
+
+def placed_event(name: str, action: bytes) -> bytes:
+    """What a Pandora's box or an event trigger does with whoever comes; the
+    object is gone once the script says ``rem_this``."""
+    return p16(1) + _script_seq([action]) + ps16("") + pi32(0) * 7 + p8(0x3F) + p8(3) + ps16(name)
+
+
+def ambush(army: list[tuple[int, int]], rewards: list[bytes], text: str) -> bytes:
+    """A box with guards inside: whoever opens it has to fight at once,
+    and only once: as in the original maps the box goes away whatever the result."""
+    return _seq([_action_text(text), _fight(army, rewards), ps16("rem_this")])
 
 
 def make_event_trigger(tmpl: Template, x: int, y: int, level: int, name: str) -> bytes:
@@ -517,6 +527,15 @@ def both(first: bytes, second: bytes) -> bytes:
 def has_level(level: int) -> bytes:
     """A hero of the visiting army has reached ``level``."""
     return ps16(">=") + ps16("exp_level") + p8(4) + _lit(level)
+
+
+def has_artifact(artifact: int) -> bytes:
+    """The visiting army carries the artifact, as asked in the original maps."""
+    return ps16("has_artifact") + p8(0) + p8(1) + p16(artifact)
+
+
+def take_artifact(artifact: int) -> bytes:
+    return ps16("rem_artifact") + p8(1) + p16(1) + p16(artifact)
 
 
 def has_won(var_name: str) -> bytes:
@@ -614,6 +633,15 @@ def dwelling_visit(var: str, kind: int, count: int, price: dict[int, int], texts
     return _if(ready, [_sale(texts["offer"], price, [_action_give_creature(0, kind, count)],
                              after, texts["poor"])],
                [_action_text(texts["empty"])])
+
+
+def lesson_visit(var: str, exp: int, price: int, texts: dict) -> bytes:
+    """Experience for gold, only once: a lesson every week would make one hero
+    stronger than any army."""
+    sale = _sale(texts["offer"], {0: price}, [_action_inc_exp(4, exp)], [_set_num(var, _lit(1))],
+                 texts["poor"])
+    return _if(ps16("==") + _var(var) + _lit(1), [_action_text(texts["empty"])],
+               [_if(has_hero(), [sale], [_action_text(texts["alone"])])])
 
 
 def shop_visit(var: str, wares: list[tuple[int, int, str]], texts: dict) -> bytes:
@@ -717,12 +745,8 @@ def make_mission_guard(x: int, y: int, level: int,
     return bytes(out)
 
 
-def mission_visit(var: str, army: list[tuple[int, int]], rewards: list[bytes],
-                  texts: dict) -> bytes:
-    """A hut with its guards inside: ask, fight, and pay the winner once.
-
-    Whoever loses or runs may come back; ``var`` is set by the first win.
-    """
+def _fight(army: list[tuple[int, int]], won: list[bytes]) -> bytes:
+    """A battle with ``army``, and ``won`` for whoever is left standing."""
     slots = [p8(0) + p16(0) + pi16(kind) + pi16(count) for kind, count in army[:7]]
     slots += [p8(0xFF)] * (7 - len(slots))
     # The game runs the battle's second action whatever the result (seen in
@@ -730,8 +754,16 @@ def mission_visit(var: str, army: list[tuple[int, int]], rewards: list[bytes],
     # the visiting army is still standing there.
     standing = (ps16(">=") + ps16("+") + ps16("total_creatures") + p8(0)
                 + ps16("total_heroes") + p8(0) + _lit(1))
-    won = _if(standing, [_set_num(var, _lit(1)), _action_text(texts["won"]), *rewards], [])
-    fight = ps16("combat") + p8(0) + p16(0) + b"".join(slots) + _seq([]) + won
+    return ps16("combat") + p8(0) + p16(0) + b"".join(slots) + _seq([]) + _if(standing, won, [])
+
+
+def mission_visit(var: str, army: list[tuple[int, int]], rewards: list[bytes],
+                  texts: dict) -> bytes:
+    """A hut with its guards inside: ask, fight, and pay the winner once.
+
+    Whoever loses or runs may come back; ``var`` is set by the first win.
+    """
+    fight = _fight(army, [_set_num(var, _lit(1)), *rewards])
     return _if(ps16("==") + _var(var) + _lit(1), [_action_text(texts["empty"])],
                [ps16("ask") + ps16(texts["offer"]) + fight + _seq([])])
 
@@ -780,19 +812,6 @@ def some_goods(value: float, rng: random.Random) -> list[int]:
     kind = rng.randint(1, 6)
     goods[kind] = max(10, round(value / GOODS_VALUE[kind] / 5) * 5)
     return goods
-
-
-def mission_reward(category: str, worth: int, reward: tuple[int, int],
-                   artifact_ids: list[int], rng: random.Random) -> list[bytes]:
-    """One kind of reward for beating guards worth ``worth`` experience."""
-    if category == "artifact":
-        return [_action_give_artifact(1, [rng.choice(artifact_ids)])]
-    if category == "experience":
-        return [_action_inc_exp(4, max(2000, min(25000, round(worth / 100) * 100)))]
-    if category in ("gold", "resources"):
-        gold = max(5000, min(40000, round(worth * 2.5 / 500) * 500))
-        return [_action_give_material(1, [gold] if category == "gold" else some_goods(gold, rng))]
-    return [_action_give_creature(0, *reward)]
 
 
 # Creatures no town can recruit.  They are what huts mostly give; town

@@ -135,6 +135,18 @@ def dwelling_texts(language: str, creature: str, count: int, price: dict[int, in
     }
 
 
+def training_texts(language: str, exp: int, price: int) -> dict:
+    if language == "pl":
+        return {"title": "Nauka", "poor": f"Nie stać cię. Cena: {price} sztuk złota.",
+                "offer": f"Nauka: {exp} punktów doświadczenia za {price} sztuk złota. Zapłacić?",
+                "empty": "Lekcja już się odbyła. Nauczyciel odszedł.",
+                "alone": "Uczyć może się tylko bohater."}
+    return {"title": "Lessons", "poor": f"You cannot afford it. Price: {price} gold.",
+            "offer": f"A lesson: {exp} experience for {price} gold. Pay?",
+            "empty": "The lesson is over. The teacher has left.",
+            "alone": "Only a hero can learn here."}
+
+
 def shop_texts(language: str) -> dict:
     if language == "pl":
         return {"title": "Sklep z artefaktami", "poor": "Masz za mało złota.",
@@ -160,18 +172,29 @@ def find_texts(language: str) -> dict:
     """Texts of Pandora's boxes, event spots and the band of a quest."""
     if language == "pl":
         return {
-            "box": "Otwierasz puszkę Pandory. W środku czeka nagroda.",
-            "spot": ("W zaroślach znajdujesz porzucony wóz kupca.",
-                     "Pod kamieniem leży zakopana sakiewka.",
-                     "Wdzięczny wędrowiec dzieli się z tobą zapasami."),
+            "box": "Otwierasz puszkę Pandory.",
+            "choice": "W puszce Pandory jest {gold} sztuk złota albo {exp} punktów doświadczenia. "
+                      "Zabrać złoto?",
+            "ambush": "Otwierasz puszkę Pandory. Ze środka wyskakują strażnicy!",
+            "won": "Strażnicy z puszki pokonani.",
+            "spot": {"gold": "Pod kamieniem leży zakopana sakiewka.",
+                     "goods": "Wdzięczny wędrowiec dzieli się z tobą zapasami.",
+                     "artifact": "W zaroślach znajdujesz porzucony wóz kupca.",
+                     "troops": "Napotkani wędrowcy chcą walczyć u twego boku.",
+                     "exp": "Stary weteran opowiada o swoich bitwach."},
             "sea": "Fale wyrzuciły tu skrzynię.",
             "band": "Banda grasująca w okolicy została rozbita.",
         }
     return {
-        "box": "You open Pandora's box. A reward waits inside.",
-        "spot": ("You find a merchant's abandoned cart in the bushes.",
-                 "A buried purse lies under a stone.",
-                 "A grateful traveller shares supplies with you."),
+        "box": "You open Pandora's box.",
+        "choice": "Pandora's box holds {gold} gold or {exp} experience. Take the gold?",
+        "ambush": "You open Pandora's box. Guards leap out!",
+        "won": "The guards of the box are beaten.",
+        "spot": {"gold": "A buried purse lies under a stone.",
+                 "goods": "A grateful traveller shares supplies with you.",
+                 "artifact": "You find a merchant's abandoned cart in the bushes.",
+                 "troops": "Wanderers you meet want to fight by your side.",
+                 "exp": "An old veteran tells of past battles."},
         "sea": "The waves have brought a crate here.",
         "band": "The band roaming nearby has been broken.",
     }
@@ -206,29 +229,21 @@ def arena_victory_text(language: str = "pl") -> str:
     return "Defeat your opponent in the arena."
 
 
-def mission_texts(language: str, guard: str, count: int, category: str) -> dict:
+def mission_texts(language: str, guard: str, count: int) -> dict:
     """Texts of a mission hut with its guards inside."""
     if language == "pl":
-        prize = {"gold": "Zabierasz ich złoto.", "resources": "Zabierasz ich surowce.",
-                 "artifact": "Znajdujesz artefakt.",
-                 "units": "Uwolnione istoty dołączają do twojej armii.",
-                 "experience": "Zdobywasz doświadczenie.",
-                 "level": "Bohater awansuje.", "bonus": "Bohater staje się silniejszy.",
-                 "magic": "Bohater zyskuje punkty magii."}[category]
         return {"title": f"Kryjówka: {guard}",
                 "offer": f"Wnętrza strzegą: {guard} ({count}). Walczyć?",
-                "won": f"Strażnicy pokonani. {prize}",
+                "won": "Strażnicy pokonani.",
                 "empty": "Wnętrze jest puste. Strażnicy zostali już pokonani."}
-    prize = {"gold": "You take their gold.", "resources": "You take their resources.",
-             "artifact": "You find an artifact.",
-             "units": "The freed creatures join your army.",
-             "experience": "You gain experience.",
-             "level": "The hero advances.", "bonus": "The hero grows stronger.",
-             "magic": "The hero gains spell points."}[category]
     return {"title": f"Hideout: {guard}",
             "offer": f"Guards inside: {guard} ({count}). Fight them?",
-            "won": f"The guards are defeated. {prize}",
+            "won": "The guards are defeated.",
             "empty": "Nobody is inside. The guards have been defeated."}
+
+
+def gain_text(language: str, lead: str, what: str) -> str:
+    return f"{lead} {'Otrzymujesz' if language == 'pl' else 'You get'}: {what}."
 
 
 def bonus_text(language: str, bonus: tuple[str, int]) -> str:
@@ -248,6 +263,8 @@ def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
     if language == "pl":
         title, task, offer = {
             "creatures": ("Przyprowadź istoty", f"Przyprowadź z bohaterem: {what}.", f"Oddać: {what}?"),
+            "find": ("Zaginiony artefakt", f"Znajdź w okolicy i przynieś z bohaterem: {what}.",
+                     f"Oddać: {what}?"),
             "tribute": ("Danina", f"Zapłać: {what}.", f"Zapłacić: {what}?"),
             "goods": ("Dostawa", f"Dostarcz: {what}.", f"Oddać: {what}?"),
             "hunt": ("Polowanie", f"Pokonaj bandę, która grasuje w okolicy: {what}.",
@@ -260,6 +277,8 @@ def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
                 "empty": "To zadanie zostało już wykonane."}
     title, task, offer = {
         "creatures": ("Recruiting", f"Bring with a hero: {what}.", f"Hand over: {what}?"),
+        "find": ("The lost artifact", f"Find it nearby and bring it with a hero: {what}.",
+                 f"Hand over: {what}?"),
         "tribute": ("Tribute", f"Pay: {what}.", f"Pay: {what}?"),
         "goods": ("Delivery", f"Deliver: {what}.", f"Hand over: {what}?"),
         "hunt": ("The hunt", f"Defeat the band roaming nearby: {what}.",
