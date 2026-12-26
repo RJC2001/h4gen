@@ -83,8 +83,11 @@ informacji*, a potem *Uruchom mimo to*.
   (now and then the editor's general "Random Monster"); the guard size follows
   the value of the object, so a relic is guarded several times more strongly
   than a minor artifact. Nothing guarded stands within 9 tiles of a player's
-  town or starting hero. Random dwellings near a town are linked to that
-  town. Rarer objects (prison, tavern, abandoned mines, keymaster tents with
+  town or starting hero. Dwellings in a player's home and
+  near any town belong to that town's faction; further out they are of any
+  kind. Every player starts with the same town buildings (hall, fort, tavern,
+  mage guild, first dwellings; a Stronghold has no mage guild), an equally
+  strong army and about as many piles, chests and gems around home. Rarer objects (prison, tavern, abandoned mines, keymaster tents with
   border gates and guards, huts of the magi, conservatories, potions, staffs,
   tomes) are part of the pools as well.
 - Mission huts keep their guards inside: creatures that suit the look of the hut
@@ -230,6 +233,9 @@ The installer copies them to `maps\Claude` in the program folder; copy them
 into the game's `maps` folder to play.
 
 ### Maps by OpenCode
+
+All players of these maps start alike: the same town buildings, equal armies for
+human players, no artifacts on the first heroes and similar loot near home.
 
 `maps\OpenCode` holds 14 maps made by another agent (OpenCode), checked and
 touched up with the same rules as the maps above: artifacts are guarded by

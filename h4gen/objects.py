@@ -153,6 +153,8 @@ TOWN_BUILDINGS = 43
 # Built in a town left at the editor's default: town hall, fort, tavern, the
 # first dwellings and mage guild, as most original towns state it outright.
 DEFAULT_BUILT = 0x10320A
+TOWN_FORT, TOWN_MAGE_GUILD = 3, 20
+START_BUILT = DEFAULT_BUILT      # what the town of every player starts with
 
 
 def town_buildings(raw: bytes) -> tuple[int, int, int, int] | None:
@@ -205,12 +207,48 @@ def set_town_buildings(raw: bytes, banned=(), *, coast: bool = False) -> bytes:
             + raw[at + length:])
 
 
+def with_random_link(raw: bytes, link: bytes) -> bytes | None:
+    """``raw`` with its trailing random-kind link replaced by ``link``."""
+    r = h4map.R(raw)
+    r.pos = 13
+    at = {}
+    orig = h4map.read_random_kind
+
+    def hook(rr):
+        at.setdefault("pos", rr.pos)
+        return orig(rr)
+    h4map.read_random_kind = hook
+    try:
+        h4map.read_placed(r)
+    except Exception:
+        return None
+    finally:
+        h4map.read_random_kind = orig
+    if "pos" not in at or r.pos != len(raw):
+        return None
+    return raw[:at["pos"]] + link
+
+
+def start_buildings(raw: bytes, stronghold: bool) -> bytes:
+    """The town of a player starts like the towns of all others.
+
+    The records come from original maps, where one town has a fort and the
+    next one has none.  Only a Stronghold cannot have a mage guild.
+    """
+    at, length, _built, allowed = town_buildings(raw)
+    built = START_BUILT & ~(1 << TOWN_MAGE_GUILD) if stronghold else START_BUILT
+    built &= allowed
+    return (raw[:at] + p8(1) + built.to_bytes(6, "little") + allowed.to_bytes(6, "little")
+            + raw[at + length:])
+
+
 def make_town(tmpl: Template, x: int, y: int, level: int, owner: int, name: str,
               *, banned=(), coast: bool = False) -> bytes:
     raw = patch_position(tmpl.raw, x, y, level)
     raw = patch_owner(raw, tmpl.owner_off, owner)
     raw = replace_string(raw, tmpl.name_off, name)
-    return set_town_buildings(raw, banned, coast=coast)
+    raw = set_town_buildings(raw, banned, coast=coast)
+    return raw if owner == 6 else start_buildings(raw, "stronghold" in tmpl.model.lower())
 
 
 def make_army_object(x: int, y: int, level: int, owner: int,

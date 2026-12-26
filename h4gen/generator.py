@@ -39,6 +39,7 @@ from .reach import cut_off
 from .sailing import seas
 from .scenery import settle
 from .startsafety import clear_starts
+from .starts import even_army, level_loot
 from .objects import (
     FACTION_WORDS,
     _hero_string_offsets,
@@ -56,6 +57,7 @@ from .objects import (
     pandora_levels_event,
     make_town,
     starting_army,
+    with_random_link,
 )
 from .placement import (Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours,
                         random_monster_raw)
@@ -543,6 +545,11 @@ class Builder:
             some = random_kind or rng.random() < 0.2
             p = self.place(self.dwelling(level, random_kind=some, zone=zone), zone,
                            near=anchor, min_dist=dmin, max_dist=dmax, guarded=True)
+            if p and p.type == "creature_dwelling" and self.by_town(p):
+                # Beside a town it is a dwelling of that town's own faction.
+                self.remove(p)
+                p = self.place(self.dwelling(level, random_kind=True), zone, near=p.access or anchor,
+                               max_dist=8, guarded=True)
             if p:
                 self.guard(p, level)
         for grade in recipe.get("artifacts", ()):
@@ -649,19 +656,29 @@ class Builder:
                 return name
         return f"{name} {len(used) + 1}"
 
-    def link_dwellings(self, radius: int = 16) -> None:
-        """A random dwelling near a town takes that town's faction, like the
-        dwellings around towns in the original maps; far ones stay random."""
+    def by_town(self, p: Placed, radius: int = 20) -> bool:
+        return p.access is not None and any(
+            t.level == p.level and t.access and id(t) in self.town_names
+            and self.world.tile_distance(t.access, p.access) <= radius for t in self.occ.objects)
+
+    def link_dwellings(self, radius: int = 20) -> None:
+        """A random dwelling near a town, or anywhere in a player's home, takes
+        that town's faction, like the dwellings around towns in the original
+        maps; far ones stay random."""
         towns = [p for p in self.occ.objects if id(p) in self.town_names]
         for p in self.occ.objects:
             if p.type != "random_creature_dwelling" or p.access is None:
                 continue
+            zone = self.world.zone_of[p.level]
+            home = zone.get(p.access)
+            home = home if home is not None and self.world.zones[home].kind == "player" else None
             near = [t for t in towns if t.level == p.level and t.access
-                    and self.world.tile_distance(t.access, p.access) <= radius]
+                    and (self.world.tile_distance(t.access, p.access) <= radius
+                         or home is not None and zone.get(t.access) == home)]
             if not near:
                 continue
             town = min(near, key=lambda t: self.world.tile_distance(t.access, p.access))
-            raw = _with_random_link(p.raw, p8(0) + p8(0) + ps16("town")
+            raw = with_random_link(p.raw, p8(0) + p8(0) + ps16("town")
                                     + ps16(self.town_names[id(town)]))
             if raw is not None:
                 p.raw = raw
@@ -738,10 +755,10 @@ class Builder:
         faction = spec["faction"]
         cls = spec.get("hero_class")
         if arena:
-            extras = self.rc.arena_extra
-            classes = hero_classes(faction, extras, cls, self.rng)
+            more = self.rc.arena_extra
+            classes = hero_classes(faction, more, cls, self.rng)
             hero = [hero_record(tmpl, c, 1, self.rng) for c in classes]
-            stacks = arena_army(faction, extras, spec.get("arena_units"), self.rng,
+            stacks = arena_army(faction, more, spec.get("arena_units"), self.rng,
                                 water=self.rc.arena_water)
             boat = None
             if self.world.is_water(level, cell):
@@ -771,7 +788,8 @@ class Builder:
         if spec.get("random_town"):
             stacks = []        # the game gives the rolled faction's own troops
         else:
-            stacks = starting_army(faction, 1, self.rng)
+            stacks = even_army(starting_army(faction, 1, self.rng), extras.creature_stats(self),
+                               CREATURE_NAMES)
         raw = make_army_object(cell[0], cell[1], level, spec["color"], stacks, hero_raw=hero)
         self.occ.put_raw(raw, "__army__", "hero", cell[0], cell[1], level,
                          blocking=False, keep=True)
@@ -1235,6 +1253,8 @@ def _generate(
             uneven = uneven_mines(output_path, knowledge)
             if uneven:
                 raise _Retry("no room for " + uneven[0])
+        # Nor does anybody find much more around home than the others.
+        level_loot(output_path, knowledge)
     # Then no monster may stand within a few steps of a player's start.
     clear_starts(output_path, knowledge)
     # And one guard is enough for things lying side by side.
@@ -1380,28 +1400,6 @@ def _border_guard(b: Builder, ps, zones) -> bool:
     return True
 
 
-
-
-def _with_random_link(raw: bytes, link: bytes) -> bytes | None:
-    """``raw`` with its trailing random-kind link replaced by ``link``."""
-    r = h4map.R(raw)
-    r.pos = 13
-    at = {}
-    orig = h4map.read_random_kind
-
-    def hook(rr):
-        at.setdefault("pos", rr.pos)
-        return orig(rr)
-    h4map.read_random_kind = hook
-    try:
-        h4map.read_placed(r)
-    except Exception:
-        return None
-    finally:
-        h4map.read_random_kind = orig
-    if "pos" not in at or r.pos != len(raw):
-        return None
-    return raw[:at["pos"]] + link
 
 
 def _garrison_raw(tmpl: Template, stacks) -> bytes | None:
