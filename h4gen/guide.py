@@ -19,7 +19,7 @@ HUT_NAMES = {
     "desolate": ("Rock hermitage", "Skalna pustelnia"), "obsidian": ("Obsidian rock", "Obsydianowa skała"),
     "farmhouse": ("Farm", "Gospodarstwo"), "normalhouse": ("Forester's lodge", "Leśniczówka"),
     "house": ("Cottage", "Chałupa"), "dillapidated house": ("Ruin", "Rudera"),
-    "mansion": ("Mansion", "Dwór"), "shop": ("Inn", "Zajazd"), "cave": ("Cave", "Jaskinia"),
+    "mansion": ("Mansion", "Dwór"), "shop": ("Workshop", "Warsztat"), "cave": ("Cave", "Jaskinia"),
     "earthy": ("Mud hut", "Lepianka"), "bone": ("Bone lair", "Kościane leże"),
     "evil temple": ("Dark temple", "Mroczna świątynia"), "sun_temple": ("Sun temple", "Świątynia słońca"),
     "point of power": ("Mage's tower", "Wieża maga"), "houseboat": ("House on the water", "Dom na wodzie"),

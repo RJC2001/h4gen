@@ -814,63 +814,64 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 
 # Who lives in each kind of mission hut: ``fights`` are the pairs of guards and
 # the creatures they keep.  The look of the hut suits the guards, who are at
-# home there, and every pair has a story: hunters and their catch, robbers and
-# their victims, makers and what they made.  Guards are of the level of their
+# home there, and every pair is alike in a way seen at once: stone, fire, birds,
+# giants, riders; a few are makers or robbers and what they hold.  Guards are of the level of their
 # captives or lower, up to three levels, and then come in great numbers.  A
 # creature is in one pair only, as a guard or as a captive.  Some huts suit many
 # guards and some just one: nobody is there to make up the number.
 # The guards can also be hired where they live, while captives have to be won.
 MISSION_HUTS = {
     "igloo": dict(fights=(
-        ("berserker", "white tiger"),               # northern hunters and their catch
-        ("ice demon", "fire elemental"))),          # ice holds fire
+        ("wolf", "white tiger"),                    # predators of the snow
+        ("ice demon", "archdevil"))),               # demons, of ice and of fire
     "mushroom": dict(fights=(
         ("leprechaun", "gold golem"),               # they never leave their gold
-        ("sprite", "unicorn"),                      # fairies and their steeds
-        ("satyr", "faerie dragon"),                 # lured with music
-        ("waspwort", "mantis"))),                   # a plant that catches insects
+        ("sprite", "faerie dragon"),                # fairies
+        ("satyr", "unicorn"),                       # the enchanted wood
+        ("waspwort", "mantis"))),                   # a plant and an insect
     "desolate": dict(fights=(
-        ("dwarf", "earth elemental"),               # dug out of the rock
-        ("harpy", "air elemental"),                 # storm winds
-        ("griffin", "thunderbird"))),               # rivals for the nests
+        ("gargoyle", "earth elemental"),            # made of stone
+        ("harpy", "griffin"),                       # winged, from nests on the rocks
+        ("thunderbird", "phoenix"))),               # great birds, of storm and of fire
     "obsidian": dict(fights=(
-        ("imp", "cerberus"),                        # keepers of the hounds
-        ("efreet", "phoenix"))),                    # the fire bird among fires
+        ("imp", "cerberus"),                        # servants of hell
+        ("efreet", "fire elemental"))),             # made of fire
     "farmhouse": dict(fights=(
         ("bandit", "peasant"),                      # a raid on the farm
         ("halfling", "titan"))),                    # giant slayers
     "normalhouse": dict(fights=(
-        ("crossbowman", "wolf"),                    # hunters
-        ("elf", "troll"))),                         # foresters and what harms the wood
+        ("crossbowman", "elf"),)),                  # marksmen
     "house": dict(fights=(
-        ("pikeman", "nightmare"),)),                # pikes stop horses
+        ("squire", "pikeman"),)),                   # foot soldiers
     "dillapidated house": dict(fights=(
-        ("skeleton", "ghost"), ("zombie", "mummy"))),       # the restless dead
+        ("zombie", "ghost"),)),                     # the restless dead
     "mansion": dict(fights=(
-        ("squire", "champion"),                     # squires watch over their lord
-        ("crusader", "bone dragon"),                # knights and a dragon
-        ("vampire", "archangel"))),                 # night over light
-    "shop": dict(fights=(                           # an inn on the road
-        ("nomad", "genie"),                         # found in a lamp in the desert
-        ("ballista", "catapult"))),                 # a siege crew
+        ("vampire", "nightmare"),)),                # terrors of the night
+    "shop": dict(fights=(
+        ("dwarf", "dragon golem"),                  # smiths and the golem they forged
+        ("ballista", "catapult"))),                 # siege engines
     "cave": dict(fights=(
-        ("troglodyte", "beholder"),                 # the blind fear no gaze
-        ("venom spawn", "hydra"),                   # vipers
+        ("troglodyte", "beholder"),                 # they live underground
+        ("cyclops", "gargantuan"),                  # giants
+        ("venom spawn", "hydra"),                   # reptiles
         ("black dragon", "mega dragon"))),          # dragons
     "earthy": dict(fights=(
         ("centaur", "minotaur"),                    # half men, half beasts
-        ("orc", "behemoth"))),                      # a beast tamed by the tribe
+        ("orc", "ogre mage"),                       # orcs and ogres
+        ("berserker", "behemoth"))),                # wild warriors and their beast
     "bone": dict(fights=(
-        ("ogre mage", "frenzied gnasher"),          # tamers of beasts
-        ("cyclops", "gargantuan"))),                # giants
+        ("skeleton", "bone dragon"),                # living bones
+        ("troll", "frenzied gnasher"))),            # ravenous brutes
     "evil temple": dict(fights=(
         ("medusa", "naga"),                         # snake women
-        ("goblin knight", "dark champion"))),       # dark riders
+        ("goblin knight", "champion"))),            # riders, evil and good
     "sun_temple": dict(fights=(
-        ("monk", "archdevil"),)),                   # evil locked up in holy light
+        ("monk", "archangel"),                      # servants of heaven
+        ("crusader", "dark champion"),              # knights, of light and of darkness
+        ("nomad", "mummy"))),                       # people of the desert and its tombs
     "point of power": dict(fights=(
-        ("mage", "evil sorceress"),                 # mages and a renegade
-        ("gargoyle", "dragon golem"))),             # guardians of the tower
+        ("mage", "evil sorceress"),                 # spellcasters
+        ("genie", "air elemental"))),               # spirits of the air
     "houseboat": dict(fights=(
         ("pirate", "mermaid"),                      # a catch at sea
         ("water elemental", "sea monster"))),       # the deep
