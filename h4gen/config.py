@@ -41,9 +41,15 @@ DIFFICULTY_LABELS = {
     3: ("Expert", "Ekspert"),
     4: ("Impossible", "Czempion"),
 }
-# How strong the monsters of a map of each difficulty are.  1.0 stands for the
-# usual armies, which is how the game itself describes the second level.
-DIFFICULTY_STRENGTH = {0: 0.7, 1: 1.0, 2: 1.3, 3: 1.6, 4: 2.0}
+# How strong the monsters may be, apart from the difficulty: that is only the
+# helmet on the list of maps.  1.0 stands for as many as the game itself puts.
+MONSTER_LEVELS = {
+    0.7: ("Low", "Mała"),
+    1.0: ("Normal", "Normalna"),
+    1.3: ("High", "Duża"),
+    1.6: ("Very high", "Bardzo duża"),
+    2.0: ("Huge", "Ogromna"),
+}
 TEMPLATES = (
     "random", "scattered",
     "diamond", "circle", "plus", "corners", "ring",
@@ -76,7 +82,7 @@ MAX_HERO_LEVEL = 20
 GENERATOR_MODES = ("balanced", "fun", "random")
 MODE_LABELS = {
     "random": ("Random", "Losowe"),
-    "balanced": ("Normal", "Zwykłe"),
+    "balanced": ("Normal", "Normalne"),
     "fun": ("Rich", "Duże"),
 }
 # Every switch has three states: the feature is on, off, or left to chance.
@@ -220,10 +226,8 @@ class GenerationConfig:
     # map shape
     size: str = "random"                # key of SIZES or "random"
     underground: str = "random"         # yes (both) / no / only / random
-    # "game" leaves the size of the armies to the game, which draws it at every
-    # start by the level the players choose; 0..4 and "random" (one of these)
-    # write it into the map.
-    difficulty: Any = "game"
+    # The helmet on the list of maps: 0..4 or "random".
+    difficulty: Any = 1
     water: str = "random"               # random/none/normal/islands/percent
     water_percent: Any = None           # optional 0..100, overrides water mode
     # Biomes and grounds the surface is made of; none chosen = left to chance.
@@ -256,7 +260,10 @@ class GenerationConfig:
     # name for it) and its adventure-map version.  yes / no / random
     blacksmith: Any = "yes"
     protect_events: bool = True
-    monster_strength: Any = None        # by the difficulty, or "game", "random", a number
+    # "game" leaves the size of the armies to the game, which draws it at every
+    # start by the level the players choose; a number and "random" (one of
+    # MONSTER_LEVELS) write it into the map.
+    monster_strength: Any = "game"
     mixed_monsters: bool = True
     decoration: str = "normal"          # none / sparse / normal / dense / random
     max_objects: Any = None
@@ -338,9 +345,9 @@ class GenerationConfig:
             errors.append(f"unknown map size: {self.size!r}")
         if self.underground not in ("yes", "no", "only", "random"):
             errors.append(f"unknown underground value: {self.underground!r}")
-        if self.difficulty == "auto":
-            self.difficulty = "game"
-        if not (self.difficulty in ("game", "random") or
+        if self.difficulty in ("auto", "game"):      # older settings
+            self.difficulty = 1
+        if not (self.difficulty == "random" or
                 (isinstance(self.difficulty, int) and 0 <= self.difficulty <= 4)):
             errors.append(f"invalid difficulty: {self.difficulty!r}")
         if self.water in ("auto", "percent"):
@@ -507,15 +514,10 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
 
     difficulty = rng.randrange(5) if cfg.difficulty == "random" else cfg.difficulty
     strength = cfg.monster_strength
-    if strength is None:
-        strength = DIFFICULTY_STRENGTH.get(difficulty, "game")
-    elif strength == "random":
-        strength = rng.choice(list(DIFFICULTY_STRENGTH.values()))
-    game_counts = strength == "game"
+    if strength == "random":
+        strength = rng.choice(list(MONSTER_LEVELS))
+    game_counts = strength in (None, "game")
     monster_strength = 1.0 if game_counts else float(strength)
-    if difficulty not in DIFFICULTY_STRENGTH:
-        # The helmet on the list of maps tells the truth about the monsters.
-        difficulty = min(DIFFICULTY_STRENGTH, key=lambda k: abs(DIFFICULTY_STRENGTH[k] - monster_strength))
 
     arena_mode = cfg.map_mode == "arena"
     single_hero = rolled["single_hero"] and not arena_mode

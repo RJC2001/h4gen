@@ -326,7 +326,7 @@ class Pictures:
                 else:                  # frames with a palette as long as needed
                     data = self._entry(f"layers.cursor.{entry}.h4d")
                     first = Layer(data, 2, struct.unpack_from("<H", data, 2)[0])
-                self._made[key] = _cursor(*_shrink(*_cut(*_stack([first])), 32), spot)
+                self._made[key] = _cursor(*_shrink(*_cut(*_stack([first])), 24 if name == "hand" else 32), spot)
             except (KeyError, OSError, ValueError, IndexError, struct.error, EOFError, zlib.error):
                 self._made[key] = None
         return self._made[key]

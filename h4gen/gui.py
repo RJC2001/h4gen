@@ -27,11 +27,11 @@ from .pointers import Pointers, clicks
 from .arena import CLASS_PAIRS, ELEMENTALS, creature_label, creature_pool
 from .config import (
     DIFFICULTY_LABELS,
-    DIFFICULTY_STRENGTH,
     FACTION_CHOICES,
     HERO_CLASS_CHOICES,
     GROUNDS,
     MODE_LABELS,
+    MONSTER_LEVELS,
     PlayerConfig,
     SIZE_LABELS,
     SIZES,
@@ -104,6 +104,8 @@ TERRAIN_COLORS = {
     11: "#a9c6cf",  # ice
 }
 # The helmets by which the game shows how hard a map is.
+# One faction, from the weakest to the strongest.
+MONSTER_FACES = ("berserker", "centaur", "nomad", "ogre mage", "behemoth")
 HELMETS = ("easy", "normal", "hard", "expert", "impossible")
 PLAYER_COLORS = ("#d24b3f", "#3f76c9", "#4f9c4a", "#d08a35", "#8b5bb5", "#3fa3a3")
 
@@ -866,7 +868,6 @@ class App(tk.Tk):
         self.worker = None                 # the process that makes the maps
         self.busy = 0                      # number of the map being made
         self.pointers: Pointers | None = None
-        self.log_lines: list[str] = []
         self._preview_counter = 0
         self._previews: dict[tuple, tk.PhotoImage] = {}
         self._asked = None
@@ -888,7 +889,6 @@ class App(tk.Tk):
         self.after(120, self._poll_queue)
         self.after(400, self._detect_game_async)
         self.after(600, self._start_worker)
-        self.log(tr(self.language, "ready"))
 
     # -- state ------------------------------------------------------------
     def _default_player_state(self) -> dict[int, dict]:
@@ -915,7 +915,8 @@ class App(tk.Tk):
         self.water = tk.StringVar(value="random")
         self.water_percent = tk.StringVar(value="")
         self.template = tk.StringVar(value="random")
-        self.difficulty = tk.StringVar(value="game")
+        self.difficulty = tk.StringVar(value="1")
+        self.monster_strength = tk.StringVar(value="game")
         self.title_var = tk.StringVar(value="")
         self.description = tk.StringVar(value="")
         self.notes = tk.StringVar(value="")
@@ -1095,7 +1096,7 @@ class App(tk.Tk):
         right = ttk.Frame(body)
         right.grid(row=0, column=1, sticky="nsew")
 
-        # Making a map belongs to the settings, saving it to its picture.
+        # Making a map belongs to the settings, saving it to its picture: one line.
         making = ttk.Frame(side)
         making.pack(side="bottom", fill="x", pady=(8, 0))
         self.generate_button = ttk.Button(
@@ -1367,14 +1368,10 @@ class App(tk.Tk):
 
     def _difficulty_field(self, box):
         self._seg_field(box, tr(self.language, "difficulty"), self.difficulty, [
-            ("random", tr(self.language, "random_m")),
-            ("game", tr(self.language, "strength_game"),
-             self.picture("png", "layers.dialog.new_game.h4d", "allies_released", SIGN))] + [
-            (str(k), tr(self.language, "strength_level").format(
-                level=self._difficulty_label(k),
-                times=str(DIFFICULTY_STRENGTH[k]).replace(".", "," if self.language == "pl" else ".")),
+            ("random", tr(self.language, "random_m"))] + [
+            (str(k), self._difficulty_label(k),
              self.picture("png", "layers.icons.difficulty_60.h4d", HELMETS[k], SIGN))
-            for k in sorted(DIFFICULTY_LABELS)], wrap=4)
+            for k in sorted(DIFFICULTY_LABELS)], wrap=6)
 
     def _build_description(self, s):
         box = Section(s, tr(self.language, "description_section"))
@@ -1387,6 +1384,13 @@ class App(tk.Tk):
         box.pack(fill="x", pady=(0, 10))
         switch = [("random", tr(self.language, "random_adv")), *self._yes_no()]
         self._difficulty_field(box)
+        self._seg_field(box, tr(self.language, "monster_strength"), self.monster_strength, [
+            ("random", tr(self.language, "random_f")),
+            ("game", tr(self.language, "strength_game"),
+             self.picture("png", "layers.dialog.new_game.h4d", "allies_released", 36))] + [
+            (str(k), f"{names[_idx(self.language)]} ×{k:g}".replace(
+                ".", "," if self.language == "pl" else "."), self.picture("creature", face, 36))
+            for (k, names), face in zip(MONSTER_LEVELS.items(), MONSTER_FACES)], wrap=7)
         self._seg_field(box, tr(self.language, "generator_mode"),
                         self.generator_mode, [
                             (k, MODE_LABELS[k][_idx(self.language)],
@@ -1429,8 +1433,8 @@ class App(tk.Tk):
         old = getattr(self, "_guide", None)
         if old is not None and old.winfo_exists():
             old.destroy()
-        self._guide = HutGuide(self, {str(k): v for k, v in DIFFICULTY_STRENGTH.items()}.get(
-            self.difficulty.get(), 1.0))
+        self._guide = HutGuide(self, {str(k): k for k in MONSTER_LEVELS}.get(
+            self.monster_strength.get(), 1.0))
 
     # -- pictures of the game ----------------------------------------------
     def pictures(self) -> Pictures | None:
@@ -1709,6 +1713,11 @@ class App(tk.Tk):
 
     # -- preview ----------------------------------------------------------
     def _build_preview(self, parent):
+        # In one line with the button that makes the map.
+        self.save_button = ttk.Button(
+            parent, text=tr(self.language, "save"), style="Main.TButton", command=self.save_pending)
+        self.save_button.pack(side="bottom", pady=(8, 0))
+        self._sync_action_buttons()
         box = Section(parent, tr(self.language, "preview"))
         box.pack(fill="both", expand=True)
         ttk.Checkbutton(box, text=tr(self.language, "hide_preview"),
@@ -1723,30 +1732,10 @@ class App(tk.Tk):
         saving.columnconfigure(1, weight=1)
         for row, (key, variable) in enumerate((("title", self.title_var), ("filename", self.filename))):
             ttk.Label(saving, text=tr(self.language, key)).grid(row=row, column=0, sticky="w")
-            ttk.Entry(saving, textvariable=variable).grid(row=row, column=1, sticky="ew", padx=8, pady=2)
-        self.save_button = ttk.Button(
-            saving, text=tr(self.language, "save"), style="Gold.TButton", command=self.save_pending)
-        self.save_button.grid(row=0, column=2, rowspan=2)
-        self._sync_action_buttons()
+            ttk.Entry(saving, textvariable=variable).grid(row=row, column=1, sticky="ew", padx=(8, 0), pady=2)
         self.canvas = tk.Canvas(box, bg=FIELD, highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", self._on_canvas_size)
-
-        log_box = Section(parent, tr(self.language, "log"))
-        log_box.pack(fill="both", expand=False, pady=(10, 0))
-        self.log_text = tk.Text(log_box, height=8, bg=FIELD, fg=PARCHMENT,
-                                insertbackground=PARCHMENT, relief="flat",
-                                font=("Consolas", 9), wrap="word")
-        log_scroll = ttk.Scrollbar(log_box, orient="vertical",
-                                   command=self.log_text.yview)
-        self.log_text.configure(yscrollcommand=log_scroll.set, state="disabled")
-        self.log_text.pack(side="left", fill="both", expand=True)
-        log_scroll.pack(side="right", fill="y")
-        if self.log_lines:
-            self.log_text.configure(state="normal")
-            self.log_text.insert("end", "\n".join(self.log_lines) + "\n")
-            self.log_text.see("end")
-            self.log_text.configure(state="disabled")
 
     # -- gallery ----------------------------------------------------------
     def gallery_keys(self) -> list[str]:
@@ -1916,7 +1905,7 @@ class App(tk.Tk):
         if self.game_dir.get() and is_game_dir(self.game_dir.get()):
             self._apply_default_output()
             return
-        self.log(tr(self.language, "searching_game"))
+        self.say(tr(self.language, "searching_game"))
 
         def worker():
             found = find_game_dir(self.settings.get("game_dir"))
@@ -1942,7 +1931,7 @@ class App(tk.Tk):
             self.settings["game_dir"] = path
             save_json(settings_path(), self.settings)
             self._rebuild_in_place()       # pictures of the game
-            self.log(f"{tr(self.language, 'game_dir')}: {path}")
+            self.say(f"{tr(self.language, 'game_dir')}: {path}")
             if not self.output_dir.get().strip():
                 self.output_dir.set(normalize_path(maps_dir(path)))
             self._ensure_output(silent=True)
@@ -1983,7 +1972,7 @@ class App(tk.Tk):
             fallback = normalize_path(Path(app_data_dir()) / "maps")
             self._writable(fallback)
             message = tr(self.language, "output_not_writable").format(path=fallback)
-            self.log(message.replace("\n", " "))
+            self.say(message)
             self.output_dir.set(fallback)
             if not silent:
                 messagebox.showwarning(tr(self.language, "warning"), message)
@@ -2055,6 +2044,7 @@ class App(tk.Tk):
             size=self.size.get(),
             underground=self._depth(),
             difficulty=int(self.difficulty.get()) if self.difficulty.get().isdigit() else self.difficulty.get(),
+            monster_strength=self.monster_strength.get(),
             water=water,
             water_percent=water_percent,
             player_count=None if not playable else (
@@ -2130,8 +2120,7 @@ class App(tk.Tk):
         self.generate_button.configure(state="disabled")
         self.save_button.configure(state="disabled")
         self._show_progress()
-        self.status.configure(text=tr(self.language, "generating"))
-        self.log(tr(self.language, "generating_status"))
+        self.say(tr(self.language, "generating_status"))
 
         self._start_worker()
         self.busy = self._preview_counter
@@ -2171,11 +2160,11 @@ class App(tk.Tk):
                         self.game_dir.set(found)
                         self.settings["game_dir"] = found
                         save_json(settings_path(), self.settings)
-                        self.log(f"{tr(self.language, 'game_dir')}: {found}")
+                        self.say(f"{tr(self.language, 'game_dir')}: {found}")
                         self._apply_default_output()
                         self._rebuild_in_place()
                     else:
-                        self.log(tr(self.language, "game_not_found"))
+                        self.say(tr(self.language, "game_not_found"))
                 elif kind == "catalog":
                     _, a, b = item
                     self.status.configure(
@@ -2199,7 +2188,7 @@ class App(tk.Tk):
                 elif kind == "rows":
                     self._show_rows(*item[1:])
                 elif kind == "no rows":
-                    self.log(f"{tr(self.language, 'error')}: {item[1]}")
+                    self.say(f"{tr(self.language, 'error')}: {item[1]}")
                 elif kind == "error":
                     if item[1] == self.busy:
                         self.busy = 0
@@ -2217,22 +2206,12 @@ class App(tk.Tk):
         self.pointers.refresh()
         self.pending_map = result.path
         self.last_map = result.path
-        self.log("")
-        self.log(f"{tr(self.language, 'done')} {result.path}")
-        self.log(tr(self.language, "map_summary").format(
-            size=result.size, levels=result.levels,
-            objects=result.object_count))
-        for w in result.warnings:
-            self.log(f"{tr(self.language, 'warning')}: {w}")
+        done = [tr(self.language, "done"), tr(self.language, "map_summary").format(
+            size=result.size, levels=result.levels, objects=result.object_count)]
         if issues:
-            self.log(f"{tr(self.language, 'validation_issues')}:")
-            for i in issues:
-                self.log(f"  - {i}")
-            self.status.configure(text=f"{tr(self.language, 'validation_issues')}: "
-                                       f"{len(issues)}")
-        else:
-            self.log(tr(self.language, "validation_ok"))
-            self.status.configure(text=tr(self.language, "done"))
+            done = [f"{tr(self.language, 'validation_issues')} ({len(issues)}): {'; '.join(issues)}"]
+        done += [f"{tr(self.language, 'warning')}: {w}" for w in result.warnings]
+        self.say("  ".join(done))
         self.preview_map = (result.path, result.levels)
         self.preview_level_var.set("0")
         self._redraw_preview()
@@ -2243,8 +2222,7 @@ class App(tk.Tk):
         self.progress.pack_forget()
         self.generate_button.configure(state="normal")
         self.pointers.refresh()
-        self.status.configure(text=tr(self.language, "error"))
-        self.log(f"{tr(self.language, 'error')}: {exc}")
+        self.say(f"{tr(self.language, 'error')}: {exc}")
         self._sync_action_buttons()
         messagebox.showerror(tr(self.language, "error"), str(exc))
 
@@ -2296,7 +2274,7 @@ class App(tk.Tk):
         self.last_map = str(dest)
         self.settings["output_dir"] = out_dir
         save_json(settings_path(), self.settings)
-        self.log(tr(self.language, "saved_to").format(path=dest))
+        self.say(tr(self.language, "saved_to").format(path=dest))
         messagebox.showinfo(tr(self.language, "save_title"),
                             tr(self.language, "saved_to").format(path=dest))
         try:
@@ -2364,15 +2342,9 @@ class App(tk.Tk):
         self._previews[path, level, side] = image
         self._redraw_preview()
 
-    def log(self, text: str):
-        line = text.rstrip()
-        self.log_lines.append(line)
-        if not hasattr(self, "log_text"):
-            return
-        self.log_text.configure(state="normal")
-        self.log_text.insert("end", line + "\n")
-        self.log_text.see("end")
-        self.log_text.configure(state="disabled")
+    def say(self, text: str):
+        """The last thing that happened, in the bar at the bottom."""
+        self.status.configure(text=text.replace("\n", " "))
 
     def on_close(self):
         self.settings["game_dir"] = self.game_dir.get().strip()

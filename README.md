@@ -82,13 +82,14 @@ informacji*, a potem *Uruchom mimo to*.
 - Water: random, none, normal or islands, with an optional amount of water in percent
   (empty = random). Islands give every player an island; shipyards are added
   only where a player's towns cannot build one themselves.
-- Difficulty, which is also the strength of the monsters: by the game (the default,
-  as on the original maps: the game draws the size of every guard when the map is
-  started, by the level the players choose), one of the five helmets (x0.7, 1, 1.3,
-  1.6 and 2 times what the game itself would put there, written into the map) or a
-  random one of them. The level chosen at the start still counts on top of a helmet:
-  the game takes two thirds of the written strength at the lowest level and three
-  times as much at the highest.
+- Map difficulty: one of the five helmets on the game's list of maps, or a random one.
+  It says how hard the map is meant to be and changes nothing on it.
+- Monster strength: by the game (the default, as on the original maps: the game draws
+  the size of every guard when the map is started, by the level the players choose),
+  one of five strengths (x0.7, 1, 1.3, 1.6 and 2 times what the game itself would put
+  there, written into the map) or a random one of them. The level chosen at the start
+  still counts on top of a written strength: the game takes two thirds of it at the
+  lowest level and three times as much at the highest.
 - Starting heroes have the editor's "default army": at every start the game gives them
   troops of the player's faction. Only the larger army of a smaller team is written
   into the map (when its faction is known).

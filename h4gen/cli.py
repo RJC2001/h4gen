@@ -214,8 +214,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--size", choices=[*SIZES, "random"])
     g.add_argument("--underground", choices=["yes", "no", "only", "random"],
                    help="yes: both levels, no: the surface alone, only: the underground alone")
-    g.add_argument("--difficulty", choices=["game", "random", "0", "1", "2", "3", "4"],
-                   help="how strong the monsters are; game: the game decides at every start")
+    g.add_argument("--difficulty", choices=["random", "0", "1", "2", "3", "4"],
+                   help="the helmet on the list of maps")
     g.add_argument("--water", choices=list(WATER_MODES))
     g.add_argument("--water-percent", type=int)
     g.add_argument("--players", type=int, metavar="2-6")
@@ -247,7 +247,8 @@ def build_parser() -> argparse.ArgumentParser:
                    metavar="1-20|random")
     g.add_argument("--mode", choices=list(GENERATOR_MODES))
     g.add_argument("--monsters", metavar="game|random|0.2-4.0",
-                   help="strength of the monsters apart from the difficulty")
+                   help="strength of the monsters; game (the default): the game "
+                        "decides at every start")
     g.add_argument("--decoration", choices=list(DECORATION_LEVELS))
     g.add_argument("--quest-gates", choices=list(TRI_STATES),
                    help="gates, guards and sphinxes that ask for a task")
@@ -277,7 +278,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if getattr(args, "difficulty", None) not in (None, "game", "random"):
+    if getattr(args, "difficulty", None) not in (None, "random"):
         args.difficulty = int(args.difficulty)
     return args.func(args)
 
