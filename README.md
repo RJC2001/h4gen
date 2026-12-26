@@ -121,8 +121,10 @@ informacji*, a potem *Uruchom mimo to*.
 - Mission huts keep their guards inside: creatures that suit the look of the hut
   (a wolf or a black dragon in a cave) hold their enemies, rivals or opposites, never their own
   kind: vampires archangels, efreet genies, water elementals fire elementals. A creature
-  is kept by one kind of guards only, who may keep several. Guards are of
-  the captives' level or lower, and then more numerous.
+  is kept by one kind of guards only, who may keep several. The weaker
+  keep the stronger and come in great numbers; equals only as a true pair (elementals, genies).
+  A scroll beside the quest gates, Pandora's boxes and mission huts opens a window that
+  tells what to expect of them.
   Abandoned mines are held by Chaos or Death creatures the game picks itself.
   Quest and border guards stand in a one-tile passage between mountains, trees
   or walls and face along it, so nobody can walk round them.

@@ -1,4 +1,5 @@
-"""The window that shows what a mission hut may hold, with the game's pictures."""
+"""The windows behind the scrolls: what the huts, gates and finds may hold, with
+the game's pictures."""
 
 from __future__ import annotations
 
@@ -49,6 +50,25 @@ SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch,
     ("reward_magic", "order", "mind"),
 )}
 RULES = "adv_object.artifacts.tomes-books-manuals.parchment.h4d"     # lies open among the huts
+# The windows of the gates and the finds: ``{kind: ((heading, ((picture, text key), ...)), ...)}``.
+# A picture is a sign of the huts or ``(entry, layer)``.
+TASKS = {
+    "gates": (
+        ("ways", ((("adv_object.miscellaneous.toll gate.h4d", None), "way_gate"),
+                  (("adv_object.miscellaneous.quest guard.h4d", None), "way_guard"),
+                  (("adv_object.power ups.sphinx.h4d", None), "way_dreams"))),
+        ("tasks", (("hut_tribute", "task_toll"), ("reward_gold", "task_wealth"), ("hut_goods", "task_goods"),
+                   ("hut_level", "task_level"), ("hut_hunt", "task_hunt"))),
+        ("always", ((("adv_object.borderguard-bordergate.b gate teal.h4d", None), "way_password"),
+                    (("adv_object.miscellaneous.garrison.h4d", None), "way_garrison")))),
+    "finds": (
+        ("box", ((("adv_object.resources.pandoras box.h4d", None), "find_box"),)),
+        ("box_holds", (("reward_gold", "box_gold"), ("reward_resources", "box_goods"),
+                       ("reward_experience", "box_exp"), ("reward_units", "box_units"))),
+        ("spot", ((("layers.button.find_army.h4d", "released"), "find_spot"),)),
+        ("spot_holds", (("reward_gold", "spot_gold"), ("reward_resources", "spot_goods"),
+                        ("reward_experience", "spot_exp")))),
+}
 MATERIALS = ("gold", "wood", "ore", "crystal", "sulfur", "mercury", "gems")
 
 
@@ -82,27 +102,21 @@ def hires(hut: str, stats: dict, costs: dict) -> list[tuple[str, int, dict[int, 
     return out
 
 
-class HutGuide(tk.Toplevel):
-    def __init__(self, app, strength: float = 1.0):
+class Guide(tk.Toplevel):
+    """A window over the main one, with the pieces its pages are made of."""
+
+    def __init__(self, app, title: str, width: int, height: int, least: int):
         super().__init__(app, bg=BG)
         self.withdraw()
-        self.app, self.strength, self.language = app, strength, app.language
-        self.title(tr(self.language, "guide_title"))
-        game = app.game_dir.get()
-        self.stats = load_creature_stats(game) if game else {}
-        self.costs = load_creature_costs(game) if game else {}
-        width, height = min(1180, self.winfo_screenwidth() - 80), min(760, self.winfo_screenheight() - 120)
+        self.app, self.language = app, app.language
+        self.title(tr(self.language, title))
+        width, height = min(width, self.winfo_screenwidth() - 80), min(height, self.winfo_screenheight() - 120)
         self.geometry(f"{width}x{height}+{app.winfo_rootx() + 40}+{max(0, app.winfo_rooty() + 10)}")
-        self.minsize(900, 420)
+        self.minsize(least, 420)
         self.transient(app)
         self.bind("<Escape>", self._close)
-        self.chosen = None                 # a hut, or None for the rules
-        self.tiles: dict[str | None, tuple] = {}
-        self._build_huts(ttk.Frame(self, padding=(14, 12, 4, 10)))
-        self._names = None
-        self.holder = ttk.Frame(self, padding=(10, 12, 6, 10))
-        self.holder.pack(side="left", fill="both", expand=True)
-        self._show()
+
+    def _open(self):
         self.deiconify()
         dark_title(self)
         self.focus_set()
@@ -110,6 +124,74 @@ class HutGuide(tk.Toplevel):
     def _close(self, _event=None):
         self.destroy()
         return "break"               # the main window closes on Escape as well
+
+    def _page(self, holder):
+        scroll = ScrollFrame(holder)
+        scroll.pack(fill="both", expand=True)
+        page = ttk.Frame(scroll.inner)
+        page.pack(fill="both", expand=True, padx=(0, 10))
+        if not self.app.pictures():
+            ttk.Label(page, text=tr(self.language, "guide_no_game"), style="Sub.TLabel", wraplength=640,
+                      justify="left").pack(anchor="w", pady=(0, 8))
+        return page
+
+    def _section(self, page, key: str):
+        box = Section(page, tr(self.language, key))
+        box.pack(fill="x", pady=(0, 10))
+        return box
+
+    def _image(self, parent, image, side: int, bg: str = BG):
+        """A picture in a square of its own, empty when there is none."""
+        cell = tk.Canvas(parent, width=side, height=side, bg=bg, highlightthickness=0, bd=0)
+        if image is not None:
+            cell.create_image(side // 2, side // 2, image=image)
+        return cell
+
+    def _signs(self, page, title: str, signs, side: int = 48):
+        """Pictures in two columns: ``(picture, name, a line about it)``."""
+        grid = ttk.Frame(self._section(page, title))
+        grid.pack(fill="x")
+        grid.columnconfigure((0, 1), weight=1, uniform="half")
+        for i, (image, name, line) in enumerate(signs):
+            row = ttk.Frame(grid)
+            row.grid(row=i // 2, column=i % 2, sticky="new", pady=4)
+            self._image(row, self.app.picture("png", *image, side), side + 4).pack(side="left", anchor="n")
+            words = ttk.Frame(row)
+            words.pack(side="left", padx=(12, 0), fill="x", expand=True)
+            ttk.Label(words, text=tr(self.language, name), style="Heading.TLabel").pack(anchor="w")
+            ttk.Label(words, text=tr(self.language, line), wraplength=300, justify="left").pack(anchor="w")
+
+
+class TaskGuide(Guide):
+    """What to expect of the gates with a task, or of the boxes and events."""
+
+    def __init__(self, app, kind: str):
+        super().__init__(app, f"guide_{kind}", 860, 690, 700)
+        holder = ttk.Frame(self, padding=(14, 12, 6, 10))
+        holder.pack(fill="both", expand=True)
+        page = self._page(holder)
+        for title, signs in TASKS[kind]:
+            self._signs(page, f"guide_{title}", [
+                (SIGNS.get(image, image) if isinstance(image, str) else image, key, f"about_{key}")
+                for image, key in signs], 48 if isinstance(signs[0][0], str) else 72)
+        self._open()
+
+
+class HutGuide(Guide):
+    def __init__(self, app, strength: float = 1.0):
+        super().__init__(app, "guide_huts", 1180, 760, 900)
+        self.strength = strength
+        game = app.game_dir.get()
+        self.stats = load_creature_stats(game) if game else {}
+        self.costs = load_creature_costs(game) if game else {}
+        self.chosen = None                 # a hut, or None for the rules
+        self.tiles: dict[str | None, tuple] = {}
+        self._build_huts(ttk.Frame(self, padding=(14, 12, 4, 10)))
+        self._names = None
+        self.holder = ttk.Frame(self, padding=(10, 12, 6, 10))
+        self.holder.pack(side="left", fill="both", expand=True)
+        self._show()
+        self._open()
 
     def _build_huts(self, box):
         """Every hut to click on; the first tile holds the rules."""
@@ -140,49 +222,15 @@ class HutGuide(tk.Toplevel):
             face.configure(bg=PANEL_LIGHT if look == self.chosen else PANEL)
         for child in self.holder.winfo_children():
             child.destroy()
-        scroll = ScrollFrame(self.holder)
-        scroll.pack(fill="both", expand=True)
-        page = ttk.Frame(scroll.inner)
-        page.pack(fill="both", expand=True, padx=(0, 10))
-        if not self.app.pictures():
-            self._note(page, "guide_no_game")
+        page = self._page(self.holder)
         if self.chosen is None:
             self._overview(page)
         else:
             self._hut(page, self.chosen)
 
-    # -- pieces -----------------------------------------------------------
-    def _note(self, parent, key: str):
-        ttk.Label(parent, text=tr(self.language, key), style="Sub.TLabel", wraplength=640,
-                  justify="left").pack(anchor="w", pady=(0, 8))
-
-    def _section(self, page, key: str):
-        box = Section(page, tr(self.language, key))
-        box.pack(fill="x", pady=(0, 10))
-        return box
-
-    def _image(self, parent, image, side: int, bg: str = BG):
-        """A picture in a square of its own, empty when there is none."""
-        cell = tk.Canvas(parent, width=side, height=side, bg=bg, highlightthickness=0, bd=0)
-        if image is not None:
-            cell.create_image(side // 2, side // 2, image=image)
-        return cell
-
     def _overview(self, page):
-        for title, keys in (("guide_missions", [k for k in SIGNS if k.startswith("hut_")]),
-                            ("guide_rewards", [k for k in SIGNS if k.startswith("reward_")])):
-            box = self._section(page, title)
-            grid = ttk.Frame(box)
-            grid.pack(fill="x")
-            grid.columnconfigure((0, 1), weight=1, uniform="half")
-            for i, key in enumerate(keys):
-                row = ttk.Frame(grid)
-                row.grid(row=i // 2, column=i % 2, sticky="new", pady=4)
-                self._image(row, self.app.picture("png", *SIGNS[key], 48), 52).pack(side="left", anchor="n")
-                words = ttk.Frame(row)
-                words.pack(side="left", padx=(12, 0), fill="x", expand=True)
-                ttk.Label(words, text=tr(self.language, key), style="Heading.TLabel").pack(anchor="w")
-                ttk.Label(words, text=tr(self.language, f"guide_{key}")).pack(anchor="w")
+        for title, start in (("guide_missions", "hut_"), ("guide_rewards", "reward_")):
+            self._signs(page, title, [(SIGNS[k], k, f"guide_{k}") for k in SIGNS if k.startswith(start)])
 
     def _hut(self, page, look: str):
         lang = self.language

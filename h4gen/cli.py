@@ -251,7 +251,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "decides at every start")
     g.add_argument("--decoration", choices=list(DECORATION_LEVELS))
     g.add_argument("--quest-gates", choices=list(TRI_STATES),
-                   help="gates, guards and sphinxes that ask for a task")
+                   help="gates and guards that ask for a task, dream teachers")
     g.add_argument("--pandora", choices=list(TRI_STATES),
                    help="Pandora's boxes and hidden finds")
     g.add_argument("--mission-huts", choices=list(TRI_STATES),

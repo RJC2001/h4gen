@@ -1126,7 +1126,7 @@ def build_underground(world: World, plan: LayoutPlan, rng: random.Random,
         for c in comp:
             rock[c] = 1
     _even(world, lv)
-    _wall_styles(world, lv, zones, owner, rng)
+    _wall_style(world, lv, rng)
     _paint_zone_terrain(world, lv, zones, rng, UNDERGROUND_BIOMES, UNDERGROUND_PATCHES)
     _smooth_terrain(world, lv)
     for z in zones:
@@ -1178,9 +1178,8 @@ def cave_in(world: World, rng: random.Random, taken: set) -> None:
     for comp in _components({c for c in world.cells if not rock[c]}):
         if not comp & taken:
             rock.update(dict.fromkeys(comp, 1))
-    zones = [z for z in world.zones if z.level == 0]
-    _wall_styles(world, 0, zones, world.zone_of[0], rng)
-    for z in zones:
+    _wall_style(world, 0, rng)
+    for z in (z for z in world.zones if z.level == 0):
         z.cells = [c for c in z.cells if not rock[c]]
 
 
@@ -1249,21 +1248,15 @@ def _cave_links(world: World, lv: int, zones: list[Zone], net: str,
     return links + spare[:1]
 
 
-def _wall_styles(world: World, lv: int, zones: list[Zone], owner: dict,
-                 rng: random.Random) -> None:
-    """The game has two kinds of cave wall (rock 1 and 2).  The original maps
-    mostly use one kind per map (two thirds kind 1, one third kind 2) and
-    occasionally mix them by cavern; the same happens here."""
+def _wall_style(world: World, lv: int, rng: random.Random) -> None:
+    """The game has two kinds of cave rock, 1 and 2, each with its own walls.
+    A map uses one of them, like nearly all original maps (two thirds kind 1):
+    where the two touch, the game paints a bare strip of ground between them."""
     rock = world.rock[lv]
-    main = 1 if rng.random() < 2 / 3 else 2
-    style = {z.index: main for z in zones}
-    if len(zones) >= 3 and rng.random() < 0.2:
-        other = 3 - main
-        for z in rng.sample(zones, max(1, len(zones) // 3)):
-            style[z.index] = other
+    kind = 1 if rng.random() < 2 / 3 else 2
     for c in world.cells:
         if rock[c]:
-            rock[c] = style.get(owner.get(c), main)
+            rock[c] = kind
 
 
 # ---------------------------------------------------------------------------

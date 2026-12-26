@@ -296,10 +296,17 @@ class messagebox:
         ttk.Label(box, text=text, wraplength=460, justify="left").pack(anchor="w", padx=20)
         row = ttk.Frame(box)
         row.pack(anchor="e", padx=20, pady=16)
-        first = ttk.Button(row, text=yes, style="Gold.TButton", command=lambda: close(True))
-        first.pack(side="left")
+        # The tick and the cross of the game's own messages.
+        cross, tick = (option[2] for option in app._yes_no())
+        frame, first = _new_button(row, yes, tick, font=_font(10), padx=16, pady=4,
+                                   command=lambda: close(True))
+        _paint_button(first, True)
+        frame.pack(side="left")
         if no:
-            ttk.Button(row, text=no, command=lambda: close(False)).pack(side="left", padx=(8, 0))
+            frame, other = _new_button(row, no, cross, font=_font(10), padx=16, pady=4,
+                                       command=lambda: close(False))
+            _paint_button(other, False)
+            frame.pack(side="left", padx=(8, 0))
         box.bind("<Return>", lambda e: close(True))
         box.bind("<Escape>", lambda e: close(False))
         box.protocol("WM_DELETE_WINDOW", lambda: close(False))
@@ -1400,7 +1407,7 @@ class App(tk.Tk):
             switch[0], ("yes", *no[1:]), ("no", *yes[1:])], command=self._on_heroes_change)
         Tip(row.winfo_children()[0], tr(self.language, "tavern_hint"))
         self._seg_field(box, tr(self.language, "blacksmith"), self.blacksmith, switch)
-        self._seg_field(box, tr(self.language, "pandora"), self.pandora, switch)
+        self._seg_field(box, tr(self.language, "pandora"), self.pandora, switch, guide="finds")
 
     def _build_missions(self, s):
         switch = [("random", tr(self.language, "random_adv")), *self._yes_no()]
@@ -1409,9 +1416,9 @@ class App(tk.Tk):
         from .guide import SIGNS
         box = Section(s, tr(self.language, "missions_section"))
         box.pack(fill="x", pady=(0, 10))
-        self._seg_field(box, tr(self.language, "quest_gates"), self.quest_gates, switch)
+        self._seg_field(box, tr(self.language, "quest_gates"), self.quest_gates, switch, guide="gates")
         self._seg_field(box, tr(self.language, "mission_huts"), self.mission_huts, switch,
-                        command=self._sync_huts)
+                        command=self._sync_huts, guide="huts")
         self.hut_rows = []
         for key, prefix, chosen in (("hut_kinds", "hut", self.hut_kinds),
                                     ("hut_rewards", "reward", self.hut_rewards)):
@@ -1420,18 +1427,15 @@ class App(tk.Tk):
                                       self.picture("png", *SIGNS[f"{prefix}_{k}"], 34)) for k in chosen],
                     wrap=4).pack(side="left", anchor="w")
             self.hut_rows.append(row)
-        row, holder = self._row(box)
-        ttk.Button(holder, text=tr(self.language, "guide_open"), command=self._open_guide).pack(side="left")
-        self.hut_rows.append(row)
         self._sync_huts()
 
-    def _open_guide(self):
-        from .guide import HutGuide
+    def _open_guide(self, kind: str = "huts"):
+        from .guide import HutGuide, TaskGuide
         old = getattr(self, "_guide", None)
         if old is not None and old.winfo_exists():
             old.destroy()
-        self._guide = HutGuide(self, {str(k): k for k in MONSTER_LEVELS}.get(
-            self.monster_strength.get(), 1.0))
+        self._guide = TaskGuide(self, kind) if kind != "huts" else HutGuide(
+            self, {str(k): k for k in MONSTER_LEVELS}.get(self.monster_strength.get(), 1.0))
 
     # -- pictures of the game ----------------------------------------------
     def pictures(self) -> Pictures | None:
@@ -1506,10 +1510,17 @@ class App(tk.Tk):
         holder.pack(side="left", fill="x", expand=True, anchor="w")
         return row, holder
 
-    def _seg_field(self, parent, label, variable, options, *, wrap=0, command=None, face=0):
+    def _seg_field(self, parent, label, variable, options, *, wrap=0, command=None, face=0, guide=""):
         row, holder = self._row(parent, label)
         Segmented(holder, variable, options, wrap=wrap, command=command, face=face,
                   small=True).pack(side="left", anchor="w")
+        if guide:                          # a scroll that tells what to expect
+            from .guide import RULES
+            frame, btn = _new_button(
+                holder, tr(self.language, f"guide_{guide}"), self.picture("png", RULES, None, 34),
+                font=_font(8), padx=7, pady=2, command=lambda: self._open_guide(guide))
+            _paint_button(btn, False)
+            frame.pack(side="left", padx=(8, 0))
         return row
 
     def _entry_field(self, parent, label, variable, width=34):
@@ -1520,8 +1531,10 @@ class App(tk.Tk):
     def _path_field(self, parent, label, variable, command):
         row, holder = self._row(parent, label)
         ttk.Entry(holder, textvariable=variable).pack(side="left", fill="x", expand=True)
-        ttk.Button(holder, text=tr(self.language, "browse"),
-                   command=command).pack(side="left", padx=(6, 0))
+        frame, btn = _new_button(holder, tr(self.language, "browse"), self._button_picture("find_army"),
+                                 font=_font(9), padx=10, pady=4, command=command)
+        _paint_button(btn, False)
+        frame.pack(side="left", padx=(6, 0))
 
     # -- dynamic player area ---------------------------------------------
     def _active_slots(self) -> list[int]:
@@ -1712,9 +1725,12 @@ class App(tk.Tk):
         self._sync_action_buttons()
         box = Section(parent, tr(self.language, "preview"))
         box.pack(fill="both", expand=True)
-        ttk.Checkbutton(box, text=tr(self.language, "hide_preview"),
-                        variable=self.hide_preview,
-                        command=self._on_hide_preview).pack(anchor="w", pady=(0, 6))
+        hiding = ttk.Frame(box)
+        hiding.pack(anchor="w", pady=(0, 6))
+        ttk.Label(hiding, text=tr(self.language, "hide_preview")).pack(side="left", padx=(0, 10))
+        hide = tk.StringVar(value="yes" if self.hide_preview.get() else "no")
+        Segmented(hiding, hide, self._yes_no(), small=True, command=lambda: (
+            self.hide_preview.set(hide.get() == "yes"), self._on_hide_preview())).pack(side="left")
         self.level_switch = Segmented(box, self.preview_level_var, [
             ("0", tr(self.language, "level_surface"), self._button_picture("surface")),
             ("1", tr(self.language, "level_underground"), self._button_picture("underground")),

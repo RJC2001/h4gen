@@ -811,8 +811,9 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 # home there: beasts live in caves and on rocks, never in a house.  Nobody
 # guards their own kind: a captive is the enemy, the rival or the opposite of
 # the guards (fire and water, heaven and hell, orcs and elves), or their catch,
-# and that is seen at once.  Guards are of the level of their captives or lower,
-# up to three levels, and then come in great numbers.  Guards may keep several
+# and that is seen at once.  The weaker keeps the stronger, up to three levels
+# above, and then comes in great numbers; equals only where they are a true pair,
+# like the elementals and the genies.  Guards may keep several
 # kinds, but every captive has one kind of guards on all huts together.  Nobody
 # is a guard and a captive in the same hut.  Some huts suit many guards and some
 # few: nobody is there to make up the number.
@@ -834,35 +835,34 @@ MISSION_HUTS = {
         ("fire elemental", "water elemental"),      # fire and water
         ("imp", "sprite"))),                        # small and winged, evil and good
     "farmhouse": dict(fights=(
-        ("bandit", "peasant"),                      # a raid on the farm
+        ("bandit", "unicorn"),                      # horse thieves and their loot
         ("halfling", "titan"))),                    # giant slayers and a giant
     "normalhouse": dict(fights=(
         ("elf", "troll"),                           # elves and trolls of the forest
         ("berserker", "wolf"))),                    # hunters and a wolf
     "house": dict(fights=(
-        ("squire", "skeleton"),                     # soldiers, living and dead
+        ("squire", "ghost"),                        # the living and a spectre
         ("pikeman", "goblin knight"),               # men against goblins
-        ("crossbowman", "elf"))),                   # crossbow against bow
+        ("crossbowman", "ogre mage"))),             # men against ogres
     "dillapidated house": dict(fights=(
         ("zombie", "pikeman"),                      # the dead and the living
         ("ghost", "monk"))),                        # a ghost and a priest
     "mansion": dict(fights=(
         ("vampire", "archangel"),                   # darkness and light
-        ("vampire", "crusader"),                    # a vampire and its hunter
-        ("champion", "bone dragon"))),              # a knight and a dragon
+        ("ghost", "crusader"))),                    # a haunted house and a holy knight
     "shop": dict(fights=(
         ("dwarf", "dragon golem"),                  # smiths and the golem they forged
         ("ballista", "catapult"))),                 # siege engines of two sides
     "cave": dict(fights=(
         ("troglodyte", "beholder"),                 # the blind and the all-seeing
         ("wolf", "satyr"),                          # a wolf in its den and a goat
-        ("black dragon", "faerie dragon"),          # dragons, a dark and a merry one
+        ("cerberus", "hydra"),                      # three heads and many heads
         ("black dragon", "mega dragon"))),          # rivals among the dragons
     "earthy": dict(fights=(
         ("centaur", "minotaur"),                    # half horse, half bull
-        ("orc", "dwarf"),                           # orcs and dwarves
+        ("orc", "elf"),                             # orcs and elves
         ("goblin knight", "champion"),              # riders, evil and good
-        ("nomad", "mummy"))),                       # people of the desert and its tombs
+        ("nomad", "nightmare"))),                   # riders and a horse from hell
     "bone": dict(fights=(
         ("skeleton", "squire"),                     # soldiers, dead and living
         ("cyclops", "gargantuan"))),                # two giants
@@ -870,10 +870,10 @@ MISSION_HUTS = {
         ("medusa", "naga"),                         # rival snake women
         ("gargoyle", "harpy"))),                    # wings, of stone and alive
     "sun_temple": dict(fights=(
-        ("archangel", "archdevil"),                 # heaven and hell
+        ("monk", "archdevil"),                      # heaven and hell
         ("monk", "vampire"),                        # a priest and a vampire
         ("crusader", "dark champion"),              # knights, of light and of darkness
-        ("crusader", "nightmare"))),                # a holy knight and a horse from hell
+        ("crusader", "bone dragon"))),              # a holy knight and a dead dragon
     "point of power": dict(fights=(
         ("mage", "evil sorceress"),                 # magic, good and evil
         ("genie", "efreet"),                        # spirits, of air and of fire
@@ -919,9 +919,9 @@ MISSION_HUT_TERRAINS = {
 # Guards of a mission are this many times as strong as what they keep, by how
 # many levels lower they are: the weakest against the strongest would otherwise
 # need thousands.
-MISSION_EDGE = {0: 1.8, 1: 1.7, 2: 1.6, 3: 1.5}
-MISSION_WEEKS = 4       # the smallest mission has no more guards than grow in so many weeks
-MISSION_LEAST = 1.2     # but they are always this many times as strong as what they keep
+MISSION_EDGE = {0: 2.4, 1: 2.3, 2: 2.2, 3: 2.0}
+MISSION_WEEKS = 5       # the smallest mission has no more guards than grow in so many weeks
+MISSION_LEAST = 1.5     # but they are always this many times as strong as what they keep
 # Chances of the four sizes, as in the banks of Heroes III.  There the largest
 # holds two and a half to five times the smallest, mostly three times.
 MISSION_CHANCE = (30, 30, 30, 10)

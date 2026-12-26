@@ -475,9 +475,6 @@ def _shipwreck(b, tmpl, sea: set):
     return None
 
 
-PEASANT_DWELLING = "creature generators.hovel"
-
-
 # Tasks of the other huts, as on the original maps, and how often each comes.
 MISSIONS = {"fight": 10, "creatures": 3, "tribute": 1, "goods": 2, "hunt": 3, "level": 1}
 
@@ -618,10 +615,8 @@ def mission_hut(b, tmpl, zone=None) -> bytes | None:
 def fight_hut(b, tmpl) -> bytes | None:
     """Guards inside who keep something."""
     rng, lang = b.rng, b.rc.language
-    # Nobody fights bandits for peasants who can be hired next door.
-    hired = any((p.model or "").lower() == PEASANT_DWELLING for p in b.occ.objects)
     fight = mission_guard_army(mission_hut_kind(tmpl.model), b.rc.monster_strength, rng,
-                               creature_stats(b), skip=("peasant",) if hired else ())
+                               creature_stats(b))
     if fight is None:
         return None
     army, prize, worth = fight
@@ -1495,7 +1490,7 @@ def more(b, zones, step: int = 8) -> int:
     return made
 
 
-# What columns stand beside in the original maps, and the grounds for gargoyles.
+# What columns stand beside in the original maps.
 FLANKED = ("creature_bank", "shrine", "school", "temple", "academy", "conservatory", "sanctuary",
            "arena", "coliseum", "teacher", "sphinx", "fountain", "garrison", "border_gate",
            "pandoras_box", "artifact", "random_artifact")
@@ -1522,8 +1517,8 @@ def columns(b) -> int:
         return 0
     spots = [p for p in occ.objects if p.access and p.type in FLANKED]
     rng.shuffle(spots)
-    wanted = max(1, round(len(w.cells) / 2500))
-    made, done = 0, []
+    wanted = int(len(w.cells) / 8000 + rng.random())      # a rare sight
+    made, done, used = 0, [], Counter()
 
     def free(lv, c):
         return (c in w.cell_set and w.is_open(lv, c) and c not in occ.used[lv]
@@ -1535,7 +1530,7 @@ def columns(b) -> int:
         s = b.k.shape(p.model)
         if made >= wanted:
             break
-        if any(l == lv and w.tile_distance((x, y), c) < 12 for *c, l in done):
+        if any(l == lv and w.tile_distance((x, y), c) < 25 for *c, l in done):
             continue
         pairs = front_pairs(x, y, s.width, s.height)
         rng.shuffle(pairs)
@@ -1543,7 +1538,8 @@ def columns(b) -> int:
         if pair is None:
             continue
         gloomy = w.terrain[lv][(x, y)][0] in (3, 4, 7, 8, 10, 15, 16)
-        t = kinds[rng.choice(("columns.3", "columns.4") if gloomy else ("columns.1", "columns.2"))]
+        # Plain ones, low and tall; on gloomy ground those with gargoyles as well.
+        t = kinds[varied(rng, sorted(kinds)[:4 if gloomy else 2], used)]
         for c in pair:
             raw = struct.pack("<iii", c[0], c[1], lv) + t.raw[12:]
             occ.objects.append(Placed(raw, "decorative", t.model, c[0], c[1], lv, None, [c], [c],
