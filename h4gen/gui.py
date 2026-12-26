@@ -400,7 +400,7 @@ class Segmented(ttk.Frame):
     """
 
     def __init__(self, master, variable, options, *, command=None,
-                 small: bool = False, wrap: int = 0, both: bool = False):
+                 small: bool = False, wrap: int = 0, both: bool = False, face: int = 0):
         super().__init__(master)
         self.variable = variable
         self.command = command
@@ -417,6 +417,8 @@ class Segmented(ttk.Frame):
                 padx=padx, pady=pady, command=lambda k=key: self._select(k))
             if image is not None and both:
                 btn.configure(image=image, compound="left", text=" " + text)
+            elif btn.pictured and face and key not in ("random", "auto"):
+                btn.configure(width=face + 4)    # as wide as the pictures of another row
             self._buttons[key] = btn
             cells.append(frame)
         if all(btn.pictured for btn in self._buttons.values()):
@@ -1146,15 +1148,16 @@ class App(tk.Tk):
         # ---- map ---------------------------------------------------------
         box = Section(s, tr(self.language, "map_section"))
         box.pack(fill="x", pady=(0, 10))
-        self._seg_field(box, tr(self.language, "map_size"), self.size, [
-            ("random", tr(self.language, "random_m"))] + [
-            (k, self._size_label(k), self.picture("png", "layers.icons.map_size.h4d", layer, 40))
-            for k, layer in zip(SIZES, ("small", "medium", "large", "x_large"))], wrap=5)
+        sizes = [(k, self._size_label(k), self.picture("png", "layers.icons.map_size.h4d", layer, 40))
+                 for k, layer in zip(SIZES, ("small", "medium", "large", "x_large"))]
+        self._seg_field(box, tr(self.language, "map_size"), self.size,
+                        [("random", tr(self.language, "random_m")), *sizes], wrap=5)
         self._seg_field(box, tr(self.language, "underground"), self.underground, [
             ("random", tr(self.language, "random_n")),
             *((key, tr(self.language, f"underground_{key}"),
                self.picture("png", f"layers.button.{layer}.h4d", "released", 36))
-              for key, layer in (("no", "surface"), ("yes", "underground")))])
+              for key, layer in (("no", "surface"), ("yes", "underground")))],
+            face=max(image.width() if image else 0 for *_, image in sizes))
         self._seg_field(box, tr(self.language, "water"), self.water,
                         [(k, self._water_label(k)) for k in WATER_MODES],
                         wrap=5, command=self._sync_water_state)
@@ -1486,9 +1489,9 @@ class App(tk.Tk):
         holder.pack(side="left", fill="x", expand=True, anchor="w")
         return row, holder
 
-    def _seg_field(self, parent, label, variable, options, *, wrap=0, command=None):
+    def _seg_field(self, parent, label, variable, options, *, wrap=0, command=None, face=0):
         row, holder = self._row(parent, label)
-        Segmented(holder, variable, options, wrap=wrap, command=command,
+        Segmented(holder, variable, options, wrap=wrap, command=command, face=face,
                   small=True).pack(side="left", anchor="w")
         return row
 
