@@ -29,9 +29,46 @@ def visual_to_storage(u: float, v: float, size: int) -> tuple[float, float]:
     return c + (b - a) / 2.0, c + (b + a) / 2.0
 
 
+def _circle(count: int, start: float, radius: float) -> list[tuple[float, float]]:
+    """Equal steps round the middle, clockwise from ``start`` degrees (0 is up)."""
+    turns = [math.radians(start + 360.0 * i / count) for i in range(count)]
+    return [(0.5 + radius * math.sin(a), 0.5 - radius * math.cos(a)) for a in turns]
+
+
+# Starts on the sides of a square: ``(across, down)`` from its middle, 1 is a side.
+_FRAME = {
+    3: ((0, -1), (1, 1), (-1, 1)),
+    4: ((-1, -1), (1, -1), (1, 1), (-1, 1)),
+    5: ((0, -1), (1, -0.3), (0.65, 1), (-0.65, 1), (-1, -0.3)),
+    6: ((-1, -1), (1, -1), (1, 0), (1, 1), (-1, 1), (-1, 0)),
+}
+
+
+def _square(count: int, half: float, turned: bool = False) -> list[tuple[float, float]]:
+    """Starts on the sides of a square; ``turned`` stands on its head, or on
+    its side with six."""
+    spots = _FRAME[count]
+    if turned:
+        spots = [(y, x) if count == 6 else (x, -y) for x, y in spots]
+    return [(0.5 + half * x, 0.5 + half * y) for x, y in spots]
+
+
+# Two players face each other: ``(across, down)`` from the middle to the first.
+_DUELS = {
+    "diamond": (-0.19, 0), "plus": (-0.30, 0), "edges": (-0.42, 0),
+    "circle": (-0.19, -0.19), "corners": (-0.31, -0.31), "cross": (-0.41, -0.41),
+    "square": (0.23, -0.23), "pairs": (0.32, -0.32), "ring": (0.40, -0.40),
+    "star": (0, -0.21), "lines": (0, -0.31), "clock": (0, -0.41),
+}
+
+
 def visual_anchors(template: str, count: int,
                    rng: random.Random) -> list[tuple[float, float]]:
-    """Return ``count`` desired start positions in visual square coordinates."""
+    """Return ``count`` desired start positions in visual square coordinates.
+
+    Every template but the scattered one is a regular figure with any number of
+    players: one half of the map mirrors the other.
+    """
     if count <= 0:
         return []
     if template == "scattered":
@@ -47,100 +84,55 @@ def visual_anchors(template: str, count: int,
                     best, best_d = p, d
             points.append(best)
         return points
-    if template == "symmetric_random":
-        base = max(1, (count + 1) // 2)
-        points = [(rng.uniform(0.18, 0.82), rng.uniform(0.18, 0.82))
-                  for _ in range(base)]
-        for i in range(count - len(points)):
-            x, y = points[i % base]
-            points.append((1.0 - x, 1.0 - y))
-        return points[:count]
-    def ring_points(offset: float, ring: float) -> list[tuple[float, float]]:
-        out = []
-        for i in range(count):
-            angle = offset + 2.0 * math.pi * i / count
-            ux, uy = math.cos(angle), math.sin(angle)
-            scale = ring / max(abs(ux), abs(uy), 1e-6)
-            out.append((0.5 + ux * scale, 0.5 + uy * scale))
-        return out
-
-    if template == "corners":
-        return ring_points(math.pi / 4, 0.33)
-    if template == "plus":
-        return ring_points(0.0, 0.30)
-    if template == "circle":
-        return ring_points(math.pi / 8, 0.26)
+    if count == 1:
+        return [(0.5, 0.2)]
+    if count == 2:
+        x, y = _DUELS.get(template, _DUELS["corners"])
+        return [(0.5 + x, 0.5 + y), (0.5 - x, 0.5 - y)]
+    flat = 180.0 / count                   # a side on top instead of a corner
     if template == "diamond":
-        return ring_points(0.0, 0.19)
-    if template == "diagonals":
-        # A narrow X: two diagonal lanes crossing near the middle.
-        return ring_points(math.pi / 4, 0.19)
-    if template == "cross":
-        # A broad X reaching towards the corners.
-        return ring_points(math.pi / 4, 0.41)
+        return _circle(count, 0, 0.20)
+    if template == "circle":
+        return _circle(count, flat, 0.28)
+    if template == "plus":
+        return _circle(count, 0, 0.32)
     if template == "edges":
-        return ring_points(0.0, 0.43)
+        return _circle(count, 0, 0.43)
     if template == "ring":
-        return ring_points(math.pi / 8, 0.42)
-    if template == "star":
-        points = []
-        for i in range(count):
-            angle = -math.pi / 2 + 2.0 * math.pi * i / max(count, 1)
-            radius = 0.42 if i % 2 == 0 else 0.16
-            ux, uy = math.cos(angle), math.sin(angle)
-            scale = radius / max(abs(ux), abs(uy), 1e-6)
-            points.append((0.5 + ux * scale, 0.5 + uy * scale))
-        return points
+        if count == 4:                     # two on the left, two on the right
+            return [(0.10, 0.36), (0.90, 0.36), (0.90, 0.64), (0.10, 0.64)]
+        return _circle(count, flat, 0.43)
     if template == "square":
-        points = []
-        for i in range(count):
-            t = (i / max(count, 1)) * 4.0
-            side = int(t) % 4
-            f = t - int(t)
-            a, b = 0.24, 0.76
-            if side == 0:
-                points.append((a + (b - a) * f, a))
-            elif side == 1:
-                points.append((b, a + (b - a) * f))
-            elif side == 2:
-                points.append((b - (b - a) * f, b))
-            else:
-                points.append((a, b - (b - a) * f))
-        return points
+        return _square(count, 0.26, turned=True)
+    if template == "cross":
+        return _square(count, 0.41)
+    if template == "star":
+        if count % 2:                      # lying on its side
+            return _circle(count, 90, 0.36)
+        # Points far out and close in by turns.
+        far, near = _circle(count // 2, 0, 0.42), _circle(count // 2, 360.0 / count, 0.18)
+        return [p for pair in zip(far, near) for p in pair]
     if template == "lines":
         # Two facing lines: players alternate between the top and bottom edge.
-        top = (count + 1) // 2
-        bottom = count - top
         points = []
-        for i in range(count):
-            row, k = (0, i // 2) if i % 2 == 0 else (1, i // 2)
-            n = top if row == 0 else bottom
-            u = 0.5 if n == 1 else 0.2 + 0.6 * k / (n - 1)
-            if row == 1:
-                u = 1.0 - u
-            points.append((u, 0.17 if row == 0 else 0.83))
-        return points
+        for row, n in enumerate(((count + 1) // 2, count // 2)):
+            wide = 0.6 if n > 2 else 0.4
+            points.append([(0.5 + (wide * k / (n - 1) - wide / 2 if n > 1 else 0), (0.15, 0.85)[row])
+                           for k in range(n)])
+        return [points[i % 2][i // 2] for i in range(count)]
     if template == "pairs":
         # Neighbours in pairs around the map, every start equally far from
-        # the centre; good for two-player teams.
+        # the centre; good for two-player teams.  An odd one is at the top.
         groups = (count + 1) // 2
-        points = []
-        for i in range(count):
-            g, side = divmod(i, 2)
-            angle = -math.pi / 2 + 2.0 * math.pi * g / max(groups, 1)
-            if count > 1 and not (count % 2 and g == groups - 1):
-                angle += -0.32 if side == 0 else 0.32
-            ux, uy = math.cos(angle), math.sin(angle)
-            points.append((0.5 + ux * 0.36, 0.5 + uy * 0.36))
-        return points
+        first = 360.0 / groups if count % 2 else 0
+        points = [p for g in range(count // 2) for side in (-18, 18)
+                  for p in _circle(1, first + 360.0 * g / groups + side, 0.38)]
+        return points + (_circle(1, 0, 0.38) if count % 2 else [])
     if template == "clock":
-        # Six clock positions, starting at noon and going clockwise.
-        positions = [(0.5, 0.12), (0.83, 0.31), (0.83, 0.69),
-                     (0.5, 0.88), (0.17, 0.69), (0.17, 0.31)]
-        step = max(1, 6 // max(count, 1))
-        return [positions[(i * step) % 6] for i in range(count)]
-    # random and unknown values
-    return ring_points(math.pi / 4, 0.28)
+        # The hours of a clock: twelve, two, four, six, eight and ten.
+        hours = {3: (12, 4, 8), 4: (2, 4, 8, 10), 5: (12, 2, 4, 8, 10)}.get(count, (12, 2, 4, 6, 8, 10))
+        return [_circle(1, 30.0 * h, 0.38)[0] for h in hours]
+    return _square(count, 0.33)            # corners, random and unknown values
 
 
 def _nearest_land(grid: TerrainMap, x: float, y: float,

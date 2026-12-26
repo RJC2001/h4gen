@@ -929,7 +929,7 @@ def _merge_fragments(world: World, zones: list[Zone], level: int, min_cells: int
 
 
 def _choose_cores(world: World, zones: list[Zone], level: int) -> None:
-    """The cell of each zone that is deepest inside its land area."""
+    """The heart of each zone: deep inside its land, near its centre."""
     for z in zones:
         if not z.cells:
             continue
@@ -947,10 +947,12 @@ def _choose_cores(world: World, zones: list[Zone], level: int) -> None:
                 if n in cellset and n not in dist:
                     dist[n] = dist[c] + 1
                     q.append(n)
+        # Room for a town, and then rather where the layout wants the zone
+        # than a few steps deeper inside.
         cu, cv = z.center
-        z.core = max(z.cells, key=lambda c: (min(dist.get(c, 0), 9),
-                                             -math.hypot(world.visual[c][0] - cu,
-                                                         world.visual[c][1] - cv)))
+        z.core = max(z.cells, key=lambda c: (
+            min(dist.get(c, 0), 5),
+            min(dist.get(c, 0), 9) - 14 * math.hypot(world.visual[c][0] - cu, world.visual[c][1] - cv)))
 
 
 def closed_homes(world: World, zones: list[Zone], rng: random.Random) -> dict[int, int]:

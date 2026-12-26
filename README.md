@@ -51,7 +51,8 @@ informacji*, a potem *Uruchom mimo to*.
   and options give the same map in the same version of h4gen. The player must enter both a map title and a file
   name; neither is filled in automatically.
 - Visual gallery of start layouts: Random (a random template, shown as dice),
-  and templates A–M (M puts the towns at random positions), with square
+  and templates A–M (regular figures for any number of players; M puts the towns
+  at random positions), with square
   thumbnails in the style of the game minimap that follow the chosen player
   and town counts.
 - Almost every setting is a three-state choice: off, on or random (heroes,

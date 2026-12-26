@@ -615,8 +615,10 @@ def mission_hut(b, tmpl, zone=None) -> bytes | None:
 def fight_hut(b, tmpl) -> bytes | None:
     """Guards inside who keep something."""
     rng, lang = b.rng, b.rc.language
+    # Nobody fights bandits for peasants who can be hired next door.
+    hired = any((p.model or "").lower() == "creature generators.hovel" for p in b.occ.objects)
     fight = mission_guard_army(mission_hut_kind(tmpl.model), b.rc.monster_strength, rng,
-                               creature_stats(b))
+                               creature_stats(b), skip=("peasant",) if hired else ())
     if fight is None:
         return None
     army, prize, worth = fight

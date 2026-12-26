@@ -1517,7 +1517,7 @@ class App(tk.Tk):
         if guide:                          # a scroll that tells what to expect
             from .guide import RULES
             frame, btn = _new_button(
-                holder, tr(self.language, f"guide_{guide}"), self.picture("png", RULES, None, 34),
+                holder, tr(self.language, f"guide_{guide}"), self.picture("png", RULES, None, SIGN),
                 font=_font(8), padx=7, pady=2, command=lambda: self._open_guide(guide))
             _paint_button(btn, False)
             frame.pack(side="left", padx=(8, 0))
