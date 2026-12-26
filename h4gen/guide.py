@@ -48,30 +48,42 @@ SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch,
     ("reward_artifact", "chaos", "conjuration"),
     ("reward_experience", "nature", "meditation"),
     ("reward_level", "life", "life"),
-    ("reward_bonus", "combat", "toughness"),
+    ("reward_attack", "tactics", "offense"),
+    ("reward_defence", "tactics", "defense"),
     ("reward_magic", "order", "mind"),
+    ("reward_choice", "scouting", "stealth"),
+    ("box_bonus", "combat", "toughness"),
+    ("passage_quest", "life", "healing"),
+    ("passage_key", "order", "charm"),
+    ("passage_garrison", "combat", "resistance"),
+    ("passage_dreams", "nature", "summoning"),
+    ("gate_wealth", "life", "spirit"),
+    ("gate_stores", "nature", "herbalism"),
 )}
 RULES = "adv_object.artifacts.tomes-books-manuals.parchment.h4d"     # lies open among the huts
+# Signs of the tasks of the gates and of what the boxes hold.
+GATE_SIGNS = {"toll": "hut_tribute", "wealth": "gate_wealth", "goods": "hut_goods", "stores": "gate_stores",
+              "level": "hut_level", "hunt": "hut_hunt"}
+BOX_SIGNS = {"gold": "reward_gold", "goods": "reward_resources", "exp": "reward_experience",
+             "troops": "reward_units", "artifact": "reward_artifact", "bonus": "box_bonus",
+             "choice": "reward_choice", "ambush": "hut_fight"}
 # The windows of the gates and the finds: ``{kind: ((heading, ((picture, text key), ...)), ...)}``.
 # A picture is a sign of the huts or ``(entry, layer)``.
 TASKS = {
     "gates": (
         ("ways", ((("adv_object.miscellaneous.toll gate.h4d", None), "way_gate"),
                   (("adv_object.miscellaneous.quest guard.h4d", None), "way_guard"),
+                  (("adv_object.borderguard-bordergate.b gate teal.h4d", None), "way_password"),
+                  (("adv_object.borderguard-bordergate.b guard teal.h4d", None), "way_border"),
+                  (("adv_object.miscellaneous.garrison.h4d", None), "way_garrison"),
                   (("adv_object.power ups.sphinx.h4d", None), "way_dreams"))),
-        ("tasks", (("hut_tribute", "task_toll"), ("reward_gold", "task_wealth"), ("hut_goods", "task_goods"),
-                   ("hut_level", "task_level"), ("hut_hunt", "task_hunt"))),
-        ("always", ((("adv_object.borderguard-bordergate.b gate teal.h4d", None), "way_password"),
-                    (("adv_object.miscellaneous.garrison.h4d", None), "way_garrison")))),
+        ("tasks", tuple((sign, f"task_{task}") for task, sign in GATE_SIGNS.items()))),
     "finds": (
-        ("box", ((("adv_object.resources.pandoras box.h4d", None), "find_box"),)),
-        ("box_holds", (("reward_gold", "box_gold"), ("reward_resources", "box_goods"),
-                       ("reward_experience", "box_exp"), ("reward_units", "box_units"),
-                       ("reward_artifact", "box_artifact"), ("reward_bonus", "box_bonus"),
-                       ("hut_shop", "box_choice"), ("hut_fight", "box_ambush"))),
-        ("spot", ((("layers.button.find_army.h4d", "released"), "find_spot"),)),
+        ("ways", ((("adv_object.resources.pandoras box.h4d", None), "find_box"),
+                  (("layers.button.find_army.h4d", "released"), "find_spot"))),
+        ("box_holds", tuple((sign, f"box_{kind}") for kind, sign in BOX_SIGNS.items())),
         ("spot_holds", (("reward_gold", "spot_gold"), ("reward_resources", "spot_goods"),
-                        ("reward_experience", "spot_exp"), ("reward_units", "spot_units"),
+                        ("reward_units", "spot_units"),
                         ("reward_artifact", "spot_artifact")))),
 }
 MATERIALS = ("gold", "wood", "ore", "crystal", "sulfur", "mercury", "gems")

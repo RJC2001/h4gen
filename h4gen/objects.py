@@ -785,7 +785,7 @@ def task_visit(var: str, condition: bytes, price: list[bytes], rewards: list[byt
 HERO_BONUS = {"inc_max_hp": (10, 20, 30), "inc_damage": (10, 20, 30), "inc_max_mana": (20, 30, 50),
               "inc_level": (1, 2, 3)}
 # The rewards that only a hero can take, and the commands behind each.
-HERO_REWARDS = {"bonus": ("inc_damage", "inc_max_hp"), "magic": ("inc_max_mana",), "level": ("inc_level",)}
+HERO_REWARDS = {"attack": ("inc_damage",), "defence": ("inc_max_hp",), "magic": ("inc_max_mana",), "level": ("inc_level",)}
 
 
 def hero_bonus(reward: str, value: int, rng: random.Random) -> tuple[str, int]:
@@ -862,7 +862,7 @@ MISSION_HUTS = {
         ("berserker", "wolf"))),                    # hunters and a wolf
     "house": dict(fights=(
         ("peasant", "vampire"),                     # villagers with pitchforks and a vampire
-        ("crossbowman", "harpy"))),                 # archers and what they shot down
+        ("crossbowman", "unicorn"))),               # hunters and the beast of the tales
     "dillapidated house": dict(fights=(
         ("zombie", "pikeman"),                      # the dead and the living
         ("ghost", "monk"))),                        # a ghost and a priest
@@ -885,15 +885,15 @@ MISSION_HUTS = {
     "evil temple": dict(fights=(
         ("goblin knight", "champion"),              # knights, black and shining
         ("medusa", "naga"),                         # rival snake women
-        ("mummy", "nomad"))),                       # the dead of the tombs and people of the desert
+        ("mummy", "minotaur"))),                    # the dead of the tombs and the beast of the maze
     "sun_temple": dict(fights=(
         ("monk", "archdevil"),                      # heaven and hell
-        ("crusader", "dark champion"))),            # knights, of light and of darkness
+        ("crusader", "dark champion"),              # knights, of light and of darkness
+        ("titan", "black dragon"))),                # age-old enemies
     "point of power": dict(fights=(
         ("mage", "evil sorceress"),                 # magic, good and evil
         ("genie", "efreet"),                        # spirits, of air and of fire
-        ("air elemental", "earth elemental"),       # wind and stone
-        ("titan", "black dragon"))),                # age-old enemies
+        ("air elemental", "earth elemental"))),     # wind and stone
     "houseboat": dict(fights=(
         ("pirate", "mermaid"),                      # a catch at sea
         ("water elemental", "sea monster"))),       # the deep

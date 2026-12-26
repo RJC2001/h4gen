@@ -85,6 +85,16 @@ def quest_barrier_texts(language: str, kind: str, amount: int = 0, what: int = 0
                  f"The guards are building a fort and need {amount} {goods}.",
                  "The guards are still waiting for the delivery.",
                  f"Hand over {amount} {goods} and pass?"))
+    if kind == "stores":               # and into the stores
+        have = cost_text(language, {what: amount})
+        return (("Brama kupców", f"Wróć, mając: {have}.",
+                 f"Przejdzie tylko ten, kto ma w zapasach: {have}. Nikt mu ich nie odbierze.",
+                 "Twoje zapasy są zbyt małe, by tędy przejść.",
+                 "Strażnicy uznają twoje zapasy. Przejść?") if pl else
+                ("Gate of the merchants", f"Come back owning {have}.",
+                 f"Only those who own {have} may pass. Nobody will take it from them.",
+                 "Your stores are too small to pass here.",
+                 "The guards respect your stores. Pass?"))
     if kind == "level":
         return (("Próba doświadczenia", f"Wróć z bohaterem {amount} poziomu.",
                  f"Przejdzie tylko bohater, który osiągnął {amount} poziom.",
@@ -173,28 +183,23 @@ def find_texts(language: str) -> dict:
     if language == "pl":
         return {
             "box": "Otwierasz puszkę Pandory.",
-            "choice": "W puszce Pandory jest {gold} sztuk złota albo {exp} punktów doświadczenia. "
-                      "Zabrać złoto?",
             "ambush": "Otwierasz puszkę Pandory. Ze środka wyskakują strażnicy!",
             "won": "Strażnicy z puszki pokonani.",
             "spot": {"gold": "Pod kamieniem leży zakopana sakiewka.",
                      "goods": "Wdzięczny wędrowiec dzieli się z tobą zapasami.",
                      "artifact": "W zaroślach znajdujesz porzucony wóz kupca.",
-                     "troops": "Napotkani wędrowcy chcą walczyć u twego boku.",
-                     "exp": "Stary weteran opowiada o swoich bitwach."},
+                     "troops": "Napotkani wędrowcy chcą walczyć u twego boku."},
             "sea": "Fale wyrzuciły tu skrzynię.",
             "band": "Banda grasująca w okolicy została rozbita.",
         }
     return {
         "box": "You open Pandora's box.",
-        "choice": "Pandora's box holds {gold} gold or {exp} experience. Take the gold?",
         "ambush": "You open Pandora's box. Guards leap out!",
         "won": "The guards of the box are beaten.",
         "spot": {"gold": "A buried purse lies under a stone.",
                  "goods": "A grateful traveller shares supplies with you.",
                  "artifact": "You find a merchant's abandoned cart in the bushes.",
-                 "troops": "Wanderers you meet want to fight by your side.",
-                 "exp": "An old veteran tells of past battles."},
+                 "troops": "Wanderers you meet want to fight by your side."},
         "sea": "The waves have brought a crate here.",
         "band": "The band roaming nearby has been broken.",
     }
@@ -240,6 +245,12 @@ def mission_texts(language: str, guard: str, count: int) -> dict:
             "offer": f"Guards inside: {guard} ({count}). Fight them?",
             "won": "The guards are defeated.",
             "empty": "Nobody is inside. The guards have been defeated."}
+
+
+def choice_text(language: str, lead: str, gold: int, exp: int) -> str:
+    return (f"{lead} Do wyboru: {gold} sztuk złota albo {exp} punktów doświadczenia. Zabrać złoto?"
+            if language == "pl" else
+            f"{lead} Yours to choose: {gold} gold or {exp} experience. Take the gold?").strip()
 
 
 def gain_text(language: str, lead: str, what: str) -> str:

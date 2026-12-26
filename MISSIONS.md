@@ -30,16 +30,16 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 | Obsydianowa skała | wulkany, ziemia, trudny teren, podziemia | Ifrit, Żywiołak ognia, Chochlik | Dżinn, Żywiołak wody, Rusałka |
 | Gospodarstwo | trawa, ziemia | Bandyta, Niziołek | Chłop, Tytan |
 | Leśniczówka | trawa, pustynia, ziemia | Elf, Berserker | Troll, Wilk |
-| Chałupa | trawa, pustynia, ziemia | Chłop, Kusznik | Wampir, Harpia |
+| Chałupa | trawa, pustynia, ziemia | Chłop, Kusznik | Wampir, Jednorożec |
 | Rudera | trawa, trudny teren, ziemia | Zombie, Duch | Pikinier, Mnich |
 | Dwór | trawa, ziemia | Wampir, Gargulec | Anioł, Krzyżowiec |
 | Warsztat | trawa, trudny teren, ziemia | Krasnolud, Balista | Smoczy golem, Katapulta |
 | Jaskinia | trudny teren, ziemia, wulkany, podziemia | Wilk, Cyklop, Czarny smok | Satyr, Gargantuan, Demosmok |
 | Lepianka | ziemia, trawa, pustynia | Ork, Ogrzy mag | Cyklop, Czarodziejski smok |
 | Kościane leże | wulkany, ziemia, podziemia | Kościany smok, Jadowity pomiot | Dziki zębacz, Hydra |
-| Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Gobliński rycerz, Meduza, Mumia | Czempion, Naga, Nomad |
-| Świątynia słońca | pustynia, trudny teren | Mnich, Krzyżowiec | Diabeł, Mroczny czempion |
-| Wieża maga | każdy teren | Mag, Dżinn, Żywiołak powietrza, Tytan | Zła czarownica, Ifrit, Żywiołak ziemi, Czarny smok |
+| Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Gobliński rycerz, Meduza, Mumia | Czempion, Naga, Minotaur |
+| Świątynia słońca | pustynia, trudny teren | Mnich, Krzyżowiec, Tytan | Diabeł, Mroczny czempion, Czarny smok |
+| Wieża maga | każdy teren | Mag, Dżinn, Żywiołak powietrza | Zła czarownica, Ifrit, Żywiołak ziemi |
 | Dom na wodzie | morze | Pirat, Żywiołak wody | Syrena, Potwór morski |
 
 ## Rodzaje misji
@@ -63,14 +63,15 @@ Każdą misję można wykonać raz.
 
 ### Nagrody za zadania
 
-Dotyczą wszystkich misji poza walką w chacie. Każda ma równą szansę (1 na 8):
+Dotyczą wszystkich misji poza walką w chacie. Każda ma równą szansę (1 na 10):
 
 - **Istoty** 3 lub 4 poziomu, których pilnują w tej chacie, trzy razy częściej te spoza zamków. Nie ma ich w chatach ze słabszymi więźniami.
 - **Artefakt**: główny, a przy misji wartej co najmniej 16000 złota relikt.
 - **Złoto**: 8000–40000 (nie ma go, gdy chata sama chce złota).
 - **Surowce**: jeden rodzaj o tej samej wartości, 20–135 sztuk (nie ma ich, gdy chata sama chce surowca).
 - **Doświadczenie**: 8000–25000.
-- **Awans bohatera**, **atak lub obrona** albo **punkty magii**: patrz niżej.
+- **Awans bohatera**, **atak**, **obrona** albo **punkty magii**: patrz niżej.
+- **Wybór**: złoto jak wyżej albo trzy czwarte tej liczby w doświadczeniu (nie ma go, gdy chata sama chce złota).
 
 Nagroda jest warta więcej niż to, co oddajesz: dwa razy tyle co istoty i o jedną czwartą więcej niż złoto, a zawsze co najmniej 8000 złota.
 
@@ -97,14 +98,16 @@ Przebieg jest zawsze taki sam:
 
 | Nagroda | Szansa | Ile |
 |---|---|---|
-| Istoty | 1 na 8 | istoty z tej samej pary, tabele niżej |
-| Artefakt | 1 na 8 | pomniejszy, przy strażnikach wartych ponad 2000 doświadczenia główny, a ponad 8000 relikt |
-| Złoto | 1 na 8 | 5000–40000 |
-| Surowce | 1 na 8 | jeden rodzaj o wartości takiej jak złoto, 10–135 sztuk |
-| Doświadczenie | 1 na 8 | 2000–25000, mniej więcej tyle, ile są warci strażnicy, a co najmniej 2000, 3000, 4000 albo 6000 zależnie od wielkości; armia bez bohatera dostaje 3000 złota |
-| Awans bohatera | 1 na 8 | jak wyżej; armia bez bohatera dostaje 3000 złota |
-| Atak lub obrona | 1 na 8 | jak wyżej; armia bez bohatera dostaje 3000 złota |
-| Punkty magii | 1 na 8 | jak wyżej; armia bez bohatera dostaje 3000 złota |
+| Istoty | 1 na 10 | istoty z tej samej pary, tabele niżej |
+| Artefakt | 1 na 10 | pomniejszy, przy strażnikach wartych ponad 2000 doświadczenia główny, a ponad 8000 relikt |
+| Złoto | 1 na 10 | 5000–40000 |
+| Surowce | 1 na 10 | jeden rodzaj o wartości takiej jak złoto, 10–135 sztuk |
+| Doświadczenie | 1 na 10 | 2000–25000, mniej więcej tyle, ile są warci strażnicy, a co najmniej 2000, 3000, 4000 albo 6000 zależnie od wielkości; armia bez bohatera dostaje 3000 złota |
+| Awans bohatera | 1 na 10 | jak wyżej; armia bez bohatera dostaje 3000 złota |
+| Atak | 1 na 10 | jak wyżej; armia bez bohatera dostaje 3000 złota |
+| Obrona | 1 na 10 | jak wyżej; armia bez bohatera dostaje 3000 złota |
+| Punkty magii | 1 na 10 | jak wyżej; armia bez bohatera dostaje 3000 złota |
+| Wybór | 1 na 10 | 5000–40000 złota albo trzy czwarte tej liczby w doświadczeniu, najwyżej 20000; armia bez bohatera dostaje złoto |
 
 ### Wielkość misji
 
@@ -114,7 +117,7 @@ Są cztery wielkości z szansą 30%, 30%, 30% i 10%, jak w skarbcach istot w Her
 Czarującym liczy się co najmniej tyle, ile wojownikom dającym tyle samo doświadczenia. Zdolności
 specjalne, takie jak podwójny cios, nie są wliczone.
 
-- Chata ma od jednej do czterech par: tyle, ilu strażników do niej pasuje. Nagrody **pogrubione** w tabelach to
+- Chata ma od jednej do trzech par: tyle, ilu strażników do niej pasuje. Nagrody **pogrubione** w tabelach to
   istoty, których nie ma w żadnym zamku. Gdy w chacie są różne, para z istotą z zamku wypada trzy razy rzadziej.
 - Każdej istoty pilnuje tylko jeden rodzaj strażników, ale strażnik może pilnować kilku: żywiołak wody trzyma
   żywiołaki ognia i potwory morskie. Każda para jest tylko w jednej chacie.
@@ -190,7 +193,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
 | Chłop | Wampir | wieśniacy z widłami i wampir | 137 → 2, 205 → 3, 274 → 4, 410 → 6 | 2000–6000 | 5000–15000 |
-| Kusznik | Harpia | łucznicy i zestrzelony łup | 50 → 8, 75 → 12, 100 → 16, 149 → 24 | 2000–6000 | 5000–15000 |
+| Kusznik | Jednorożec | łowcy i zwierz z baśni | 80 → 4, 120 → 6, 160 → 8, 240 → 12 | 2000–6000 | 5000–15000 |
 
 #### Rudera
 
@@ -241,7 +244,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 |---|---|---|---|---|---|
 | Gobliński rycerz | Czempion | rycerze: czarny i lśniący | 13 → 4, 20 → 6, 26 → 8, 39 → 12 | 2000–6100 | 5000–15500 |
 | Meduza | Naga | rywalki: kobiety-węże | 30 → 4, 45 → 6, 60 → 8, 90 → 12 | 2000–6000 | 5000–15000 |
-| Mumia | Nomad | umarli z grobowców i ludzie pustyni | 18 → 6, 27 → 9, 36 → 12, 53 → 18 | 2000–6000 | 5000–15000 |
+| Mumia | Minotaur | umarli z grobowców i bestia z labiryntu | 18 → 6, 27 → 9, 36 → 12, 53 → 18 | 2000–6000 | 5000–15000 |
 
 #### Świątynia słońca
 
@@ -249,6 +252,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 |---|---|---|---|---|---|
 | Mnich | Diabeł | niebo i piekło | 24 → 2, 35 → 3, 47 → 4, 70 → 6 | 2600–7500 | 6500–18500 |
 | Krzyżowiec | **Mroczny czempion** | rycerze: światła i ciemności | 25 → 2, 38 → 3, 50 → 4, 75 → 6 | 3100–9300 | 8000–23000 |
+| Tytan | Czarny smok | odwieczni wrogowie | 10 → 2, 15 → 3, 20 → 4, 29 → 6 | 6200–17900 | 15500–40000 |
 
 #### Wieża maga
 
@@ -257,7 +261,6 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 | Mag | **Zła czarownica** | magia dobra i zła | 57 → 2, 85 → 3, 113 → 4, 169 → 6 | 2200–6400 | 5500–16000 |
 | Dżinn | Ifrit | duchy: powietrza i ognia | 14 → 4, 21 → 6, 28 → 8, 41 → 12 | 2000–6000 | 5000–15000 |
 | Żywiołak powietrza | **Żywiołak ziemi** | wiatr i kamień | 19 → 6, 28 → 9, 38 → 12, 56 → 18 | 2000–6000 | 5000–15000 |
-| Tytan | Czarny smok | odwieczni wrogowie | 10 → 2, 15 → 3, 20 → 4, 29 → 6 | 6200–17900 | 15500–40000 |
 
 #### Dom na wodzie
 
@@ -282,7 +285,7 @@ Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Czarny smok | 1 | 8800–10400 sztuk złota i 4 siarki | 8 dni | Jaskinia |
 | Kościany smok | 2 | 8800–10400 sztuk złota i 4 kryształów | 7 dni | Kościane leże |
 | Ptak gromu | 3 | 5950–7025 sztuk złota i 6 rtęci | 7 dni | Skalna pustelnia |
-| Tytan | 2 | 8800–10400 sztuk złota i 4 klejnotów | 7 dni | Wieża maga |
+| Tytan | 2 | 8800–10400 sztuk złota i 4 klejnotów | 7 dni | Świątynia słońca |
 | Cyklop | 3 | 2475–2925 sztuk złota | 7 dni | Jaskinia |
 | Dżinn | 6 | 3625–4300 sztuk złota | 7 dni | Wieża maga |
 | Gobliński rycerz | 4 | 4400–5200 sztuk złota | 7 dni | Mroczna świątynia |

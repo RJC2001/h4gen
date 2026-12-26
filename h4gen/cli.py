@@ -14,9 +14,12 @@ from .config import (
     DECORATION_LEVELS,
     GENERATOR_MODES,
     GenerationConfig,
+    BOX_KINDS,
+    GATE_TASKS,
     HUT_KINDS,
     HUT_REWARDS,
     MAX_HERO_LEVEL,
+    PASSAGE_KINDS,
     PlayerConfig,
     SIZES,
     TEMPLATES,
@@ -89,7 +92,7 @@ def _build_config(args) -> GenerationConfig:
     if args.no_events:
         cfg.quest_gates = cfg.pandora = "no"
     for key in ("quest_gates", "pandora", "blacksmith", "single_hero", "biomes",
-                "mission_huts", "hut_kinds", "hut_rewards"):
+                "mission_huts", "hut_kinds", "hut_rewards", "passage_kinds", "gate_tasks", "box_kinds"):
         value = getattr(args, key)
         if value:
             setattr(cfg, key, value)
@@ -251,7 +254,12 @@ def build_parser() -> argparse.ArgumentParser:
                         "decides at every start")
     g.add_argument("--decoration", choices=list(DECORATION_LEVELS))
     g.add_argument("--quest-gates", choices=list(TRI_STATES),
-                   help="gates and guards that ask for a task, dream teachers")
+                   help="gates and guards of passages, garrisons, dream teachers")
+    for name, known, what in (("--passage-kinds", PASSAGE_KINDS, "what may hold a passage"),
+                              ("--gate-tasks", GATE_TASKS, "what quest gates and guards ask for"),
+                              ("--box-kinds", BOX_KINDS, "what Pandora's boxes may hold")):
+        g.add_argument(name, nargs="+", choices=list(known), metavar="KIND",
+                       help=f"{what}: " + ", ".join(known))
     g.add_argument("--pandora", choices=list(TRI_STATES),
                    help="Pandora's boxes and hidden finds")
     g.add_argument("--mission-huts", choices=list(TRI_STATES),
@@ -260,7 +268,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="what the huts may hold: " + ", ".join(HUT_KINDS))
     g.add_argument("--hut-rewards", nargs="+", choices=list(HUT_REWARDS), metavar="REWARD",
                    help="what missions may give: " + ", ".join(HUT_REWARDS))
-    g.add_argument("--no-events", action="store_true", help="neither quest gates nor Pandora's boxes")
+    g.add_argument("--no-events", action="store_true", help="no gates, garrisons or Pandora's boxes")
     g.add_argument("--no-remember", action="store_true")
     g.add_argument("--quiet", action="store_true")
     g.set_defaults(func=cmd_generate)

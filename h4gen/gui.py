@@ -39,8 +39,11 @@ from .config import (
     WATER_LABELS,
     WATER_MODES,
     GenerationConfig,
+    BOX_KINDS,
+    GATE_TASKS,
     HUT_KINDS,
     HUT_REWARDS,
+    PASSAGE_KINDS,
     MAX_HERO_LEVEL,
     filename_errors,
 )
@@ -835,13 +838,13 @@ def _draw_thumbnail(canvas: tk.Canvas, points, *, dice=False, plus=False,
     # layout differs at a glance from a 4-player/1-town one.
     ring = ((11, 0), (0, -11), (-11, 0), (0, 11))
     for i, (fx, fy) in enumerate(points):
-        px = left + max(0.08, min(0.92, fx)) * side
-        py = top + max(0.08, min(0.92, fy)) * side
+        # The whole marker stays on the map, with a little ground around it.
+        px, py = left + 8 + fx * (side - 16), top + 8 + fy * (side - 16)
         color = colors[i % len(colors)]
         for k in range(1, max(1, towns)):
             ox, oy = ring[(k - 1) % len(ring)]
             tx, ty = px + ox, py + oy
-            if left + 3 <= tx <= left + side - 3 and top + 3 <= ty <= top + side - 3:
+            if left + 5 <= tx <= left + side - 5 and top + 5 <= ty <= top + side - 5:
                 _town_marker(canvas, tx, ty, 3, color)
         _town_marker(canvas, px, py, 5, color)
 
@@ -937,6 +940,9 @@ class App(tk.Tk):
         self.quest_gates = tk.StringVar(value="yes")
         self.pandora = tk.StringVar(value="yes")
         self.mission_huts = tk.StringVar(value="yes")
+        self.passage_kinds = {k: tk.BooleanVar(value=True) for k in PASSAGE_KINDS}
+        self.gate_tasks = {k: tk.BooleanVar(value=True) for k in GATE_TASKS}
+        self.box_kinds = {k: tk.BooleanVar(value=True) for k in BOX_KINDS}
         self.hut_kinds = {k: tk.BooleanVar(value=True) for k in HUT_KINDS}
         self.hut_rewards = {k: tk.BooleanVar(value=True) for k in HUT_REWARDS}
         self.game_dir = tk.StringVar(
@@ -1407,27 +1413,43 @@ class App(tk.Tk):
             switch[0], ("yes", *no[1:]), ("no", *yes[1:])], command=self._on_heroes_change)
         Tip(row.winfo_children()[0], tr(self.language, "tavern_hint"))
         self._seg_field(box, tr(self.language, "blacksmith"), self.blacksmith, switch)
-        self._seg_field(box, tr(self.language, "pandora"), self.pandora, switch, guide="finds")
 
     def _build_missions(self, s):
         switch = [("random", tr(self.language, "random_adv")), *self._yes_no()]
 
         # Everything with a task for a hero is in one place.
-        from .guide import SIGNS
+        from .guide import BOX_SIGNS, GATE_SIGNS, SIGNS
+        self.follow_rows = []              # (switch, row): shown unless it is off
         box = Section(s, tr(self.language, "missions_section"))
         box.pack(fill="x", pady=(0, 10))
-        self._seg_field(box, tr(self.language, "quest_gates"), self.quest_gates, switch, guide="gates")
+        self._seg_field(box, tr(self.language, "quest_gates"), self.quest_gates, switch,
+                        command=self._sync_missions, guide="gates")
+        self._toggle_row(box, "passage_kinds", "passage", self.passage_kinds,
+                         {k: SIGNS[f"passage_{k}"] for k in PASSAGE_KINDS}, self.quest_gates)
+        self._toggle_row(box, "gate_tasks", "task", self.gate_tasks,
+                         {k: SIGNS[s] for k, s in GATE_SIGNS.items()}, self.quest_gates)
+        self._seg_field(box, tr(self.language, "pandora"), self.pandora, switch,
+                        command=self._sync_missions, guide="finds")
+        self._toggle_row(box, "box_kinds", "box", self.box_kinds,
+                         {k: SIGNS[s] for k, s in BOX_SIGNS.items()}, self.pandora)
         self._seg_field(box, tr(self.language, "mission_huts"), self.mission_huts, switch,
-                        command=self._sync_huts, guide="huts")
-        self.hut_rows = []
+                        command=self._sync_missions, guide="huts")
         for key, prefix, chosen in (("hut_kinds", "hut", self.hut_kinds),
                                     ("hut_rewards", "reward", self.hut_rewards)):
-            row, holder = self._row(box, tr(self.language, key))
-            Toggles(holder, chosen, [(k, tr(self.language, f"{prefix}_{k}"),
-                                      self.picture("png", *SIGNS[f"{prefix}_{k}"], 34)) for k in chosen],
-                    wrap=4).pack(side="left", anchor="w")
-            self.hut_rows.append(row)
-        self._sync_huts()
+            self._toggle_row(box, key, prefix, chosen,
+                             {k: SIGNS[f"{prefix}_{k}"] for k in chosen}, self.mission_huts)
+        self._sync_missions()
+
+    def _toggle_row(self, box, key: str, prefix: str, chosen: dict, signs: dict, switch):
+        """Buttons for what may come, one picture each, under their switch."""
+        # An empty holder keeps the place while the row is hidden.
+        place = ttk.Frame(box)
+        place.pack(fill="x")
+        ttk.Frame(place, height=1).pack()
+        row, holder = self._row(place, tr(self.language, key))
+        Toggles(holder, chosen, [(k, tr(self.language, f"{prefix}_{k}"), self.picture("png", *signs[k], 34))
+                                 for k in chosen], wrap=4).pack(side="left", anchor="w")
+        self.follow_rows.append((switch, row))
 
     def _open_guide(self, kind: str = "huts"):
         from .guide import HutGuide, TaskGuide
@@ -1478,10 +1500,10 @@ class App(tk.Tk):
             self._images[key] = image
         return self._images[key]
 
-    def _sync_huts(self):
-        """What the huts hold is only asked about when there may be any."""
-        for row in self.hut_rows:
-            if self.mission_huts.get() == "no":
+    def _sync_missions(self):
+        """What gates, boxes and huts hold is only asked about when there may be any."""
+        for switch, row in self.follow_rows:
+            if switch.get() == "no":
                 row.pack_forget()
             else:
                 row.pack(fill="x", pady=3)
@@ -2068,7 +2090,10 @@ class App(tk.Tk):
             hero_level=int(self.hero_level.get()) if self.hero_level.get().strip() else "random",
             generator_mode=self.generator_mode.get(),
             quest_gates=self.quest_gates.get(),
+            passage_kinds=[k for k, v in self.passage_kinds.items() if v.get()],
+            gate_tasks=[k for k, v in self.gate_tasks.items() if v.get()],
             pandora=self.pandora.get(),
+            box_kinds=[k for k, v in self.box_kinds.items() if v.get()],
             mission_huts=self.mission_huts.get(),
             hut_kinds=[k for k, v in self.hut_kinds.items() if v.get()],
             hut_rewards=[k for k, v in self.hut_rewards.items() if v.get()],

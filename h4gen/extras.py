@@ -137,25 +137,33 @@ def border_guard_model(b, colour: str, evil: bool, along_y: bool):
     return next((models[n] for n in names_ if n in models), None)
 
 
+def gate_tasks(b, tent_zone, *, guard: bool) -> list[str]:
+    """The allowed tasks: a guard is paid and leaves, a gate stays and only
+    looks at what one has."""
+    never = {"wealth", "stores"} if guard else {"toll", "goods"}
+    return [k for k in b.rc.gate_tasks if k not in never and (k != "hunt" or tent_zone is not None)]
+
+
 def quest_task(b, tent_zone, *, guard: bool, tier: int = 2):
     """``(texts, condition, offer, price)`` of a grey gate or guard."""
     rng = b.rng
     lang = b.rc.language
-    kinds = ["gold", "level"] + (["goods"] if guard else [])
-    if tent_zone is not None:
-        kinds.append("hunt")
-    kind = rng.choice(kinds)
-    if kind == "hunt":
-        band = _hunt(b, tent_zone)
-        if band is None:
-            kind = "gold"
-        else:
-            var = band[0]
-            t = names.quest_barrier_texts(lang, "hunt")
-            return t[:4], has_won(var), t[4], []
-    if kind == "gold":
+    kinds = gate_tasks(b, tent_zone, guard=guard)
+    rng.shuffle(kinds)
+    band = _hunt(b, tent_zone) if kinds[:1] == ["hunt"] else None
+    if band:
+        t = names.quest_barrier_texts(lang, "hunt")
+        return t[:4], has_won(band[0]), t[4], []
+    kind = next((k for k in kinds if k != "hunt"), None)
+    if kind is None:
+        return None
+    if kind == "stores":
+        what = rng.randint(1, 6)
+        amount = rng.randrange(10, 31, 5) if what < 3 else rng.randint(5, 10)
+        t = names.quest_barrier_texts(lang, "stores", amount, what)
+        return t[:4], has_material(what, amount), t[4], []
+    if kind in ("toll", "wealth"):
         amount = rng.randrange(3, 7 + 2 * tier) * 500 + 1000
-        # A guard is paid and leaves; a gate stays and only looks at the gold.
         t = names.quest_barrier_texts(lang, "gold" if guard else "wealth", amount)
         return t[:4], has_material(0, amount), t[4], [take_material(0, amount)]
     if kind == "goods":
@@ -305,8 +313,9 @@ def water_outposts(b, zones, limit: int = 2) -> int:
             if any(c in occ.used[0] or c in occ.keep[0] for c in run):
                 continue
             outer = body - bay - set(run)
-            colours = free_colours(b)
-            quest = b.rc.quest_gates and rng.random() < 0.35
+            colours = free_colours(b) if "key" in b.rc.passage_kinds else []
+            tasks = "quest" in b.rc.passage_kinds and gate_tasks(b, None, guard=True)
+            quest = tasks and rng.random() < 0.35
             tent_zones = [z for z in zones if z.kind == "neutral" and z.cells and
                           (z.index not in shore or b.rc.water != "islands") and
                           (b.rc.water != "islands" or any(n in outer for c in z.cells
@@ -325,7 +334,7 @@ def water_outposts(b, zones, limit: int = 2) -> int:
                 b.guard(tent, 3)
                 b.key_colours.append(colour)
                 raw = None
-            elif b.rc.quest_gates and "miscellaneous.quest guard water" in guards:
+            elif tasks and "miscellaneous.quest guard water" in guards:
                 tmpl = guards["miscellaneous.quest guard water"]
                 raw = make_quest_barrier(tmpl, *quest_task(b, None, guard=True))
             else:
@@ -513,7 +522,7 @@ def _task_prize(b, hut: str, value: float, *, bar: str = "") -> tuple[list[bytes
     pool = _hut_artifacts(b, "relic" if value >= 16000 else "major")
     # Only strong captives are a reward for a task: weak ones would be a crowd.
     strong = sorted(p for _, p in MISSION_HUTS[hut]["fights"] if creature_stats(b)[p]["level"] >= 3)
-    kinds = [k for k in _hut_choice(b, b.rc.hut_rewards) if k != bar
+    kinds = [k for k in _hut_choice(b, b.rc.hut_rewards) if k != bar and (bar != "gold" or k != "choice")
              and (pool or k != "artifact") and (strong or k != "units")]
     if not kinds:
         return None
@@ -528,6 +537,12 @@ def _task_prize(b, hut: str, value: float, *, bar: str = "") -> tuple[list[bytes
     if kind == "gold":
         amount = round(value / 500) * 500
         return [_action_give_material(1, [amount])], names.cost_text(lang, {0: amount}), False
+    if kind == "choice":
+        gold = round(value / 500) * 500
+        exp = _choice_exp(gold)
+        words = f"{gold} sztuk złota albo {exp} punktów doświadczenia" if lang == "pl" else f"{gold} gold or {exp} experience"
+        return [choice(names.choice_text(lang, "", gold, exp), [_action_give_material(1, [gold])],
+                       [_action_inc_exp(4, exp)])], words, True
     if kind == "experience":
         amount = min(25000, round(value / 500) * 500)
         words = f"{amount} punktów doświadczenia" if lang == "pl" else f"{amount} experience"
@@ -574,7 +589,7 @@ def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
     elif kind in ("tribute", "goods"):
         # Nobody pays gold for gold, nor goods for goods.
         bar = "gold" if kind == "tribute" else "resources"
-        if not set(_hut_choice(b, b.rc.hut_rewards)) - {bar}:
+        if not set(_hut_choice(b, b.rc.hut_rewards)) - {bar, "choice" if bar == "gold" else ""}:
             return None
         material = 0 if kind == "tribute" else rng.choice((rng.randint(1, 2), rng.randint(3, 6)))
         amount = (rng.randrange(10000, 25001, 2500) if material == 0 else
@@ -634,6 +649,11 @@ def mission_hut(b, tmpl, zone=None) -> bytes | None:
     return None
 
 
+def _choice_exp(gold: int) -> int:
+    """The experience one may take instead of the gold."""
+    return min(20000, gold * 3 // 4 // 50 * 50)
+
+
 def _pay(b, lead: str, kind: str, value, spare: int = 3000) -> list[bytes]:
     """Say after ``lead`` what one gets, and give it.  What only a hero can
     take turns to ``spare`` gold for an army without one."""
@@ -644,6 +664,11 @@ def _pay(b, lead: str, kind: str, value, spare: int = 3000) -> list[bytes]:
         give = give_hero_bonus(value) if kind == "bonus" else _action_inc_exp(4, value)
         return [_if(has_hero(), [_action_text(names.gain_text(lang, lead, words)), give],
                     _pay(b, lead, "gold", spare))]
+    if kind == "choice":
+        exp = _choice_exp(value)
+        ask = names.choice_text(lang, lead, value, exp)
+        return [_if(has_hero(), [choice(ask, [_action_give_material(1, [value])], [_action_inc_exp(4, exp)])],
+                    _pay(b, lead, "gold", value))]
     if kind == "artifact":
         words = b.artifact_name(next(t for t in b.cat.of_type("artifact") if t.artifact_id == value))
         give = _action_give_artifact(1, [value])
@@ -683,7 +708,7 @@ def fight_hut(b, tmpl) -> bytes | None:
     elif category == "resources":
         what = "goods", some_goods(gold, rng)
     else:
-        what = ("gold", gold) if category == "gold" else ("troops", prize)
+        what = (category, gold) if category in ("gold", "choice") else ("troops", prize)
     rewards = _pay(b, texts["won"], *what)
     b.var_index += 1
     return make_service_hut(tmpl, 0, 0, 0, texts["title"], mission_visit(
@@ -1032,7 +1057,7 @@ def finds(b, zones) -> None:
         name = f"H4Gen box {len(b.placed_events) + 1}"
         raw = make_pandora_box(spot[0], spot[1], 0, name)
         p = b.occ.put_raw(raw, "pandoras_box", PANDORA_MODEL, spot[0], spot[1], 0, keep=True)
-        kind = varied(rng, BOXES, seen)
+        kind = varied(rng, b.rc.box_kinds, seen)
         # Every box is guarded alike, so that nobody can tell an ambush.
         front = next((n for n in ((spot[0] + 1, spot[1]), (spot[0], spot[1] + 1),
                                   (spot[0] - 1, spot[1]), (spot[0], spot[1] - 1))
@@ -1060,11 +1085,7 @@ def finds(b, zones) -> None:
         b.occ.keep[0].update(cells)
         kind, value = _spot_gift(b)
         b.placed_events.append(_give_once(name, _pay(
-            b, texts["spot"][kind], kind, value, spare=400)))
-
-
-# What a Pandora's box may hold; a map takes the kind it has the least of.
-BOXES = ("gold", "goods", "exp", "troops", "artifact", "bonus", "choice", "ambush")
+            b, texts["spot"][kind], kind, value)))
 
 
 def _give_once(name: str, actions: list[bytes]) -> bytes:
@@ -1072,14 +1093,10 @@ def _give_once(name: str, actions: list[bytes]) -> bytes:
 
 
 def _box(b, name: str, kind: str, texts: dict) -> bytes:
-    """The event of a box of one of the ``BOXES``."""
+    """The event of a box of one of the ``BOX_KINDS``."""
     rng = b.rng
     if kind == "choice":
-        gold = rng.randrange(12, 21) * 250
-        exp = gold * 3 // 4 // 50 * 50
-        return _give_once(name, [_if(has_hero(), [choice(
-            texts["choice"].format(gold=gold, exp=exp), [_action_give_material(1, [gold])],
-            [_action_inc_exp(4, exp)])], _pay(b, texts["box"], "gold", gold))])
+        return _give_once(name, _pay(b, texts["box"], "choice", rng.randrange(12, 21) * 250))
     if kind == "ambush":
         level = rng.choice((2, 3))
         guard = rng.choice(creatures_of_level(level))
@@ -1118,13 +1135,11 @@ def _spot_gift(b) -> tuple:
     """The same for what lies hidden where nobody sees it: smaller than a box."""
     rng = b.rng
     pool = sorted(_hut_artifacts(b, "item"))
-    kind = rng.choice(("gold", "goods", "exp", "troops") + (("artifact",) if pool else ()))
+    kind = rng.choice(("gold", "goods", "troops") + (("artifact",) if pool else ()))
     if kind == "artifact":
         return kind, rng.choice(pool)
     if kind == "goods":
         return kind, _one_material(rng, 2, 5)
-    if kind == "exp":
-        return kind, 400
     if kind == "troops":
         creature = rng.choice(creatures_of_level(1))
         return kind, (creature, even_count(b, creature, 8))

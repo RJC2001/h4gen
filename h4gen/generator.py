@@ -627,7 +627,7 @@ class Builder:
             if p:
                 exclude.add(p.model)
                 self.guard(p, 1 if zone.richness <= 1 else 2)
-        if self.rc.quest_gates:
+        if "dreams" in self.rc.passage_kinds:
             for _ in range(recipe.get("events", 0)):
                 if self.rng.random() < 0.5:
                     p = self.place(self.pick(EVENT_TYPES), zone, guarded=True)
@@ -1245,7 +1245,8 @@ def _generate(
         if passages:
             _fortify(b, passages, zones)
             for ps in passages:
-                if (ps.guard_cell and not ps.fortified and rng.random() < 0.3
+                if ({"quest", "key"} & set(rc.passage_kinds)
+                        and ps.guard_cell and not ps.fortified and rng.random() < 0.3
                         and _tent_zone(b, ps, zones) is not None):
                     ps.keyed = _narrow(b, ps, zones)
         _extra_towns(b, zones, specs, player_zone, towns)
@@ -1556,18 +1557,20 @@ def _border_guard(b: Builder, ps, zones) -> bool:
     # A guard opens only to its front and back, so it must face along the path.
     along_y = ps.along_x
     evil = w.terrain[0][(x, y)][0] in extras.EVIL_GROUND
-    if b.rc.quest_gates and rng.random() < 0.6:
+    kinds = b.rc.passage_kinds
+    quest = "quest" in kinds and extras.gate_tasks(b, tz, guard=True)
+    if quest and ("key" not in kinds or rng.random() < 0.6):
         greys = extras.by_model(b, "quest_guard")
         name = ("miscellaneous.evil_quest_guard" + ("" if along_y else "_r") if evil
                 else "miscellaneous.quest guard" + ("" if along_y else " r"))
-        if name in greys:
-            raw = make_quest_barrier(greys[name], *extras.quest_task(
-                b, tz, guard=True, tier=ps.strength))
+        task = extras.quest_task(b, tz, guard=True, tier=ps.strength) if name in greys else None
+        if task:
+            raw = make_quest_barrier(greys[name], *task)
             b.occ.put(greys[name], x, y, 0, None, raw=raw, zone=za.index)
             b.occ.blocked[0].discard((x, y))      # opens for whoever pays
             return True
     free = extras.free_colours(b)
-    if not free:
+    if not free or "key" not in kinds:
         return False
     colour = rng.choice(free)
     g = extras.border_guard_model(b, colour, evil, along_y)
@@ -1691,7 +1694,7 @@ def _fortify(b: Builder, passages, zones) -> None:
             garrisons[t.model.lower()] = t
     walls = {t.model.lower(): t for t in b.cat.of_type("decorative")
              if t.model.lower().startswith("walls.")}
-    if not garrisons or not walls:
+    if not garrisons or not walls or set(b.rc.passage_kinds) <= {"dreams"}:
         return
     for ps in passages:
         if not ps.guard_cell or rng.random() > 0.45:
@@ -1711,15 +1714,23 @@ def _fortify(b: Builder, passages, zones) -> None:
         gates = {t.model.lower(): t for t in b.cat.of_type("border_gate")}
         free = extras.free_colours(b)
         quest = False
-        roll = rng.random()
-        if roll > 0.6 and b.rc.quest_gates and _tent_zone(b, ps, zones) is not None:
+        left = {k: n for k, n in (("quest", 40), ("key", 35), ("garrison", 25)) if k in b.rc.passage_kinds}
+        tent_side = _tent_zone(b, ps, zones)
+        if tent_side is None or not extras.gate_tasks(b, tent_side, guard=False):
+            left.pop("quest", None)
+        if not free:
+            left.pop("key", None)
+        if not left:
+            continue
+        what = rng.choices(list(left), list(left.values()))[0]
+        if what == "quest":
             # A grey gate with a task instead of an army or a password.
             name = ("miscellaneous.evil_toll_gate" + ("" if along_y else "_r") if evil
                     else "miscellaneous.toll gate" + ("" if along_y else " r"))
             grey = extras.by_model(b, "quest_gate").get(name)
             if grey is not None:
                 tmpl, quest = grey, True
-        elif free and roll < 0.35:
+        elif what == "key":
             # A border gate opened by the keymaster's tent of its colour.
             colour = rng.choice(free)
             word = extras.KEY_COLOURS[colour]
@@ -1729,6 +1740,8 @@ def _fortify(b: Builder, passages, zones) -> None:
                 tmpl = gates[name]
             else:
                 colour = None
+        if what != "garrison" and not quest and not colour and "garrison" not in left:
+            continue
         wall = walls.get(f"walls.{style}.{'01' if along_y else '02'}")
         post = walls.get(f"walls.{style}.03")
         if tmpl is None or wall is None or post is None:
@@ -1830,6 +1843,8 @@ def _fortify(b: Builder, passages, zones) -> None:
             raw = None
         elif quest:
             task = extras.quest_task(b, _tent_zone(b, ps, zones), guard=False, tier=tier)
+            if task is None:
+                continue
             raw = make_quest_barrier(tmpl, *task)
         else:
             raw = _garrison_raw(tmpl, stacks)

@@ -165,12 +165,14 @@ informacji*, a potem *Uruchom mimo to*.
 - One-time missions: beat the guards inside, bring creatures,
   gold or resources, defeat a band nearby or come with a skilled hero. Each grants
   exactly one kind of reward: creatures, an artifact, gold, resources, experience,
-  levels for the hero, or lasting attack or defence, or spell points.
+  levels for the hero, or lasting attack or defence, spell points, or a choice
+  of gold or experience.
 - Huts with a service on every visit: the creatures that guard such a hut
   for hire (their captives have to be won), or an artifact shop. A hut is
   either a one-time mission or a service, never both.
-- Quest gates and quest guards that ask for a level, resources or a won
-  battle, Pandora's boxes, map events, signs and obelisks. Linked objects
+- Quest gates and quest guards that ask for a level, gold, resources or a won
+  battle. What may hold the passages, what the gates ask for and what the boxes
+  hold can be chosen like the contents of the huts. Also Pandora's boxes, map events, signs and obelisks. Linked objects
   (magi huts and eyes, ferries, whirlpools, teleporters, keymaster tents with
   their gates and guards) are placed together or not at all.
 - At sea: keyed border guards on chains, a pair of whirlpools on every wide sea, sea life and plants of varied kinds, ferries, bridges where
