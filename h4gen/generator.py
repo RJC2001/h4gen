@@ -852,11 +852,11 @@ class Builder:
 
         icy = bool(reef) and rng.random() < 0.4
 
-        def sea_pool(c, pool):
+        def sea_pool(c, pool, lv=0):
             """Ice drifts in cold seas, lilies grow in warm, still water."""
-            zi = w.zone_of[0].get(c)
+            zi = w.zone_of[lv].get(c)
             biome = w.zones[zi].biome if zi is not None else ""
-            cold, warm = biome == "snow", biome in ("grass", "swamp", "dirt")
+            cold, warm = biome == "snow", lv > 0 or biome in ("grass", "swamp", "dirt")
             if reef:
                 return [p for p in pool if ("rocks." in p[0].model.lower()) != icy
                         and "lily pad" not in p[0].model.lower()]
@@ -964,12 +964,12 @@ class Builder:
 
             def adrift(c, pool):
                 """Plants, rocks or ice of a kind the sea has little of so far."""
-                pool = sea_pool(c, pool) if not reef else [
+                pool = sea_pool(c, pool, lv) if not reef else [
                     p for p in pool if not icy or "lily pad" not in p[0].model.lower()]
                 if not pool:
                     return False
                 kind = extras.varied(rng, sorted({_family(p[0].model) for p in pool}), seen)
-                return try_at(0, c, [p for p in pool if _family(p[0].model) == kind], water=True)
+                return try_at(lv, c, [p for p in pool if _family(p[0].model) == kind], water=True)
 
             if lv == 0 and reef:
                 bay = [c for c in w.cells if c not in reef and c not in w.border[0] and c not in occ.keep[0]
@@ -985,6 +985,11 @@ class Builder:
                 for _ in range(len(sea) // 120 if density else 0):
                     c = rng.choice(sea)
                     adrift(c, soft_water)
+            elif lv and density:
+                lakes = [c for c in w.cells if w.is_water(lv, c)]
+                for pool, share in ((water_pool, 18), (soft_water, 14)):
+                    for c in rng.sample(lakes, len(lakes) // share):
+                        adrift(c, [p for p in pool if p[1].width * p[1].height <= 4])
 
 
 CHAIN_ONLY = ("walls.", "farms.")
@@ -1205,6 +1210,7 @@ def _generate(
     density = {"none": 0.0, "sparse": 0.02, "normal": 0.05, "dense": 0.1}.get(rc.decoration, 0.09)
     if not rc.arena:
         extras.rivers(b)
+        extras.cave_lakes(b)
         extras.fields(b, zones, density)
         if density:
             extras.columns(b, passages)

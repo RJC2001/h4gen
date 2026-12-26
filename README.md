@@ -59,7 +59,8 @@ informacji*, a potem *Uruchom mimo to*.
   grounds, shown with the game's own textures. Creature banks, dwellings,
   huts and movement modifiers appear only on ground they belong to, so a swamp
   hut never stands in the snow.
-- Heroes: many, or a single hero per player. In single-hero mode there is no
+- Tavern: with it players hire many heroes; without it everybody has a single
+  hero. In single-hero mode there is no
   tavern in any town, no tavern, prison or neutral hero on the map, and losing
   the hero loses the game.
 - Arsenals (potion sellers) can be left out, in every town and on the map:
@@ -68,7 +69,7 @@ informacji*, a potem *Uruchom mimo to*.
 - Heroes start at level 1, at any level up to 20 or at a random one (1–6), the
   same for everybody.
 - The underground is a ring of caves with spokes, a web or a branching tree of
-  tunnels.
+  tunnels, with a few small lakes that never bar the way.
 - Heroes keep their own portrait, name and biography from the game.
 - Water: random, none, normal or islands, with an optional amount of water in percent
   (empty = random). Islands give every player an island; shipyards are added

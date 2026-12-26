@@ -1279,6 +1279,67 @@ def rivers(b) -> None:
         wanted -= 1
 
 
+def cave_lakes(b) -> int:
+    """Small still lakes in the caves.
+
+    Like a stream, a lake keeps a step away from paths, objects and walls, so
+    there is always a way round it.  None in caves of lava.
+    """
+    w, occ, rng = b.world, b.occ, b.rng
+    made = 0
+    for lv in range(1, w.levels):
+        taken = occ.keep[lv] | occ.used[lv] | occ.blocked[lv] | occ.decor[lv]
+
+        def free(c):
+            return (w.is_open(lv, c) and w.terrain[lv][c][0] not in (4, 16) and c not in w.border[lv]
+                    and all((n := (c[0] + dx, c[1] + dy)) in w.cell_set and w.is_open(lv, n)
+                            and n not in taken and not w.road[lv].get(n)
+                            for dx in (-1, 0, 1) for dy in (-1, 0, 1)))
+
+        ground = {c for c in w.cells if free(c)}
+        wanted = rng.randint(1, 2) + len(w.cells) // 4000
+        for _ in range(wanted * 15):
+            if not wanted or not ground:
+                break
+            middle = rng.choice(sorted(ground))
+            turn, size = rng.uniform(0, 2 * math.pi), rng.uniform(2.2, 4.2)
+            lake = set()
+            for dx in range(-6, 7):
+                for dy in range(-6, 7):
+                    a = math.atan2(dy, dx)
+                    if math.hypot(dx, dy) <= size * (1 + 0.3 * math.sin(2 * a + turn) + 0.15 * math.sin(3 * a)):
+                        lake.add((middle[0] + dx, middle[1] + dy))
+            lake &= ground
+            # No spits and no channels a tile wide.
+            for _ in range(4):
+                lake = {c for c in lake if any(
+                    all((c[0] + i + k, c[1] + j + m) in lake for k in (0, 1) for m in (0, 1))
+                    for i in (-1, 0) for j in (-1, 0))}
+            if len(lake) < 10 or len(_pieces(w, lake)) > 1:
+                continue
+            for c in lake:
+                w.terrain[lv][c] = (0, 0)
+            ground -= {(c[0] + dx, c[1] + dy) for c in lake for dx in range(-3, 4) for dy in range(-3, 4)}
+            wanted -= 1
+            made += 1
+    return made
+
+
+def _pieces(w, cells: set) -> list[set]:
+    left, out = set(cells), []
+    while left:
+        todo = [left.pop()]
+        piece = set(todo)
+        while todo:
+            for n in w.neighbours8(todo.pop()):
+                if n in left:
+                    left.discard(n)
+                    piece.add(n)
+                    todo.append(n)
+        out.append(piece)
+    return out
+
+
 def fields(b, zones, density: float) -> None:
     """Farm fields of one crop, some of them fenced, on grass and snow."""
     if density <= 0:

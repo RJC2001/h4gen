@@ -1139,6 +1139,7 @@ class App(tk.Tk):
         else:
             self._build_normal_settings(s)
 
+        self._build_description(s)
         self._build_output(s)
 
     def _build_normal_settings(self, s):
@@ -1167,16 +1168,17 @@ class App(tk.Tk):
             for k, (key, _) in sorted(GROUNDS.items(), key=lambda g: not g[0].startswith("magic"))],
             wrap=8, die=tr(self.language, "random_f")).pack(
                 side="left", anchor="w")
-        self._seg_field(box, tr(self.language, "difficulty"),
-                                              self.difficulty, [
-            ("auto", tr(self.language, "random_m"))] + [
-            (str(k), self._difficulty_label(k),
-             self.picture("png", "layers.icons.difficulty_60.h4d", HELMETS[k], SIGN))
-            for k in sorted(DIFFICULTY_LABELS)], wrap=6)
+        self._seg_field(box, tr(self.language, "decoration"), self.decoration, [
+            ("random", tr(self.language, "random_f")),
+            ("none", tr(self.language, "deco_none")),
+            ("sparse", tr(self.language, "deco_sparse")),
+            ("normal", tr(self.language, "deco_normal")),
+            ("dense", tr(self.language, "deco_dense")),
+        ], wrap=5)
         self._sync_water_state()
-        self._entry_field(box, tr(self.language, "title"), self.title_var)
-        self._entry_field(box, tr(self.language, "description"), self.description)
-        self._entry_field(box, tr(self.language, "notes"), self.notes)
+
+        # ---- rules --------------------------------------------------------
+        self._build_rules(s)
 
         # ---- template gallery -------------------------------------------
         box = Section(s, tr(self.language, "template"))
@@ -1192,26 +1194,21 @@ class App(tk.Tk):
         # ---- players -----------------------------------------------------
         box = Section(s, tr(self.language, "players_section"))
         box.pack(fill="x", pady=(0, 10))
-        row = self._seg_field(box, tr(self.language, "mode_single_hero"), self.single_hero, [
-            ("random", tr(self.language, "random_adv")),
-            ("no", tr(self.language, "heroes_many")),
-            ("yes", tr(self.language, "heroes_one"))], command=self._on_heroes_change)
-        Tip(row.winfo_children()[0], tr(self.language, "single_hero_hint"))
-        # The game asks for the factions left to chance, or the map has them.
-        no, yes = self._yes_no()
-        row = self._seg_field(box, tr(self.language, "faction_mode"), self.faction_mode, [
-            ("random", tr(self.language, "random_adv")),
-            ("concrete", *no[1:]), ("random_town", *yes[1:])])
-        Tip(row.winfo_children()[0], tr(self.language, "faction_mode_hint"))
+        self._seg_field(box, tr(self.language, "player_count"), self.player_count, [
+            ("random", tr(self.language, "random_f"))] + [(str(n), str(n)) for n in range(2, 7)],
+            wrap=7, command=self._on_player_change)
         self.towns_row = self._seg_field(
             box, tr(self.language, "towns_per_player"), self.town_count,
             [("random", tr(self.language, "random_f"))] + [(str(n), str(n)) for n in range(1, 5)],
             wrap=5, command=self._sync_gallery)
         self.level_row, holder = self._row(box, tr(self.language, "hero_level"))
         NumberField(holder, self, self.hero_level, 1, MAX_HERO_LEVEL).pack(side="left")
-        self._seg_field(box, tr(self.language, "player_count"), self.player_count, [
-            ("random", tr(self.language, "random_f"))] + [(str(n), str(n)) for n in range(2, 7)],
-            wrap=7, command=self._on_player_change)
+        # The game asks for the factions left to chance, or the map has them.
+        no, yes = self._yes_no()
+        row = self._seg_field(box, tr(self.language, "faction_mode"), self.faction_mode, [
+            ("random", tr(self.language, "random_adv")),
+            ("concrete", *no[1:]), ("random_town", *yes[1:])])
+        Tip(row.winfo_children()[0], tr(self.language, "faction_mode_hint"))
         self.players_container = ttk.Frame(box)
         self.players_container.pack(fill="x", pady=(6, 0))
         self.team_box = ttk.Frame(self.players_container)
@@ -1223,20 +1220,9 @@ class App(tk.Tk):
         if self.single_hero.get() == "yes":
             self._on_heroes_change()
 
-        # ---- content -----------------------------------------------------
-        self._build_content(s)
+        self._build_missions(s)
 
     def _build_arena_settings(self, s):
-        box = Section(s, tr(self.language, "map_section"))
-        box.pack(fill="x", pady=(0, 10))
-        self._seg_field(box, tr(self.language, "difficulty"), self.difficulty, [
-            ("auto", tr(self.language, "random_m"))] + [
-            (str(k), self._difficulty_label(k),
-             self.picture("png", "layers.icons.difficulty_60.h4d", HELMETS[k], SIGN))
-            for k in sorted(DIFFICULTY_LABELS)], wrap=6)
-        self._entry_field(box, tr(self.language, "title"), self.title_var)
-        self._entry_field(box, tr(self.language, "description"), self.description)
-        self._entry_field(box, tr(self.language, "notes"), self.notes)
         self._build_arena_armies(s)
 
     def _faction_options(self):
@@ -1252,8 +1238,9 @@ class App(tk.Tk):
             (str(n), tr(lang, "arena_level").format(level=n)) for n in range(1, 5)]
 
     def _build_arena_armies(self, s):
-        box = Section(s, tr(self.language, "arena_section"))
+        box = Section(s, tr(self.language, "rules_section"))
         box.pack(fill="x", pady=(0, 10))
+        self._difficulty_field(box)
         self._seg_field(box, tr(self.language, "arena_terrain"), self.arena_terrain, [
             ("random", tr(self.language, "random_f")),
             ("land", tr(self.language, "arena_land"),
@@ -1261,12 +1248,15 @@ class App(tk.Tk):
             ("water", tr(self.language, "arena_water"),
              self.picture("png", "layers.cursor.boat_move.h4d", "1", 34)),
         ], wrap=3, command=self._refresh_arena_players)
+        _, holder = self._row(box, tr(self.language, "hero_level"))
+        NumberField(holder, self, self.hero_level, 1, MAX_HERO_LEVEL).pack(side="left")
+
+        box = Section(s, tr(self.language, "arena_section"))
+        box.pack(fill="x", pady=(0, 10))
         for n in (0, 1):
             self._seg_field(box, tr(self.language, "arena_extra").format(n=n + 1),
                             self.arena_extra[n], self._extra_options(), wrap=6,
                             command=lambda n=n: self._on_arena_extra(n))
-        _, holder = self._row(box, tr(self.language, "hero_level"))
-        NumberField(holder, self, self.hero_level, 1, MAX_HERO_LEVEL).pack(side="left")
         self.arena_players = ttk.Frame(box)
         self.arena_players.pack(fill="x", pady=(8, 0))
         self.arena_cards = {}
@@ -1364,34 +1354,50 @@ class App(tk.Tk):
             picks[:] = (picks + ["random"] * stacks)[:stacks]
             CreaturePicker(lrow, self, pool, picks).pack(side="left", anchor="w")
 
-    def _build_content(self, s):
-        box = Section(s, tr(self.language, "content_section"))
+    def _difficulty_field(self, box):
+        self._seg_field(box, tr(self.language, "difficulty"), self.difficulty, [
+            ("auto", tr(self.language, "random_m"))] + [
+            (str(k), self._difficulty_label(k),
+             self.picture("png", "layers.icons.difficulty_60.h4d", HELMETS[k], SIGN))
+            for k in sorted(DIFFICULTY_LABELS)], wrap=6)
+
+    def _build_description(self, s):
+        box = Section(s, tr(self.language, "description_section"))
         box.pack(fill="x", pady=(0, 10))
-        self._seg_field(box, tr(self.language, "generator_mode"),
-                        self.generator_mode, [
-                            (k, MODE_LABELS[k][_idx(self.language)])
-                            for k in ("random", "balanced", "fun")], wrap=3)
+        self._entry_field(box, tr(self.language, "title"), self.title_var)
+        self._entry_field(box, tr(self.language, "description"), self.description)
+        self._entry_field(box, tr(self.language, "notes"), self.notes)
+
+    def _build_rules(self, s):
+        box = Section(s, tr(self.language, "rules_section"))
+        box.pack(fill="x", pady=(0, 10))
+        switch = [("random", tr(self.language, "random_adv")), *self._yes_no()]
+        self._difficulty_field(box)
         self._seg_field(box, tr(self.language, "monster_strength"),
                         self.monster_strength, [
                             (key, tr(self.language, label))
                             for key, label in MONSTER_SCALE
                         ], wrap=5)
-        self._seg_field(box, tr(self.language, "decoration"), self.decoration, [
-            ("random", tr(self.language, "random_f")),
-            ("none", tr(self.language, "deco_none")),
-            ("sparse", tr(self.language, "deco_sparse")),
-            ("normal", tr(self.language, "deco_normal")),
-            ("dense", tr(self.language, "deco_dense")),
-        ], wrap=5)
-        switch = [("random", tr(self.language, "random_adv")), *self._yes_no()]
+        self._seg_field(box, tr(self.language, "generator_mode"),
+                        self.generator_mode, [
+                            (k, MODE_LABELS[k][_idx(self.language)])
+                            for k in ("random", "balanced", "fun")], wrap=3)
+        # No tavern: everybody has one hero, and losing them loses the game.
+        no, yes = self._yes_no()
+        row = self._seg_field(box, tr(self.language, "tavern"), self.single_hero, [
+            switch[0], ("yes", *no[1:]), ("no", *yes[1:])], command=self._on_heroes_change)
+        Tip(row.winfo_children()[0], tr(self.language, "tavern_hint"))
         self._seg_field(box, tr(self.language, "blacksmith"), self.blacksmith, switch)
+        self._seg_field(box, tr(self.language, "pandora"), self.pandora, switch)
+
+    def _build_missions(self, s):
+        switch = [("random", tr(self.language, "random_adv")), *self._yes_no()]
 
         # Everything with a task for a hero is in one place.
         from .guide import SIGNS
         box = Section(s, tr(self.language, "missions_section"))
         box.pack(fill="x", pady=(0, 10))
         self._seg_field(box, tr(self.language, "quest_gates"), self.quest_gates, switch)
-        self._seg_field(box, tr(self.language, "pandora"), self.pandora, switch)
         self._seg_field(box, tr(self.language, "mission_huts"), self.mission_huts, switch,
                         command=self._sync_huts)
         self.hut_rows = []

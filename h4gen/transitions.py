@@ -152,6 +152,12 @@ class PatternTable:
         covers = {n for n in neighbours if n is not None and n != base}
         if not covers:
             return []
+        if isinstance(base, tuple) and base[0] == 0:
+            # Land that only touches a corner of the water leaves no mark there;
+            # drawn, it is a speck in the middle of a lake.
+            land = [i for i, n in enumerate(neighbours) if n is not None and n[0] != 0]
+            if len(land) == 1 and land[0] in (0, 2, 4, 6):
+                covers -= {neighbours[land[0]]}
         out = []
         for cover in sorted(covers, key=lambda c: (self.rank.get(_ks(c), 0.5), _ks(c))):
             bits = "".join(str(int(n == cover)) for n in neighbours)
