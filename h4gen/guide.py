@@ -297,7 +297,7 @@ class HutGuide(Guide):
                     text = names.cost_text(lang, {kind: amount})
                 tk.Label(line, text=text, bg=PANEL, fg=PARCHMENT, font=_font(10)).pack(
                     side="left", padx=(4, 0))
-            if count:
+            if count and days != 7:      # a week is the rule
                 tk.Label(cost, text=tr(lang, "guide_days").format(days=days), bg=PANEL, fg=MUTED,
                          font=_font(9)).pack(anchor="w")
 
