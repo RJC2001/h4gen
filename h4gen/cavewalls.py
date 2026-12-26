@@ -79,7 +79,7 @@ def rock_edges(m: dict) -> dict:
     """{(x, y, level): (kind, rock pattern)} of rock tiles beside open ground."""
     cells = [(x, y) for x, (s, e) in enumerate(h4map.row_ranges(m["size"])) for y in range(s, e)]
     out = {}
-    for lv in range(1, m["levels"]):
+    for lv in range(m["levels"]):          # the first one too: a map may be all caves
         rock = {c: t["rock"] for c, t in zip(cells, m["tiles"][lv * len(cells):])}
         for (x, y), kind in rock.items():
             if kind:

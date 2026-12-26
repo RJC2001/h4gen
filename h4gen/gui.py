@@ -1348,7 +1348,7 @@ class App(tk.Tk):
 
         for level in (1, 2, 3, 4):
             stacks = 1 + extras.count(str(level))
-            pool = creature_pool(faction, level, water)
+            pool = creature_pool(faction, level)
             lrow = ttk.Frame(card)
             lrow.pack(fill="x", pady=2)
             head = ttk.Frame(lrow)

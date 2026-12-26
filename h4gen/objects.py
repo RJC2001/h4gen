@@ -845,8 +845,7 @@ MISSION_HUTS = {
         ("imp", "sprite"))),                        # small and winged, evil and good
     "farmhouse": dict(fights=(
         ("bandit", "peasant"),                      # a raid on the farm
-        ("halfling", "titan"),                      # giant slayers and a giant
-        ("halfling", "gargantuan"))),               # giant slayers and a giant
+        ("halfling", "titan"))),                    # giant slayers and a giant
     "normalhouse": dict(fights=(
         ("crossbowman", "elf"),                     # crossbow against bow
         ("elf", "troll"))),                         # elves and trolls of the forest
@@ -865,14 +864,15 @@ MISSION_HUTS = {
         ("ballista", "catapult"))),                 # siege engines of two sides
     "cave": dict(fights=(
         ("troglodyte", "beholder"),                 # the blind and the all-seeing
-        ("black dragon", "bone dragon"))),          # dragons, living and dead
+        ("black dragon", "bone dragon"),            # dragons, living and dead
+        ("black dragon", "mega dragon"))),          # rivals among the dragons
     "earthy": dict(fights=(
         ("centaur", "minotaur"),                    # half horse, half bull
         ("orc", "dwarf"),                           # orcs and dwarves
         ("berserker", "wolf"))),                    # hunters and a wolf
     "bone": dict(fights=(
         ("skeleton", "squire"),                     # soldiers, dead and living
-        ("bone dragon", "mega dragon"))),           # dragons, dead and living
+        ("cyclops", "gargantuan"))),                # two giants
     "evil temple": dict(fights=(
         ("medusa", "naga"),                         # rival snake women
         ("goblin knight", "champion"),              # riders, evil and good
@@ -930,7 +930,7 @@ MISSION_HUT_TERRAINS = {
 # Guards of a mission are this many times as strong as what they keep, by how
 # many levels lower they are: the weakest against the strongest would otherwise
 # need thousands.
-MISSION_EDGE = {0: 4.0, 1: 4.0, 2: 3.0, 3: 2.0}
+MISSION_EDGE = {0: 2.2, 1: 2.0, 2: 1.8, 3: 1.5}
 # Chances of the four sizes, as in the banks of Heroes III.  There the largest
 # holds two and a half to five times the smallest, mostly three times.
 MISSION_CHANCE = (30, 30, 30, 10)
@@ -974,9 +974,9 @@ def fight_size(guard: str, prize: str, size: int, strength: float,
     # Two levels up it is a smaller part, or the guards run into hundreds.
     part = MISSION_PART[r["level"]] if gap < 2 else 0.4
     unit = max(1, int(r["growth"] * part))
-    need = max(MISSION_EDGE[gap] * r["power"] / g["power"], r["exp"] / g["exp"] / 0.75) * hard
+    need = max(MISSION_EDGE[gap] * r["power"] / g["power"], r["exp"] / g["exp"]) * hard
     count = size * unit
-    total = max(6, math.ceil(count * need))
+    total = max(3, math.ceil(count * need))
     return total, count
 
 

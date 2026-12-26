@@ -815,7 +815,7 @@ def _land_zone(b, c):
 def ferries(b) -> int:
     """Two landings facing each other across the water.  A hero walks onto one
     from the land and comes off at the other."""
-    occ, rng = b.occ, b.rng
+    w, occ, rng = b.world, b.occ, b.rng
     models = {t.major: t for t in b.cat.of_type("ferry")}
     pairs = {0: ("1", "3"), 1: ("2", "4")}
     done = set()
@@ -833,6 +833,9 @@ def ferries(b) -> int:
             if not all(_free_land(b, q) for q in spots) or not _roomy(b, spots):
                 continue
             if not (_free_water(b, run[0]) and _free_water(b, run[-1])):
+                continue
+            # Where a bridge leads across, nobody needs a boat as well.
+            if any(w.tile_distance(c, q) < 30 for c in b.bridges for q in (in_a, in_z)):
                 continue
             if not _far_on_foot(b, in_a, in_z, len(run) + 6):
                 continue
@@ -924,6 +927,7 @@ def bridges(b, limit: int = 2) -> int:
                     b.remove(p)
                 continue
             occ.keep[0].update((in_a, in_z))
+            b.bridges += [in_a, in_z]
             if za is not zz:
                 b.guard(None, 2, cell=(in_a[0], in_a[1], 0))
             made += 1
@@ -1142,7 +1146,7 @@ def ground_cover(b, density: float) -> None:
         model = t.model.lower()
         shape = b.k.shape(model)
         aff = affinity_of(b, model)
-        if shape.blocked or not aff or is_water_model(t) or model.startswith(("farms.", "walls.", "animals.")):
+        if shape.blocked or not aff or is_water_model(t) or model.startswith(("farms.", "walls.", "animals.", HEDGE)):
             continue
         for key, share, n in _best_ground(aff):
             if suits(model, int(key.split(".")[0])):
@@ -1167,7 +1171,7 @@ def ground_cover(b, density: float) -> None:
     for lv in range(w.levels):
         free = [c for c in w.cells if w.is_open(lv, c) and c not in occ.used[lv]
                 and c not in occ.decor[lv] and c not in occ.blocked[lv]]
-        target = int(len(free) * density * 0.8)
+        target = int(len(free) * density * 1.2)
         placed = tries = 0
         while free and placed < target and tries < target * 4:
             tries += 1
@@ -1212,6 +1216,13 @@ def _footbridge(b, run: list, kind: int, free) -> bool:
             if (za is None or za is not zb or any(q in run or not free(q) for q in wide)
                     or not all(_free_land(b, q) and free(q) for q in (one, two))):
                 continue
+            # Open ground on both sides, and a real way round to be saved.
+            ways = [(q[0] + k * side * dx, q[1] + k * side * dy)
+                    for q, side in ((one, -1), (two, 1)) for k in range(4)]
+            if (not all(q in w.cell_set and w.is_open(0, q) and q not in occ.blocked[0]
+                        and q not in occ.decor[0] and q not in occ.used[0] and q not in w.border[0]
+                        for q in ways) or not _far_on_foot(b, one, two, 12)):
+                continue
             tmpl = models.get("movement modifiers.bridge.wood." + ("r" if along_x else "l"))
             if tmpl is None:
                 return False
@@ -1224,6 +1235,7 @@ def _footbridge(b, run: list, kind: int, free) -> bool:
                 w.terrain[0][q] = (kind, 0)
                 occ.blocked[0].add(q)
                 occ.decor[0].add(q)
+            occ.keep[0].update(ways)
             p = occ.put(tmpl, *min(c, wide[1]), 0, None, zone=za.index)
             occ.blocked[0] -= set(p.blocked)   # walked over, not round
             p.blocked = []
@@ -1397,18 +1409,107 @@ def fields(b, zones, density: float) -> None:
             left -= set(cells)
             lay(crops[style][s], c, cells, [])
         if rng.random() < 0.6 and len(fence) >= 8:
+            # Each piece runs along one edge of its tile and a post stands in
+            # one corner: here those next to the field, so that all meet.
             x0, y0, x1, y1 = x - 1, y - 1, x + width, y + height
-            ring = {(x0, y0): "top", (x1, y0): "left", (x0, y1): "right", (x1, y1): "bottom"}
+            ring = {(x0, y0): "bottom", (x1, y0): "right", (x0, y1): "left", (x1, y1): "top"}
             for i in range(x0 + 1, x1):
-                ring[(i, y0)], ring[(i, y1)] = "nw", "se"
+                ring[(i, y0)], ring[(i, y1)] = "se", "nw"
             for j in range(y0 + 1, y1):
-                ring[(x0, j)], ring[(x1, j)] = "ne", "sw"
-            # A gap wide enough to drive a cart through.
-            gate = rng.randint(x0 + 1, x1 - 2)
-            for c in ((gate, y1), (gate + 1, y1)):
-                ring.pop(c, None)
+                ring[(x0, j)], ring[(x1, j)] = "sw", "ne"
             for c, part in ring.items():
                 lay(fence[part], c, [c], [c])
+
+
+# Hedges by their tiles: along x, along y and on a single one.
+HEDGE = "shrubs.vines"
+HEDGES = {(2, 1): ("14", "16"), (1, 2): ("13", "15"), (1, 1): ("06", "05", "08", "07")}
+HEDGED = ("town", "random_town", "creature_dwelling", "shrine", "school", "temple", "academy",
+          "sanctuary", "fountain", "conservatory", "random_conservatory", "teacher")
+
+
+def hedges(b, density: float) -> int:
+    """Hedges round the back of a town or another building; never elsewhere."""
+    w, occ, rng = b.world, b.occ, b.rng
+    kinds = {t.model.lower(): t for t in b.cat.of_type("decorative", "nothing")
+             if t.model.lower().startswith(HEDGE)}
+    if density <= 0 or not all(f"{HEDGE}.{n}" in kinds for ns in HEDGES.values() for n in ns):
+        return 0
+    homes = [p for p in occ.objects if p.type in HEDGED and p.access and not w.dark[p.level]]
+    rng.shuffle(homes)
+    wanted, made = max(2, round(len(w.cells) / 3000 * density / 0.05)), 0
+    for p in homes:
+        if made >= wanted:
+            break
+        lv, s = p.level, b.k.shape(p.model)
+        x0, y0, x1, y1 = p.x - 1, p.y - 1, p.x + s.width, p.y + s.height
+        # Buildings open to +x and +y; the hedge turns the corner on both sides.
+        up = [(x0, y) for y in range(y0, y1 + 1)]
+        down = [(x, y0) for x in range(x0 + 1, x1 + 1)]
+        if not all(c in w.cell_set and w.is_open(lv, c) and w.terrain[lv][c][0] in (1, 7)
+                   and c not in occ.used[lv] and c not in occ.keep[lv] and c not in occ.blocked[lv]
+                   and c not in occ.decor[lv] and not w.road[lv].get(c) for c in up + down):
+            continue
+        low = rng.randrange(2)
+        for line, size in ((up, (1, 2)), (down, (2, 1))):
+            pieces = [(line[i], size) for i in range(0, len(line) - 1, 2)]
+            if len(line) % 2:
+                pieces.append((line[-1], (1, 1)))
+            for c, (a, d) in pieces:
+                n = HEDGES[a, d][low if a + d > 2 else 2 * low + (line is down)]
+                t = kinds[f"{HEDGE}.{n}"]
+                cells = [(c[0] + i, c[1] + j) for i in range(a) for j in range(d)]
+                occ.objects.append(Placed(struct.pack("<iii", *c, lv) + t.raw[12:], t.type, t.model,
+                                          *c, lv, None, cells, [], decor=True))
+                occ.decor[lv] |= set(cells)
+        made += 1
+    return made
+
+
+def within(w, cells, steps: int) -> set:
+    """Everything at most ``steps`` tiles from one of ``cells``."""
+    seen, front = set(cells), list(cells)
+    for _ in range(steps):
+        ahead = []
+        for c in front:
+            for n in w.neighbours8(c):
+                if n not in seen:
+                    seen.add(n)
+                    ahead.append(n)
+        front = ahead
+    return seen
+
+
+def more(b, zones, step: int = 8) -> int:
+    """Something to find wherever a zone would be empty: never ``step`` tiles
+    of it with nothing at all.  Homes are left out, or they would differ."""
+    w, occ, rng = b.world, b.occ, b.rng
+    made, near = 0, {}
+    for z in zones:
+        if not z.cells or z.kind in ("player", "water"):
+            continue
+        lv = z.level
+        cells = b.zone_cells(z)
+        if lv not in near:
+            near[lv] = within(w, occ.used[lv], step - 1)
+        far = {c for c in cells if c not in occ.keep[lv] and c not in near[lv]}
+        left = max(2, len(cells) // 150)
+        while far and left:
+            left -= 1
+            x, y = c = rng.choice(sorted(far))
+            what = rng.choices(("pile", "treasure", "visit", "bank"), (4, 2, 3, 1))[0]
+            tmpl = (b.pick(("material_pile", "random_material_pile")) if what == "pile"
+                    else b.pick(("treasure",)) if what == "treasure"
+                    else b.pick(b.visitables if what == "visit" else ("creature_bank",), zone=z))
+            p = b.place(tmpl, z, near=c, max_dist=4, guarded=True)
+            if p:
+                made += 1
+                if what != "bank":
+                    b.guard(p, 2 if what == "treasure" else 1)
+                x, y = p.x, p.y
+            far -= {(x + i, y + j) for i in range(1 - step, step) for j in range(1 - step, step)}
+            far.discard(c)
+    return made
 
 
 # What columns stand beside in the original maps, and the grounds for gargoyles.
@@ -1417,17 +1518,26 @@ FLANKED = ("creature_bank", "shrine", "school", "temple", "academy", "conservato
            "pandoras_box", "artifact", "random_artifact")
 
 
-def columns(b, passages) -> int:
-    """Pairs of like columns, one on either side of an entrance or of the
-    monster in a passage: the original maps hardly ever show a single one."""
+def front_pairs(x: int, y: int, width: int, height: int) -> list[tuple]:
+    """Where two columns frame a building: level with its front or just
+    before it, one on either side.  Large ones are too wide for a pair."""
+    out = []
+    if height <= 4:
+        out += [((x + a, y - 1), (x + a, y + height)) for a in (width - 1, width)]
+    if width <= 4:
+        out += [((x - 1, y + a), (x + width, y + a)) for a in (height - 1, height)]
+    return out
+
+
+def columns(b) -> int:
+    """Pairs of like columns at both corners of the front of a building: the
+    original maps hardly ever show a single one, and none in the open."""
     w, occ, rng = b.world, b.occ, b.rng
     kinds = {t.model.lower(): t for t in b.cat.of_type("decorative")
              if t.model.lower().startswith("columns.")}
     if len(kinds) < 4:
         return 0
-    spots = [(p.access[0], p.access[1], p.level) for p in occ.objects
-             if p.access and p.type in FLANKED]
-    spots += [(*ps.guard_cell, 0) for ps in passages if ps.guard_cell and not ps.fortified] * 2
+    spots = [p for p in occ.objects if p.access and p.type in FLANKED]
     rng.shuffle(spots)
     wanted = max(1, round(len(w.cells) / 2500))
     made, done = 0, []
@@ -1437,19 +1547,17 @@ def columns(b, passages) -> int:
                 and c not in occ.keep[lv] and c not in occ.blocked[lv] and c not in occ.decor[lv]
                 and not w.road[lv].get(c))
 
-    for x, y, lv in spots:
+    for p in spots:
+        x, y, lv = p.x, p.y, p.level
+        s = b.k.shape(p.model)
         if made >= wanted:
             break
         if any(l == lv and w.tile_distance((x, y), c) < 12 for *c, l in done):
             continue
-        axes = [(1, 0), (0, 1)]
-        rng.shuffle(axes)
-        for gap in (1, 2):
-            pairs = [((x - gap * dx, y - gap * dy), (x + gap * dx, y + gap * dy)) for dx, dy in axes]
-            pair = next((p for p in pairs if all(free(lv, c) for c in p)), None)
-            if pair:
-                break
-        else:
+        pairs = front_pairs(x, y, s.width, s.height)
+        rng.shuffle(pairs)
+        pair = next((q for q in pairs if all(free(lv, c) for c in q)), None)
+        if pair is None:
             continue
         gloomy = w.terrain[lv][(x, y)][0] in (3, 4, 7, 8, 10, 15, 16)
         t = kinds[rng.choice(("columns.3", "columns.4") if gloomy else ("columns.1", "columns.2"))]

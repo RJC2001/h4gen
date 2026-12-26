@@ -16,12 +16,12 @@ import math
 import random
 import struct
 import time
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass
 
 from . import extras, h4map, names, skills
 from .biomes import OPEN_AIR, scenery_suits, suits
-from .pockets import open_pockets
+from .pockets import open_pockets, open_tunnels
 from .config import HUT_MISSIONS, HUT_SERVICES, GenerationConfig, resolve
 from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, Catalog, Template,
                    load_artifact_names, load_or_scan_catalog)
@@ -61,7 +61,7 @@ from .objects import (
 )
 from .placement import (Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours,
                         random_monster_raw)
-from .world import (FACTION_BIOMES, LayoutPlan, World, build_passages, build_surface, build_underground, cave_in, closed_homes, curve, disc,
+from .world import (FACTION_BIOMES, LayoutPlan, World, _components, build_passages, build_surface, build_underground, cave_in, closed_homes, curve, disc,
                     shortest_path)
 from .h4map import pi16
 
@@ -264,6 +264,7 @@ class Builder:
         self.starts: list[tuple[int, int, int]] = []
         self.town_owners: dict[int, int] = {}
         self.networks: set = set()
+        self.bridges: list = []               # where the bridges come ashore
         self.gateways: list[set] = []         # doors of the two-way monoliths above
         self.closed: dict[int, int] = {}      # homes without a tunnel -> where they come out
         self.guard_spots: list[tuple[int, int, int]] = []
@@ -781,7 +782,6 @@ class Builder:
                 ranks = skills.grow(c, faction, self.rc.hero_level, self.rng, wish)
                 hero.append(hero_record(tmpl, c, self.rc.hero_level, self.rng, ranks=ranks))
             stacks = arena_army(faction, more, spec.get("arena_units"), self.rng,
-                                water=self.rc.arena_water,
                                 count_of=lambda kind, power: extras.strong_count(self, kind, power))
             boat = None
             if self.world.is_water(level, cell):
@@ -1013,6 +1013,29 @@ class Builder:
                                 break
                             placed += 1
             _drop_lonely(occ, w, lv)
+            # Nowhere a wide stretch with nothing on it: what is empty gets a
+            # small group of trees, rocks or whatever grows there.
+            step = 0 if not density or self.rc.arena else 7 if density < 0.04 else 4 if density < 0.08 else 3
+            if step:
+                near = extras.within(w, occ.used[lv] | occ.blocked[lv]
+                                     | {c for c in w.cells if not w.is_open(lv, c)}, step - 1)
+                empty = [c for c in w.cells if c not in near]
+                rng.shuffle(empty)
+                for c in empty:
+                    if c in near:
+                        continue
+                    pool = [p for p in pools.get(key_of(lv, c), []) if p[1].width * p[1].height <= 9
+                            and not _family(p[0].model).startswith(GROUPED_FAMILIES)]
+                    if not try_at(lv, c, pool):
+                        continue
+                    fam = _family(occ.objects[-1].model)
+                    same = [p for p in pool if _family(p[0].model) == fam and len(p[1].blocked) <= 2]
+                    laid = set(occ.objects[-1].blocked)
+                    for _ in range(rng.randint(0, 2)):
+                        q = (c[0] + rng.randint(-1, 1), c[1] + rng.randint(-1, 1))
+                        if q in w.cell_set and try_at(lv, q, same):
+                            laid |= set(occ.objects[-1].blocked)
+                    near |= extras.within(w, laid, step - 1)
             seen = Counter()
 
             def adrift(c, pool):
@@ -1248,6 +1271,7 @@ def _generate(
             _hut_near(b, home, others, set())
         _obelisks(b, zones)
         extras.magi(b, zones)
+        extras.more(b, [*zones, *caves])
         extras.victory_flags(b, player_zone)
         extras.neutral_hero(b, zones)
         if rc.pandora:
@@ -1298,11 +1322,15 @@ def _generate(
             extras.fields(b, zones, density)
         extras.cave_lakes(b)
         if density:
-            extras.columns(b, passages)
+            extras.hedges(b, density)
+            extras.columns(b)
     reef = _reef(w, rng) if rc.arena_water else None
     if reef:
         w.border[0] -= reef            # the barrier only crosses the bay
     b.decorate(0.04 if rc.arena else density, reef=reef)
+    for lv in range(w.levels):
+        if w.dark[lv]:
+            _unplug(b, lv)
     _seal_diagonals(b, warnings)
     if not rc.arena:
         if not rc.cave_only:
@@ -1379,6 +1407,8 @@ def _generate(
     thin_guards(output_path, knowledge)
     # Trees and rocks suit their ground, and no column has lost its pair.
     settle(output_path, catalog, knowledge)
+    if not rc.arena:
+        open_tunnels(output_path, knowledge)
     if not rc.arena:
         # In caves there is no way round: no key may be needed to meet.
         apart = cut_off(h4map.parse(output_path), knowledge, locked=rc.cave_only)
@@ -1975,6 +2005,68 @@ def _road_steps(w: World, c, walkable):
         if dx and dy and not walkable((x + dx, y)) and not walkable((x, y + dy)):
             continue
         yield n
+
+
+def _unplug(b: Builder, lv: int) -> int:
+    """No tunnel filled up with scenery.  Where some lies right across the
+    way it is cleared; beside a guard, who would then be passed by, the place
+    becomes solid rock instead.  Returns how many were found."""
+    w, occ = b.world, b.occ
+    guards = [(x, y) for x, y, level in b.guard_spots if level == lv == 0]
+    kinds = Counter(k for k in w.rock[lv].values() if k)
+    kind = kinds.most_common(1)[0][0] if kinds else 1
+    found = 0
+    for _ in range(6):
+        by_cell: dict = {}
+        for p in occ.objects:
+            if p.decor and p.level == lv:
+                for c in p.blocked:
+                    by_cell.setdefault(c, []).append(p)
+        free = {c for c in w.cells if w.is_open(lv, c) and c not in occ.blocked[lv]}
+        again, gone = 0, set()
+        for lump in _components({c for c in by_cell if w.is_open(lv, c)}):
+            ring = {n for c in lump for n in w.neighbours8(c)} & free
+            near = {n for c in ring for n in w.neighbours8(c)} & free | ring
+            sides = [g for g in _components(near) if len(g) >= 3 and g & ring]
+            if len(sides) < 2:
+                continue
+            pieces = {id(p): p for c in lump for p in by_cell[c]}
+            if any(p.model.lower().startswith(CHAIN_ONLY) for p in pieces.values()):
+                continue                    # built on purpose
+            again += 1
+            shut = any(abs(x - c[0]) <= 3 and abs(y - c[1]) <= 3 for x, y in guards for c in lump)
+            if not shut:
+                # The shortest way through the lump from one side to another.
+                back = {c: None for c in lump if any(n in sides[0] for n in w.neighbours8(c))}
+                todo, end = deque(back), None
+                while todo:
+                    c = todo.popleft()
+                    if any(n in g for g in sides[1:] for n in w.neighbours8(c)):
+                        end = c
+                        break
+                    for n in w.neighbours8(c):
+                        if n in lump and n not in back:
+                            back[n] = c
+                            todo.append(n)
+                way = set()
+                while end is not None:
+                    way.add(end)
+                    end = back[end]
+                pieces = {id(p): p for c in way for p in by_cell[c]}
+            else:
+                for c in lump:
+                    if c not in occ.keep[lv] and c not in occ.used[lv]:
+                        w.rock[lv][c] = kind
+            gone |= set(pieces)
+        found += again
+        if not again:
+            break
+        lost = [p for p in occ.objects if id(p) in gone]
+        occ.objects[:] = [p for p in occ.objects if id(p) not in gone]
+        for p in lost:
+            occ.blocked[lv] -= set(p.blocked)
+            occ.decor[lv] -= set(p.cells)
+    return found
 
 
 def _seal_diagonals(b: Builder, warnings) -> None:

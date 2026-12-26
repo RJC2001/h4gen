@@ -105,6 +105,8 @@ class Layer:
         pos += 17
         self._rows = [struct.unpack_from("<HHI", data, pos + 8 * y) for y in range(self.height)]
         self._pixels = pos + 8 * self.height
+        if any(not a <= b <= self.width for a, b, _ in self._rows):
+            raise ValueError("not a layer")
         self._count = sum(b - a for a, b, _ in self._rows)
         self.end = self._pixels + self._count
 

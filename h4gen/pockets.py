@@ -111,6 +111,57 @@ def _cut_off(m, sh, level: int) -> set[int]:
     return gone
 
 
+def _pieces(cells: set) -> list[set]:
+    left, out = set(cells), []
+    while left:
+        out.append(_spread(left, [next(iter(left))]))
+        left -= out[-1]
+    return out
+
+
+def open_tunnels(path: str, knowledge) -> int:
+    """No scenery right across a tunnel of a finished map, but for what stands
+    beside a monster and keeps heroes from passing it by; returns the number of
+    pieces removed."""
+    m = h4map.parse(path)
+    data, objs, sh = m["data"], m["objects"], _Shapes(knowledge)
+    gone: set[int] = set()
+    for level in range(m["levels"]):
+        if not h4map.is_dark(m, level):
+            continue
+        walk = _terrain(m, sh)[0][level]
+        solid: dict = {}
+        armies = []
+        for i, o in enumerate(objs):
+            if o["level"] != level:
+                continue
+            if _is_army(o) or o["type"] in MONSTER_TYPES:
+                armies.append((o["x"], o["y"]))
+            elif o["type"] not in PICKUPS and not _is_bridge(o):
+                for c in sh.blocked(o, o["x"], o["y"]):
+                    solid.setdefault(c, set()).add(i)
+        ground = {c for c in walk if c not in solid}
+        shut = {c for c in solid if c in walk
+                and all(objs[i]["type"] in ("decorative", "nothing")
+                        and not objs[i]["model"].lower().startswith("walls.") for i in solid[c])}
+        for lump in _pieces({c for c in solid if c in walk}):
+            # Only the first level has passages with a guard to be passed by.
+            if not lump <= shut or level == 0 and any(max(abs(x - a), abs(y - b)) <= 3 for x, y in lump for a, b in armies):
+                continue
+            ring = {(x + a, y + b) for x, y in lump for a, b in N8} & ground
+            near = {(x + a, y + b) for x, y in ring for a, b in N8} & ground | ring
+            sides = [g for g in _pieces(near) if len(g) >= 3 and g & ring]
+            if len(sides) > 1:
+                gone |= _breach(lump | near, solid, {i for c in lump for i in solid[c]}, sides[1], sides[0])
+    if gone:
+        kept = [bytes(data[o["start"]:o["end"]]) for i, o in enumerate(objs) if i not in gone]
+        payload = (bytes(data[:m["objects_start"]]) + struct.pack("<I", len(kept))
+                   + b"".join(kept) + bytes(data[m["body_end"]:]))
+        with open(path, "wb") as f:
+            f.write(h4map.wrap_gzip(payload))
+    return len(gone)
+
+
 def open_pockets(path: str, knowledge) -> int:
     """Open every walled-off place with something in it; returns the number
     of pieces of scenery removed."""

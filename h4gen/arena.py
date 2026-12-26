@@ -25,9 +25,6 @@ from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_FACTION
 EXTRA_OPTIONS = ("hero", "1", "2", "3", "4")
 ARENA_TERRAINS = ("random", "land", "water")
 
-# Creatures that live in the sea: only in a water arena.
-SEA_CREATURES = {CREATURE_NAMES.index("sea monster")}
-
 # The faction's might class first, then its magic class.  Stronghold has no
 # magic class: both its heroes are barbarians.
 CLASS_PAIRS = {
@@ -84,7 +81,7 @@ def creature_label(kind: int, language: str) -> str:
     return name[:1].upper() + name[1:]
 
 
-def creature_pool(faction: str, level: int, water: bool) -> list[int]:
+def creature_pool(faction: str, level: int) -> list[int]:
     """Creatures of one level (1-4) open to a faction's arena army: the two of
     its town first, one from each row of the town hall."""
     faction = faction if faction in TOWN_ROWS else "life"
@@ -92,8 +89,6 @@ def creature_pool(faction: str, level: int, water: bool) -> list[int]:
     pool += [k for k in CREATURES_BY_FACTION_LEVEL[faction][level - 1] if k not in pool]
     pool += [CREATURE_NAMES.index(n) for n, f in EXPANSION_FACTIONS.items()
              if f == faction and EXPANSION_LEVELS[n] == level]
-    if not water:
-        pool = [k for k in pool if k not in SEA_CREATURES]
     return pool
 
 
@@ -119,7 +114,7 @@ def army_slots(extras: list[str]) -> list[int]:
 
 
 def arena_army(faction: str, extras: list[str], chosen: dict | None,
-               rng: random.Random, *, water: bool = False, count_of=None) -> list[tuple[int, int]]:
+               rng: random.Random, *, count_of=None) -> list[tuple[int, int]]:
     """Creature stacks for one arena hero.
 
     ``chosen`` maps a level ("1".."4") to a list of creature ids or
@@ -130,7 +125,7 @@ def arena_army(faction: str, extras: list[str], chosen: dict | None,
     stacks: list[tuple[int, int]] = []
     for level in (1, 2, 3, 4):
         count = 1 + sum(1 for e in extras if e == str(level))
-        pool = creature_pool(faction, level, water)
+        pool = creature_pool(faction, level)
         picks = list(chosen.get(str(level)) or [])
         taken: list[int] = []
         for n in range(count):

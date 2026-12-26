@@ -1068,6 +1068,7 @@ def build_underground(world: World, plan: LayoutPlan, rng: random.Random,
     for comp in comps[1:]:
         for c in comp:
             rock[c] = 1
+    _even(world, lv)
     _wall_styles(world, lv, zones, owner, rng)
     _paint_zone_terrain(world, lv, zones, rng, UNDERGROUND_BIOMES, UNDERGROUND_PATCHES)
     _smooth_terrain(world, lv)
@@ -1116,6 +1117,7 @@ def cave_in(world: World, rng: random.Random, taken: set) -> None:
             elif not rock[c] and solid >= 6 and c not in taken:
                 change[c] = 1
         rock.update(change)
+    _even(world, 0, taken)
     for comp in _components({c for c in world.cells if not rock[c]}):
         if not comp & taken:
             rock.update(dict.fromkeys(comp, 1))
@@ -1123,6 +1125,43 @@ def cave_in(world: World, rng: random.Random, taken: set) -> None:
     _wall_styles(world, 0, zones, world.zone_of[0], rng)
     for z in zones:
         z.cells = [c for c in z.cells if not rock[c]]
+
+
+def _even(world: World, lv: int, fixed=frozenset()) -> None:
+    """No cracks in the rock a single tile wide: one that leads nowhere is
+    filled, one that joins two places is widened.  ``fixed`` tiles stay open."""
+    rock = world.rock[lv]
+    ring = ((-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1))
+
+    def open_(c):
+        return c in world.cell_set and not rock[c]
+
+    def simple(c):
+        """Whether the open tiles round ``c`` hang together without it."""
+        x, y = c
+        left = {(x + a, y + b) for a, b in ring if open_((x + a, y + b))}
+        return len(_components(left)) == 1 if left else True
+
+    def wide(c):
+        x, y = c
+        return any(all(open_((x + i + a, y + j + b)) for a in (0, 1) for b in (0, 1))
+                   for i in (-1, 0) for j in (-1, 0))
+
+    for _ in range(4):
+        thin = [c for c in world.cells if not rock[c] and not wide(c)]
+        for c in thin:
+            if c not in fixed and simple(c):
+                rock[c] = 1
+        for c in thin:
+            if rock[c] or wide(c):
+                continue
+            x, y = c
+            blocks = [[(x + i + a, y + j + b) for a in (0, 1) for b in (0, 1)
+                       if not open_((x + i + a, y + j + b))] for i in (-1, 0) for j in (-1, 0)]
+            for block in sorted(blocks, key=len):
+                if all(n in world.cell_set and n not in world.rim and simple(n) for n in block):
+                    rock.update(dict.fromkeys(block, 0))
+                    break
 
 
 def _cave_links(world: World, lv: int, zones: list[Zone], net: str,
