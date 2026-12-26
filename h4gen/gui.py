@@ -1145,7 +1145,7 @@ class App(tk.Tk):
         box.pack(fill="x", pady=(0, 10))
         Segmented(box, self.map_mode, [
             ("classic", tr(self.language, "mode_classic"),
-             self.picture("png", "adv_object.castle.haven.castle.h4d", None, 48)),
+             self.picture("png", "adv_object.castle.haven.castle r.h4d", None, 48)),
             ("arena", tr(self.language, "mode_arena"),
              self.picture("png", "adv_object.power ups.arena.h4d", None, 48)),
         ], command=self._on_mode_change).pack(anchor="w")
