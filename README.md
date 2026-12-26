@@ -120,7 +120,7 @@ informacji*, a potem *Uruchom mimo to*.
   border gates and guards, huts of the magi, conservatories, potions, staffs,
   tomes) are part of the pools as well.
 - Mission huts keep their guards inside: creatures that suit the look of the hut
-  (a wolf or a black dragon in a cave) hold their enemies, rivals or opposites, never their own
+  (a tiger or a black dragon in a cave) hold their enemies, rivals or opposites, never their own
   kind: vampires archangels, efreet genies, water elementals fire elementals. A creature
   is kept by one kind of guards only, who may keep several. The weaker
   keep the stronger and come in great numbers; equals only as a true pair (elementals, genies).
@@ -167,8 +167,9 @@ informacji*, a potem *Uruchom mimo to*.
   exactly one kind of reward: creatures, an artifact, gold, resources, experience,
   levels for the hero, or lasting attack or defence, spell points, or a choice
   of gold or experience.
-- Huts with a service on every visit: the creatures that guard such a hut
-  for hire (their captives have to be won), or an artifact shop. A hut is
+- Huts with a service: one group of the creatures that guard such a hut
+  for hire (their captives have to be won; only mermaids, sea monsters and mega dragons,
+  which have no dwelling in the game, are sold again and again), or an artifact shop. A hut is
   either a one-time mission or a service, never both.
 - Quest gates and quest guards that ask for a level, gold, resources or a won
   battle. What may hold the passages, what the gates ask for and what the boxes

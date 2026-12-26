@@ -23,7 +23,7 @@ from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS,
 from .experience import TOP_LEVEL
 from .h4map import p16, pi32, ps16
 from .objects import (
-    GOODS_VALUE, HERO_REWARDS, MISSION_HUTS, hut_hires, pick_outsiders,
+    GOODS_VALUE, HERO_REWARDS, MISSION_HUTS, STEADY_HIRES, hut_hires, pick_outsiders,
     PANDORA_MODEL, _action_give_artifact, _action_give_creature, _action_give_material,
     _action_inc_exp, _action_text, _if, both, dwelling_visit, give_hero_bonus, has_creatures,
     has_hero, has_level, has_material, has_won, make_army_object, make_event_trigger,
@@ -45,9 +45,6 @@ ARTIFACT_PRICE = {"item": 750, "treasure": 1500, "minor": 3000, "major": 7000, "
 # The game asks as much for a mega dragon as for a black one, though it has
 # 1000 hit points to 400 and is better in attack and defence: twice as much.
 PRICES = {"mega dragon": {0: 16000, 4: 8}}
-# Nobody hires faster than creatures grow: a week's growth a week, and a black
-# dragon every eight days.
-GROWTH_DAYS = {"black dragon": 8}
 SEA_CREATURES = SWIMMERS
 # Spells the original maps put on scrolls and parchments.
 SCROLL_ARTIFACTS = {124, 166}
@@ -780,10 +777,12 @@ HIRE_FEE = (1.1, 1.15, 1.2, 1.25, 1.3)
 
 
 def hire_group(creature: str, costs: dict) -> tuple[int, dict[int, int], int]:
-    """``(how many, {material: amount}, days until the next group)`` at the town price."""
+    """``(how many, {material: amount}, days until the next group)`` at the town
+    price: a week's growth, and 0 days when nobody comes after them."""
     growth, one = costs.get(creature, (2, {0: 2500}))
-    return (growth, {kind: amount * growth for kind, amount in one.items()},
-            GROWTH_DAYS.get(creature, 7))
+    count, days = STEADY_HIRES.get(creature, (growth, 0))
+    one = PRICES.get(creature, one)
+    return count, {kind: amount * count for kind, amount in one.items()}, days
 
 
 def _hire_hut(b, tmpl, creature: str) -> bytes:

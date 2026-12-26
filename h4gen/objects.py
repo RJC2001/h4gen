@@ -626,10 +626,13 @@ def make_service_hut(tmpl: Template, x: int, y: int, level: int, title: str,
 
 
 def dwelling_visit(var: str, kind: int, count: int, price: dict[int, int], texts: dict,
-                   days: int = 7) -> bytes:
-    """Creatures for hire, a fresh group ``days`` days after the last was hired."""
-    ready = ps16(">=") + ps16("day") + _var(var)
-    after = [_set_num(var, ps16("+") + ps16("day") + _lit(days))]
+                   days: int = 0) -> bytes:
+    """Creatures for hire: once, or a fresh group ``days`` days after the last was hired."""
+    if days:
+        ready = ps16(">=") + ps16("day") + _var(var)
+        after = [_set_num(var, ps16("+") + ps16("day") + _lit(days))]
+    else:
+        ready, after = ps16("==") + _var(var) + _lit(0), [_set_num(var, _lit(1))]
     return _if(ready, [_sale(texts["offer"], price, [_action_give_creature(0, kind, count)],
                              after, texts["poor"])],
                [_action_text(texts["empty"])])
@@ -837,14 +840,16 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 # is a guard and a captive in the same hut.  Some huts suit many guards and some
 # few: nobody is there to make up the number.  One guard is stronger than its
 # captives in a hut: bandits, who took peasants.
-# The guards can also be hired where they live, while captives have to be won.
+# The guards can also be hired where they live, once: they have dwellings of
+# their own on the maps.  Captives have to be won, but for these three, which no
+# dwelling of the game gives: they come again, so many after so many days.
+STEADY_HIRES = {"mermaid": (8, 7), "sea monster": (2, 14), "mega dragon": (1, 28)}
 MISSION_HUTS = {
     "igloo": dict(fights=(
         ("berserker", "white tiger"),               # hunters of the north and their catch
         ("ice demon", "behemoth"),                  # frost and a shaggy beast
         ("water elemental", "fire elemental"))),    # water and fire
     "mushroom": dict(fights=(
-        ("leprechaun", "gold golem"),               # they love gold
         ("waspwort", "mantis"),                     # a plant that catches insects
         ("troglodyte", "beholder"),                 # cave dwellers, blind and all-seeing
         ("elf", "venom spawn"))),                   # archers of the forest and the vermin that poisons it
@@ -874,10 +879,10 @@ MISSION_HUTS = {
         ("gargoyle", "crusader"))),                 # stone fiends and a holy knight
     "shop": dict(fights=(
         ("dwarf", "dragon golem"),                  # smiths and the golem they forged
-        ("ballista", "catapult"))),                 # siege engines of two sides
+        ("ballista", "catapult"),                   # siege engines of two sides
+        ("leprechaun", "gold golem"))),             # craftsmen who love gold
     "cave": dict(fights=(
         ("white tiger", "frenzied gnasher"),        # beasts of prey, rivals for the lair
-        ("wolf", "cerberus"),                       # a pack and the three-headed hound
         ("cyclops", "gargantuan"),                  # two giants
         ("black dragon", "mega dragon"))),          # rivals among the dragons
     "earthy": dict(fights=(
@@ -886,7 +891,8 @@ MISSION_HUTS = {
         ("centaur", "minotaur"))),                  # half horses and half bulls
     "bone": dict(fights=(
         ("bone dragon", "hydra"),                   # great reptiles, a dead and a living one
-        ("skeleton", "squire"))),                   # the bones of old warriors and a young one
+        ("skeleton", "squire"),                     # the bones of old warriors and a young one
+        ("wolf", "cerberus"))),                     # dogs drawn by the bones, a pack and a three-headed one
     "evil temple": dict(fights=(
         ("goblin knight", "champion"),              # knights, black and shining
         ("medusa", "naga"),                         # rival snake women
@@ -906,8 +912,9 @@ MISSION_HUTS = {
 
 
 def hut_hires(hut: str) -> tuple[str, ...]:
-    """Who can be hired in a hut: its guards.  Captives have to be won."""
-    return tuple(dict.fromkeys(g for g, _ in MISSION_HUTS[hut]["fights"]))
+    """Who can be hired in a hut: its guards, and captives without a dwelling."""
+    fights = MISSION_HUTS[hut]["fights"]
+    return tuple(dict.fromkeys([g for g, _ in fights] + [p for _, p in fights if p in STEADY_HIRES]))
 
 
 def pick_outsiders(rng: random.Random, names: list, key=lambda n: n):

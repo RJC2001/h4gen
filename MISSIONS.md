@@ -24,22 +24,22 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 
 | Wygląd | Teren | Strażnicy | Kogo można wygrać |
 |---|---|---|---|
-| Igloo | śnieg | Berserker, Lodowy demon, Żywiołak wody | Biały tygrys, Behemot, Żywiołak ognia |
-| Wielki grzyb | trawa, bagno, ziemia, podziemia | Leprekaun, Osetnica, Troglodyta, Elf | Złoty golem, Modliszka, Obserwator, Jadowity pomiot |
-| Skalna pustelnia | wulkany, pustynia, trudny teren, podziemia | Harpia, Ptak gromu, Żywiołak ziemi | Gryf, Feniks, Żywiołak powietrza |
-| Obsydianowa skała | wulkany, ziemia, trudny teren, podziemia | Ifrit, Żywiołak ognia, Chochlik | Dżinn, Żywiołak wody, Rusałka |
+| Igloo | śnieg | Berserker, Żywiołak wody, Lodowy demon | Biały tygrys, Żywiołak ognia, Behemot |
+| Wielki grzyb | trawa, bagno, ziemia, podziemia | Troglodyta, Elf, Osetnica | Obserwator, Jadowity pomiot, Modliszka |
+| Skalna pustelnia | wulkany, pustynia, trudny teren, podziemia | Harpia, Żywiołak ziemi, Ptak gromu | Gryf, Żywiołak powietrza, Feniks |
+| Obsydianowa skała | wulkany, ziemia, trudny teren, podziemia | Chochlik, Żywiołak ognia, Ifrit | Rusałka, Żywiołak wody, Dżinn |
 | Gospodarstwo | trawa, ziemia | Chłop, Niziołek | Wampir, Tytan |
-| Leśniczówka | trawa, pustynia, ziemia | Elf, Berserker | Troll, Wilk |
+| Leśniczówka | trawa, pustynia, ziemia | Berserker, Elf | Wilk, Troll |
 | Chałupa | trawa, pustynia, ziemia | Bandyta, Kusznik, Nomad | Chłop, Jednorożec, Zmora |
 | Rudera | trawa, trudny teren, ziemia | Zombie, Duch | Pikinier, Mnich |
-| Dwór | trawa, ziemia | Wampir, Gargulec | Anioł, Krzyżowiec |
-| Warsztat | trawa, trudny teren, ziemia | Krasnolud, Balista | Smoczy golem, Katapulta |
-| Jaskinia | trudny teren, ziemia, wulkany, podziemia | Biały tygrys, Wilk, Cyklop, Czarny smok | Dziki zębacz, Cerber, Gargantuan, Demosmok |
-| Lepianka | ziemia, trawa, pustynia | Ork, Ogrzy mag, Centaur | Cyklop, Czarodziejski smok, Minotaur |
-| Kościane leże | wulkany, ziemia, podziemia | Kościany smok, Szkielet | Hydra, Giermek |
-| Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Gobliński rycerz, Meduza, Mumia | Czempion, Naga, Satyr |
-| Świątynia słońca | pustynia, trudny teren | Mnich, Krzyżowiec, Tytan | Diabeł, Mroczny czempion, Czarny smok |
-| Wieża maga | każdy teren | Mag, Dżinn, Żywiołak powietrza | Zła czarownica, Ifrit, Żywiołak ziemi |
+| Dwór | trawa, ziemia | Gargulec, Wampir | Krzyżowiec, Anioł |
+| Warsztat | trawa, trudny teren, ziemia | Leprekaun, Krasnolud, Balista | Złoty golem, Smoczy golem, Katapulta |
+| Jaskinia | trudny teren, ziemia, wulkany, podziemia | Biały tygrys, Cyklop, Czarny smok | Dziki zębacz, Gargantuan, Demosmok |
+| Lepianka | ziemia, trawa, pustynia | Ork, Centaur, Ogrzy mag | Cyklop, Minotaur, Czarodziejski smok |
+| Kościane leże | wulkany, ziemia, podziemia | Szkielet, Wilk, Kościany smok | Giermek, Cerber, Hydra |
+| Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Mumia, Meduza, Gobliński rycerz | Satyr, Naga, Czempion |
+| Świątynia słońca | pustynia, trudny teren | Krzyżowiec, Mnich, Tytan | Mroczny czempion, Diabeł, Czarny smok |
+| Wieża maga | każdy teren | Mag, Żywiołak powietrza, Dżinn | Zła czarownica, Żywiołak ziemi, Ifrit |
 | Dom na wodzie | morze | Pirat, Żywiołak wody | Syrena, Potwór morski |
 
 ## Rodzaje misji
@@ -157,33 +157,32 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
 | Berserker | Biały tygrys | łowcy z północy i ich zdobycz | 82 → 6, 123 → 9, 163 → 12, 245 → 18 | 2000–6000 | 5000–15000 |
-| Lodowy demon | Behemot | mróz i włochata bestia | 29 → 2, 43 → 3, 57 → 4, 86 → 6 | 4600–13500 | 11500–34000 |
 | Żywiołak wody | **Żywiołak ognia** | woda i ogień | 21 → 6, 31 → 9, 42 → 12, 62 → 18 | 2000–6000 | 5000–15000 |
+| Lodowy demon | Behemot | mróz i włochata bestia | 29 → 2, 43 → 3, 57 → 4, 86 → 6 | 4600–13500 | 11500–34000 |
 
 #### Wielki grzyb
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Leprekaun | Złoty golem | kochają złoto | 158 → 6, 236 → 9, 315 → 12, 472 → 18 | 2000–6000 | 5000–15000 |
-| Osetnica | **Modliszka** | roślina, która łapie owady | 28 → 2, 41 → 3, 55 → 4, 82 → 6 | 2900–8600 | 7500–21500 |
 | Troglodyta | **Obserwator** | mieszkańcy podziemi: ślepi i wszystkowidzący | 65 → 6, 98 → 9, 130 → 12, 195 → 18 | 2000–6000 | 5000–15000 |
 | Elf | Jadowity pomiot | leśni łucznicy i szkodnik, który zatruwa las | 55 → 2, 83 → 3, 110 → 4, 165 → 6 | 2400–7100 | 6000–17500 |
+| Osetnica | **Modliszka** | roślina, która łapie owady | 28 → 2, 41 → 3, 55 → 4, 82 → 6 | 2900–8600 | 7500–21500 |
 
 #### Skalna pustelnia
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
 | Harpia | Gryf | skrzydlaci rywale z gniazd na skałach | 61 → 4, 91 → 6, 121 → 8, 181 → 12 | 2400–7100 | 6000–17500 |
-| Ptak gromu | Feniks | wielkie ptaki: burzy i ognia | 10 → 2, 14 → 3, 19 → 4, 28 → 6 | 4100–11400 | 10000–28500 |
 | Żywiołak ziemi | **Żywiołak powietrza** | kamień i wiatr | 12 → 6, 17 → 9, 23 → 12, 34 → 18 | 2000–6000 | 5000–15000 |
+| Ptak gromu | Feniks | wielkie ptaki: burzy i ognia | 10 → 2, 14 → 3, 19 → 4, 28 → 6 | 4100–11400 | 10000–28500 |
 
 #### Obsydianowa skała
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Ifrit | Dżinn | duchy: ognia i powietrza | 13 → 6, 20 → 9, 26 → 12, 39 → 18 | 2100–6300 | 5000–15500 |
-| Żywiołak ognia | **Żywiołak wody** | ogień i woda | 16 → 6, 24 → 9, 32 → 12, 48 → 18 | 2000–6000 | 5000–15000 |
 | Chochlik | Rusałka | małe i skrzydlate: złe i dobre | 138 → 46, 207 → 69, 276 → 92, 414 → 138 | 2000–6000 | 5000–15000 |
+| Żywiołak ognia | **Żywiołak wody** | ogień i woda | 16 → 6, 24 → 9, 32 → 12, 48 → 18 | 2000–6000 | 5000–15000 |
+| Ifrit | Dżinn | duchy: ognia i powietrza | 13 → 6, 20 → 9, 26 → 12, 39 → 18 | 2100–6300 | 5000–15500 |
 
 #### Gospodarstwo
 
@@ -196,8 +195,8 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Elf | **Troll** | leśni wrogowie: elfy i trolle | 37 → 6, 56 → 9, 74 → 12, 111 → 18 | 2000–6000 | 5000–15000 |
 | Berserker | Wilk | łowcy i wilk | 68 → 30, 102 → 45, 136 → 60, 203 → 90 | 2000–6000 | 5000–15000 |
+| Elf | **Troll** | leśni wrogowie: elfy i trolle | 37 → 6, 56 → 9, 74 → 12, 111 → 18 | 2000–6000 | 5000–15000 |
 
 #### Chałupa
 
@@ -218,13 +217,14 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Wampir | Anioł | ciemność i światło | 21 → 2, 32 → 3, 42 → 4, 63 → 6 | 4300–12900 | 11000–32500 |
 | Gargulec | Krzyżowiec | kamienne potwory i święty rycerz | 75 → 6, 113 → 9, 150 → 12, 225 → 18 | 2800–8600 | 7000–21500 |
+| Wampir | Anioł | ciemność i światło | 21 → 2, 32 → 3, 42 → 4, 63 → 6 | 4300–12900 | 11000–32500 |
 
 #### Warsztat
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
+| Leprekaun | Złoty golem | rzemieślnicy, którzy kochają złoto | 158 → 6, 236 → 9, 315 → 12, 472 → 18 | 2000–6000 | 5000–15000 |
 | Krasnolud | Smoczy golem | kowale i golem, którego wykuli | 170 → 1, 339 → 2, 509 → 3, 678 → 4 | 2000–6000 | 5000–15000 |
 | Balista | **Katapulta** | machiny oblężnicze dwóch stron | 62 → 2, 93 → 3, 123 → 4, 185 → 6 | 2700–8100 | 7000–20500 |
 
@@ -233,7 +233,6 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
 | Biały tygrys | **Dziki zębacz** | drapieżniki, które walczą o legowisko | 97 → 2, 145 → 3, 193 → 4, 290 → 6 | 5100–15400 | 13000–38500 |
-| Wilk | Cerber | wataha i trójgłowy pies | 64 → 6, 96 → 9, 128 → 12, 192 → 18 | 2000–6000 | 5000–15000 |
 | Cyklop | **Gargantuan** | dwaj olbrzymi | 20 → 2, 29 → 3, 39 → 4, 58 → 6 | 4100–11800 | 10000–29500 |
 | Czarny smok | **Demosmok** | rywale wśród smoków | 6 → 1, 12 → 2, 17 → 3, 23 → 4 | 7400–25000 | 18500–40000 |
 
@@ -242,30 +241,31 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
 | Ork | Cyklop | plemię i złapany olbrzym | 125 → 2, 188 → 3, 250 → 4, 375 → 6 | 2000–6000 | 5000–15000 |
-| Ogrzy mag | Czarodziejski smok | szaman i smok pełen magii | 33 → 2, 50 → 3, 66 → 4, 99 → 6 | 3300–10000 | 8500–25000 |
 | Centaur | Minotaur | pół konie i pół byki | 44 → 6, 66 → 9, 88 → 12, 132 → 18 | 2000–6000 | 5000–15000 |
+| Ogrzy mag | Czarodziejski smok | szaman i smok pełen magii | 33 → 2, 50 → 3, 66 → 4, 99 → 6 | 3300–10000 | 8500–25000 |
 
 #### Kościane leże
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Kościany smok | Hydra | wielkie gady: martwy i żywy | 5 → 2, 8 → 3, 10 → 4, 15 → 6 | 3100–9300 | 8000–23500 |
 | Szkielet | Giermek | kości dawnych wojowników i młody wojownik | 151 → 42, 227 → 63, 302 → 84, 453 → 126 | 2000–6000 | 5000–15000 |
+| Wilk | Cerber | wataha i trójgłowy pies, które ciągną do kości | 64 → 6, 96 → 9, 128 → 12, 192 → 18 | 2000–6000 | 5000–15000 |
+| Kościany smok | Hydra | wielkie gady: martwy i żywy | 5 → 2, 8 → 3, 10 → 4, 15 → 6 | 3100–9300 | 8000–23500 |
 
 #### Mroczna świątynia
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Gobliński rycerz | Czempion | rycerze: czarny i lśniący | 17 → 4, 26 → 6, 34 → 8, 51 → 12 | 2700–8000 | 6500–20000 |
-| Meduza | Naga | rywalki: kobiety-węże | 48 → 4, 72 → 6, 95 → 8, 143 → 12 | 2500–7400 | 6000–18500 |
 | Mumia | **Satyr** | umarli z grobowców i ten, kto kocha życie | 25 → 8, 37 → 12, 50 → 16, 74 → 24 | 2000–6000 | 5000–15000 |
+| Meduza | Naga | rywalki: kobiety-węże | 48 → 4, 72 → 6, 95 → 8, 143 → 12 | 2500–7400 | 6000–18500 |
+| Gobliński rycerz | Czempion | rycerze: czarny i lśniący | 17 → 4, 26 → 6, 34 → 8, 51 → 12 | 2700–8000 | 6500–20000 |
 
 #### Świątynia słońca
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Mnich | Diabeł | niebo i piekło | 31 → 2, 46 → 3, 61 → 4, 91 → 6 | 3300–9700 | 8500–24500 |
 | Krzyżowiec | **Mroczny czempion** | rycerze: światła i ciemności | 50 → 2, 74 → 3, 99 → 4, 148 → 6 | 6200–18400 | 15500–40000 |
+| Mnich | Diabeł | niebo i piekło | 31 → 2, 46 → 3, 61 → 4, 91 → 6 | 3300–9700 | 8500–24500 |
 | Tytan | Czarny smok | odwieczni wrogowie | 13 → 2, 19 → 3, 25 → 4, 37 → 6 | 8000–22800 | 20000–40000 |
 
 #### Wieża maga
@@ -273,8 +273,8 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
 | Mag | **Zła czarownica** | magia dobra i zła | 113 → 2, 169 → 3, 225 → 4, 337 → 6 | 4300–12800 | 10500–32000 |
-| Dżinn | Ifrit | duchy: powietrza i ognia | 18 → 4, 26 → 6, 35 → 8, 52 → 12 | 2000–6000 | 5000–15000 |
 | Żywiołak powietrza | **Żywiołak ziemi** | wiatr i kamień | 29 → 6, 43 → 9, 58 → 12, 86 → 18 | 2100–6400 | 5500–16000 |
+| Dżinn | Ifrit | duchy: powietrza i ognia | 18 → 4, 26 → 6, 35 → 8, 52 → 12 | 2000–6000 | 5000–15000 |
 
 #### Dom na wodzie
 
@@ -285,60 +285,64 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 ## Usługa: najem istot
 
-Połowa chat z usługą (w jaskini trzy czwarte) sprzedaje grupę istot. Można odmówić. *„Gryf (4) za 3850 sztuk złota. Nająć?”*
-Nająć można tylko **istoty podane w tabeli niżej**. Więźniów trzeba zdobyć w walce albo
-dostać za misję. Dzięki temu najem i walka dają co innego, a nagroda z walki pozostaje rzadka.
-Grupa to dokładnie tygodniowy przyrost z gry, a następna przychodzi 7 dni po zakupie (czarny smok 8 dni),
-więc nie da się nająć więcej istot, niż przybywa w zwykłym siedlisku.
-Cena to cena z gry i 10–30% więcej, w każdej chacie inaczej.
+Połowa chat z usługą (w jaskini trzy czwarte) sprzedaje grupę istot, tylko raz. Można odmówić i wrócić później. *„Cyklop (3) za 2700 sztuk złota. Tylko raz. Nająć?”*
+Nająć można tylko **istoty podane w tabeli niżej**. To strażnicy chat: mają na mapach własne siedliska, więc chata daje tylko jedną grupę.
+Więźniów trzeba zdobyć w walce albo dostać za misję.
 
+Wyjątkiem są **demosmok, potwór morski i syrena**. Gra nie ma dla nich siedlisk, więc w chacie można je kupować stale.
+Następna grupa przychodzi po tylu dniach od zakupu, ile podaje tabela.
+
+Grupa to tygodniowy przyrost z gry. Cena to cena z gry i 10–30% więcej, w każdej chacie inaczej (demosmok kosztuje dwa razy tyle co czarny smok).
 Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu pilnują istoty morskie.
 
-| Istoty | W grupie | Cena | Następna grupa | Chata |
+| Istoty | W grupie | Cena | Kiedy | Chata |
 |---|---|---|---|---|
-| Czarny smok | 1 | 8800–10400 sztuk złota i 4 siarki | 8 dni | Jaskinia |
-| Kościany smok | 2 | 8800–10400 sztuk złota i 4 kryształów | 7 dni | Kościane leże |
-| Ptak gromu | 3 | 5950–7025 sztuk złota i 6 rtęci | 7 dni | Skalna pustelnia |
-| Tytan | 2 | 8800–10400 sztuk złota i 4 klejnotów | 7 dni | Świątynia słońca |
-| Cyklop | 3 | 2475–2925 sztuk złota | 7 dni | Jaskinia |
-| Dżinn | 6 | 3625–4300 sztuk złota | 7 dni | Wieża maga |
-| Gobliński rycerz | 4 | 4400–5200 sztuk złota | 7 dni | Mroczna świątynia |
-| Ifrit | 4 | 3750–4425 sztuk złota | 7 dni | Obsydianowa skała |
-| Krzyżowiec | 5 | 3575–4225 sztuk złota | 7 dni | Świątynia słońca |
-| Lodowy demon | 4 | 3750–4425 sztuk złota | 7 dni | Igloo |
-| Mnich | 6 | 3625–4300 sztuk złota | 7 dni | Świątynia słońca |
-| Ogrzy mag | 6 | 2300–2725 sztuk złota | 7 dni | Lepianka |
-| Osetnica | 6 | 3625–4300 sztuk złota | 7 dni | Wielki grzyb |
-| Wampir | 3 | 3625–4300 sztuk złota | 7 dni | Dwór |
-| Żywiołak ognia | 6 | 2300–2725 sztuk złota | 7 dni | Obsydianowa skała |
-| Żywiołak powietrza | 6 | 2300–2725 sztuk złota | 7 dni | Wieża maga |
-| Żywiołak wody | 6 | 2300–2725 sztuk złota | 7 dni | Igloo, Dom na wodzie |
-| Żywiołak ziemi | 6 | 2475–2925 sztuk złota | 7 dni | Skalna pustelnia |
-| Balista | 7 | 1475–1725 sztuk złota | 7 dni | Warsztat |
-| Biały tygrys | 6 | 1450–1725 sztuk złota | 7 dni | Jaskinia |
-| Duch | 9 | 1375–1650 sztuk złota | 7 dni | Rudera |
-| Elf | 7 | 1475–1725 sztuk złota | 7 dni | Wielki grzyb, Leśniczówka |
-| Gargulec | 8 | 1400–1675 sztuk złota | 7 dni | Dwór |
-| Harpia | 8 | 975–1150 sztuk złota | 7 dni | Skalna pustelnia |
-| Mag | 8 | 1400–1675 sztuk złota | 7 dni | Wieża maga |
-| Meduza | 6 | 1450–1725 sztuk złota | 7 dni | Mroczna świątynia |
-| Mumia | 8 | 1500–1775 sztuk złota | 7 dni | Mroczna świątynia |
-| Nomad | 6 | 1000–1175 sztuk złota | 7 dni | Chałupa |
-| Bandyta | 26 | 575–675 sztuk złota | 7 dni | Chałupa |
-| Berserker | 19 | 425–500 sztuk złota | 7 dni | Igloo, Leśniczówka |
-| Centaur | 9 | 400–475 sztuk złota | 7 dni | Lepianka |
-| Chłop | 36 | 600–700 sztuk złota | 7 dni | Gospodarstwo |
-| Chochlik | 28 | 550–650 sztuk złota | 7 dni | Obsydianowa skała |
-| Krasnolud | 18 | 550–650 sztuk złota | 7 dni | Warsztat |
-| Kusznik | 16 | 575–675 sztuk złota | 7 dni | Chałupa |
-| Leprekaun | 22 | 575–675 sztuk złota | 7 dni | Wielki grzyb |
-| Niziołek | 23 | 550–650 sztuk złota | 7 dni | Gospodarstwo |
-| Ork | 16 | 600–700 sztuk złota | 7 dni | Lepianka |
-| Pirat | 24 | 575–675 sztuk złota | 7 dni | Dom na wodzie |
-| Szkielet | 25 | 600–725 sztuk złota | 7 dni | Kościane leże |
-| Troglodyta | 19 | 575–700 sztuk złota | 7 dni | Wielki grzyb |
-| Wilk | 15 | 600–700 sztuk złota | 7 dni | Jaskinia |
-| Zombie | 15 | 575–675 sztuk złota | 7 dni | Rudera |
+| Czarny smok | 1 | 8800–10400 sztuk złota i 4 siarki | raz | Jaskinia |
+| Demosmok | 1 | 17600–20800 sztuk złota i 8 siarki | co 28 dni | Jaskinia |
+| Kościany smok | 2 | 8800–10400 sztuk złota i 4 kryształów | raz | Kościane leże |
+| Potwór morski | 2 | 6050–7150 sztuk złota | co 14 dni | Dom na wodzie |
+| Ptak gromu | 3 | 5950–7025 sztuk złota i 6 rtęci | raz | Skalna pustelnia |
+| Tytan | 2 | 8800–10400 sztuk złota i 4 klejnotów | raz | Świątynia słońca |
+| Cyklop | 3 | 2475–2925 sztuk złota | raz | Jaskinia |
+| Dżinn | 6 | 3625–4300 sztuk złota | raz | Wieża maga |
+| Gobliński rycerz | 4 | 4400–5200 sztuk złota | raz | Mroczna świątynia |
+| Ifrit | 4 | 3750–4425 sztuk złota | raz | Obsydianowa skała |
+| Krzyżowiec | 5 | 3575–4225 sztuk złota | raz | Świątynia słońca |
+| Lodowy demon | 4 | 3750–4425 sztuk złota | raz | Igloo |
+| Mnich | 6 | 3625–4300 sztuk złota | raz | Świątynia słońca |
+| Ogrzy mag | 6 | 2300–2725 sztuk złota | raz | Lepianka |
+| Osetnica | 6 | 3625–4300 sztuk złota | raz | Wielki grzyb |
+| Wampir | 3 | 3625–4300 sztuk złota | raz | Dwór |
+| Żywiołak ognia | 6 | 2300–2725 sztuk złota | raz | Obsydianowa skała |
+| Żywiołak powietrza | 6 | 2300–2725 sztuk złota | raz | Wieża maga |
+| Żywiołak wody | 6 | 2300–2725 sztuk złota | raz | Igloo, Dom na wodzie |
+| Żywiołak ziemi | 6 | 2475–2925 sztuk złota | raz | Skalna pustelnia |
+| Balista | 7 | 1475–1725 sztuk złota | raz | Warsztat |
+| Biały tygrys | 6 | 1450–1725 sztuk złota | raz | Jaskinia |
+| Duch | 9 | 1375–1650 sztuk złota | raz | Rudera |
+| Elf | 7 | 1475–1725 sztuk złota | raz | Wielki grzyb, Leśniczówka |
+| Gargulec | 8 | 1400–1675 sztuk złota | raz | Dwór |
+| Harpia | 8 | 975–1150 sztuk złota | raz | Skalna pustelnia |
+| Mag | 8 | 1400–1675 sztuk złota | raz | Wieża maga |
+| Meduza | 6 | 1450–1725 sztuk złota | raz | Mroczna świątynia |
+| Mumia | 8 | 1500–1775 sztuk złota | raz | Mroczna świątynia |
+| Nomad | 6 | 1000–1175 sztuk złota | raz | Chałupa |
+| Syrena | 8 | 975–1150 sztuk złota | co 7 dni | Dom na wodzie |
+| Bandyta | 26 | 575–675 sztuk złota | raz | Chałupa |
+| Berserker | 19 | 425–500 sztuk złota | raz | Igloo, Leśniczówka |
+| Centaur | 9 | 400–475 sztuk złota | raz | Lepianka |
+| Chochlik | 28 | 550–650 sztuk złota | raz | Obsydianowa skała |
+| Chłop | 36 | 600–700 sztuk złota | raz | Gospodarstwo |
+| Krasnolud | 18 | 550–650 sztuk złota | raz | Warsztat |
+| Kusznik | 16 | 575–675 sztuk złota | raz | Chałupa |
+| Leprekaun | 22 | 575–675 sztuk złota | raz | Warsztat |
+| Niziołek | 23 | 550–650 sztuk złota | raz | Gospodarstwo |
+| Ork | 16 | 600–700 sztuk złota | raz | Lepianka |
+| Pirat | 24 | 575–675 sztuk złota | raz | Dom na wodzie |
+| Szkielet | 25 | 600–725 sztuk złota | raz | Kościane leże |
+| Troglodyta | 19 | 575–700 sztuk złota | raz | Wielki grzyb |
+| Wilk | 15 | 600–700 sztuk złota | raz | Kościane leże |
+| Zombie | 15 | 575–675 sztuk złota | raz | Rudera |
 
 ## Usługa: sklep z artefaktami
 

@@ -94,10 +94,16 @@ def _span(numbers) -> str:
     return str(low) if low == high else f"{low}\u2013{high}"
 
 
+def _rank(name: str, stats: dict) -> tuple:
+    """The weaker first: by level, and by power within it."""
+    one = stats.get(name)
+    return (one["level"], one["power"]) if one else (9, 0)
+
+
 def fights(hut: str, strength: float, stats: dict) -> list[tuple[str, str, str, str]]:
     """``(guards, how many, reward, how many)`` of every pair of a hut."""
     out = []
-    for guard, prize in MISSION_HUTS[hut]["fights"]:
+    for guard, prize in sorted(MISSION_HUTS[hut]["fights"], key=lambda p: _rank(p[0], stats)):
         sizes = [fight_size(guard, prize, n, strength, stats) for n in (1, 2, 3, 4)
                  ] if guard in stats and prize in stats else []
         out.append((guard, _span([a for a, _ in sizes]) if sizes else "",
@@ -106,11 +112,11 @@ def fights(hut: str, strength: float, stats: dict) -> list[tuple[str, str, str, 
 
 
 def hires(hut: str, stats: dict, costs: dict) -> list[tuple[str, int, dict[int, str], int]]:
-    """``(creature, how many, {material: amount}, days until the next group)``."""
+    """``(creature, how many, {material: amount}, days until the next group or 0)``."""
     out = []
-    for name in hut_hires(hut):
+    for name in sorted(hut_hires(hut), key=lambda n: _rank(n, stats)):
         if name not in costs or name not in stats:
-            out.append((name, 0, {}, 7))
+            out.append((name, 0, {}, 0))
             continue
         count, cost, days = hire_group(name, costs)
         price = {k: str(v) for k, v in cost.items()}
@@ -297,7 +303,7 @@ class HutGuide(Guide):
                     text = names.cost_text(lang, {kind: amount})
                 tk.Label(line, text=text, bg=PANEL, fg=PARCHMENT, font=_font(10)).pack(
                     side="left", padx=(4, 0))
-            if count and days != 7:      # a week is the rule
+            if days:      # the rest come once
                 tk.Label(cost, text=tr(lang, "guide_days").format(days=days), bg=PANEL, fg=MUTED,
                          font=_font(9)).pack(anchor="w")
 

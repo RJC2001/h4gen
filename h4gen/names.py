@@ -128,20 +128,23 @@ def cost_text(language: str, price: dict[int, int]) -> str:
 
 
 def dwelling_texts(language: str, creature: str, count: int, price: dict[int, int],
-                   days: int = 7) -> dict:
+                   days: int = 0) -> dict:
+    """``days`` until the next group; 0 when there is only one."""
     cost = cost_text(language, price)
     if language == "pl":
         return {
-            "title": f"Siedlisko: {creature}",
-            "offer": f"{creature} ({count}) za {cost}. Nająć?",
+            "title": f"Najem: {creature}",
+            "offer": f"{creature} ({count}) za {cost}. {'' if days else 'Tylko raz. '}Nająć?",
             "poor": f"Nie stać cię. Cena: {cost}.",
-            "empty": f"Na razie nie ma tu nikogo do najęcia. Następni przychodzą {days} dni po zakupie.",
+            "empty": (f"Na razie nie ma tu nikogo do najęcia. Następni przychodzą {days} dni po zakupie."
+                      if days else "Nie ma tu już nikogo do najęcia."),
         }
     return {
-        "title": f"Dwelling: {creature}",
-        "offer": f"{creature} ({count}) for {cost}. Hire them?",
+        "title": f"For hire: {creature}",
+        "offer": f"{creature} ({count}) for {cost}. {'' if days else 'Only once. '}Hire them?",
         "poor": f"You cannot afford it. Price: {cost}.",
-        "empty": f"There is nobody to hire for now. The next come {days} days after a purchase.",
+        "empty": (f"There is nobody to hire for now. The next come {days} days after a purchase."
+                  if days else "There is nobody left to hire."),
     }
 
 
