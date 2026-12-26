@@ -28,6 +28,7 @@ from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, 
 from .heroes import load_heroes
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
 from .knowledge import Knowledge, load_knowledge
+from .alliances import shares, supplies, with_troops
 from .altars import MIGHT, level_perks, suit_altars
 from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
@@ -40,7 +41,7 @@ from .reach import cut_off
 from .sailing import seas
 from .scenery import settle
 from .startsafety import clear_starts
-from .starts import even_army, level_gems, level_loot
+from .starts import ARMY, even_army, level_gems, level_loot
 from .objects import (
     FACTION_WORDS,
     _hero_string_offsets,
@@ -794,7 +795,7 @@ class Builder:
             stacks = []        # the game gives the rolled faction's own troops
         else:
             stacks = even_army(starting_army(faction, 1, self.rng), extras.creature_stats(self),
-                               CREATURE_NAMES)
+                               CREATURE_NAMES, ARMY * spec.get("share", 1))
         raw = make_army_object(cell[0], cell[1], level, spec["color"], stacks, hero_raw=hero)
         self.occ.put_raw(raw, "__army__", "hero", cell[0], cell[1], level,
                          blocking=False, keep=True)
@@ -1107,14 +1108,17 @@ def _generate(
     # Concrete towns roll their faction now; random towns stay random and the
     # game picks the faction when the scenario starts.
     specs = []
+    share = {} if rc.arena else shares(rc.teams)
     for spec in rc.player_specs:
         faction = spec["faction"]
-        # An only hero is written into the map, so the faction has to be known too.
+        more = share.get(spec["color"], 1)
+        # An only hero is written into the map, so the faction has to be known
+        # too; so has that of a player who gets the troops of missing allies.
         random_town = (faction == "random" and rc.faction_mode == "random_town"
-                       and not rc.arena and not rc.single_hero)
+                       and not rc.arena and not rc.single_hero and more == 1)
         if faction == "random":
             faction = rng.choice(FACTION_KEYS)
-        specs.append(dict(spec, faction=faction, random_town=random_town))
+        specs.append(dict(spec, faction=faction, random_town=random_town, share=more))
 
     b = Builder(rc, catalog, knowledge, rng, warnings)
     b.game_dir = game_dir
@@ -1233,6 +1237,15 @@ def _generate(
                 allowed.add(ps.guard_cell)
                 b.link(z, ps.guard_cell)
     _roads(b, passages, towns)
+
+    for spec in specs:                 # smaller teams get what their allies would have
+        c = spec["color"]
+        if not rc.arena and spec["share"] > 1:
+            texts = names.alliance_texts(rc.language)
+            b.global_events += supplies(c, spec["share"], texts)
+            home = towns[c][0]
+            home.raw = with_troops(home.raw, spec["faction"], c, spec["share"], len(towns[c]),
+                                   extras.creature_stats(b), texts)
 
     b.link_dwellings()
     if not rc.arena:

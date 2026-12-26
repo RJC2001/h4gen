@@ -673,10 +673,8 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
             if slot not in used_slots:
                 teams.append(1 << colors[slot])
         if len(teams) == 1 and len(colors) > 1:
-            # Guard against putting everyone in one team.
-            mask = teams[0]
-            one = mask & -mask
-            teams = [one, mask ^ one]
+            # Without an enemy there is no game: two halves instead.
+            teams = [sum(1 << c for c in colors[i::2]) for i in range(2)]
 
     template = template_forced or cfg.template
     if template == "random":

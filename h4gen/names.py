@@ -158,6 +158,17 @@ def shop_texts(language: str) -> dict:
             "offer": "For sale: {name}. Price: {price} gold. Buy it?"}
 
 
+def alliance_texts(language: str) -> dict:
+    """What a player of a smaller team reads when help comes."""
+    if language == "pl":
+        return {"stock": "Twoja drużyna jest mniejsza, więc dostajesz większe zapasy.",
+                "weekly": "Nadeszła cotygodniowa dostawa surowców.",
+                "troops": "Do miasta przybyły posiłki."}
+    return {"stock": "Your team is smaller, so you get larger supplies.",
+            "weekly": "The weekly supply of materials has arrived.",
+            "troops": "Reinforcements have arrived in your town."}
+
+
 def find_texts(language: str) -> dict:
     """Texts of Pandora's boxes, event spots and the band of a quest."""
     if language == "pl":

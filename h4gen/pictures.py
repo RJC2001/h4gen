@@ -31,6 +31,23 @@ TEXTURES = {(t, s): f"{name}.{s + 1}.1" for t, name in enumerate(
 TEXTURES.update({(12, 0): "magic.all", (13, 0): "magic.life", (14, 0): "magic.order",
                  (15, 0): "magic.death.1", (16, 0): "magic.chaos.1", (17, 0): "magic.nature.1",
                  (18, 0): "special.personal_combat.1"})
+TEXTURES[0, 0] = "water.1.1"
+# Small views of a map, 44 x 34: ``(ground, pools of the other kind, side of a
+# tree, trees by their foot)``.  A pool is ``(x, y, half width, half height)``.
+_OAK, _WILLOW, _PINE, _FIR = "grass.oak 5", "grass.willow 2", "pine.picea03", "pine.picea12"
+_SEA, _GRASS, _SAND = (0, 0), (1, 1), (6, 0)
+VIEW = (44, 34)
+VIEWS = {
+    "water_none": (_GRASS, (), 0, ()),
+    "water_normal": (_GRASS, ((22, 17, 13, 8),), 0, ()),
+    "water_islands": (_SEA, ((12, 11, 8, 6), (32, 12, 7, 5), (22, 26, 9, 5)), 0, ()),
+    "trees_none": (_SAND, (), 0, ()),
+    "trees_sparse": (_SAND, (), 22, ((22, 28, _OAK),)),
+    "trees_normal": (_SAND, (), 20, ((10, 20, _PINE), (36, 20, _FIR), (24, 30, _OAK))),
+    "trees_dense": (_SAND, (), 18, tuple(
+        (x, y, (_OAK, _PINE, _FIR, _WILLOW)[(i + j) % 4])
+        for j, y in enumerate((14, 23, 33)) for i, x in enumerate((6, 15, 24, 33, 40)))),
+}
 # Buildings that look unfinished without their fire or light.
 LIVELY = ("sun_temple", "point of power")
 
@@ -247,20 +264,21 @@ class Pictures:
             self._layers[name] = out
         return self._layers[name]
 
+    def _whole(self, entry: str) -> list[Layer]:
+        layers = self.layers(entry)
+        moving = [l for n, l in layers.items() if n.startswith("frame")]
+        found = [l for n, l in layers.items() if n == "base_frame"]
+        if not found or any(word in entry for word in LIVELY):
+            found += moving[len(moving) // 2:][:1]
+        return found
+
     def png(self, entry: str, layer: str | None, side: int) -> bytes | None:
         """A layer of an entry within ``side``.  Without a name it is the whole
         thing: its base, with one frame of what moves on it where that matters."""
         key = (entry, layer, side)
         if key not in self._made:
             try:
-                layers = self.layers(entry)
-                if layer:
-                    found = [layers[layer]]
-                else:
-                    moving = [l for n, l in layers.items() if n.startswith("frame")]
-                    found = [l for n, l in layers.items() if n == "base_frame"]
-                    if not found or any(word in entry for word in LIVELY):
-                        found += moving[len(moving) // 2:][:1]
+                found = [self.layers(entry)[layer]] if layer else self._whole(entry)
                 shape = _cut(*_stack(found))
                 self._made[key] = _png(*_shrink(*shape, side))
             except (KeyError, OSError, ValueError, IndexError, struct.error,
@@ -284,6 +302,37 @@ class Pictures:
                 self._made[key] = _png(width, height, _floor(
                     self._entry(f"terrain.{TEXTURES[terrain, subtype]}.h4d"), width, height))
             except (KeyError, OSError, EOFError, ValueError, IndexError, zlib.error):
+                self._made[key] = None
+        return self._made[key]
+
+    def view(self, name: str) -> bytes | None:
+        """A small view of a map with much or little water, or trees."""
+        key = ("view", name)
+        if key not in self._made:
+            ground, pools, side, trees = VIEWS[name]
+            width, height = VIEW
+            try:
+                out, other = (bytearray(_floor(self._entry(f"terrain.{TEXTURES[t]}.h4d"), width, height))
+                              for t in (ground, _GRASS if ground == _SEA else _SEA))
+                for at in range(width * height):
+                    y, x = divmod(at, width)
+                    # How much of the pixel lies in a pool, for a smooth shore.
+                    part = sum(any(((x + (i + 0.5) / 4 - px) / rx) ** 2 + ((y + (j + 0.5) / 4 - py) / ry) ** 2 <= 1
+                                   for px, py, rx, ry in pools) for i in range(4) for j in range(4))
+                    for c in range(4 * at, 4 * at + 3):
+                        out[c] = (other[c] * part + out[c] * (16 - part)) // 16
+                for x, y, tree in trees:
+                    shape = _stack(self._whole(f"adv_object.trees.{tree}.h4d"))
+                    w, h, pixels = _shrink(*_cut(*shape), side)
+                    left = max(0, min(width - w, x - w // 2))
+                    top = max(0, min(height - h, y - h))
+                    for i in range(w * h):
+                        alpha = pixels[4 * i + 3]
+                        at = 4 * ((top + i // w) * width + left + i % w)
+                        for c in range(3):
+                            out[at + c] = (pixels[4 * i + c] * alpha + out[at + c] * (255 - alpha)) // 255
+                self._made[key] = _png(width, height, bytes(out))
+            except (KeyError, OSError, EOFError, ValueError, IndexError, struct.error, zlib.error):
                 self._made[key] = None
         return self._made[key]
 

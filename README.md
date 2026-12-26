@@ -30,7 +30,10 @@ informacji*, a potem *Uruchom mimo to*.
   table. A slot is for a person, for the computer or left to
   chance. One marked as human can be taken by a person or the computer
   when the game starts; any other slot is played by the computer only, as
-  in the original scenario maps (at least one slot always stays open); all players are prevented from ending up in one team. Player colours
+  in the original scenario maps (at least one slot always stays open); there are always at
+  least two teams. Teams of unequal size are made equal in force: a player of
+  the smaller one starts with the army and supplies of the missing allies and
+  gets their materials and troops every week. Player colours
   are rolled at random for the chosen player count, and any player may pin a
   concrete in-game colour instead. Per-player settings appear only for a
   concrete player count.

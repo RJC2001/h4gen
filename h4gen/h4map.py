@@ -635,6 +635,34 @@ def read_town_data(r: R) -> tuple[int, int, str, int]:
     return owner, off, tname, noff
 
 
+def town_events_at(raw: bytes) -> int:
+    """Where the timed events of a town record begin."""
+    r = R(raw)
+    r.pos = 13
+    r.s16()
+    r.u16()
+    r.u16()
+    kind = r.s16()
+    for _ in range(2):
+        r.u16()
+        r.s16()
+    r.u16()
+    if kind == "town":
+        read_spell_set(r)
+        read_spell_set(r)
+    else:
+        read_random_kind(r)
+    r.u16()
+    r.u8()
+    r.text()
+    if r.u8() != 0:
+        read_army(r)
+    r.take(12 if r.u8() != 0 else 1)
+    for _ in range(4):
+        read_built_in(r)
+    return r.pos
+
+
 def read_quest_site(r: R, t: str) -> None:
     mx = 1 if t == "quest_gate" else 2
     v = _ver(r, mx, t)

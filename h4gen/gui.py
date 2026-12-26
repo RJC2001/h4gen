@@ -96,6 +96,8 @@ MONSTER_SCALE = (
     ("strong", "strength_strong"),
     ("brutal", "strength_brutal"),
 )
+# One creature of every level, all of one faction.
+MONSTER_FACES = {"weak": "berserker", "normal": "centaur", "strong": "ogre mage", "brutal": "behemoth"}
 MONSTER_VALUES = {"weak": 0.7, "normal": 1.0, "strong": 1.4, "brutal": 1.8}
 
 TERRAIN_COLORS = {
@@ -170,7 +172,8 @@ class ScrollFrame(ttk.Frame):
 
     def _wheel(self, event):
         # What fits as a whole stays where it is.
-        if self.inner.winfo_height() > self.canvas.winfo_height():
+        # A window built anew leaves the wheel bound to the old one for a moment.
+        if self.inner.winfo_exists() and self.inner.winfo_height() > self.canvas.winfo_height():
             self.canvas.yview_scroll(int(-event.delta / 120), "units")
 
 
@@ -1141,8 +1144,10 @@ class App(tk.Tk):
         box = Section(s, tr(self.language, "map_mode"))
         box.pack(fill="x", pady=(0, 10))
         Segmented(box, self.map_mode, [
-            ("classic", tr(self.language, "mode_classic")),
-            ("arena", tr(self.language, "mode_arena")),
+            ("classic", tr(self.language, "mode_classic"),
+             self.picture("png", "adv_object.castle.haven.castle.h4d", None, 48)),
+            ("arena", tr(self.language, "mode_arena"),
+             self.picture("png", "adv_object.power ups.arena.h4d", None, 48)),
         ], command=self._on_mode_change).pack(anchor="w")
 
         if self.map_mode.get() == "arena":
@@ -1169,7 +1174,8 @@ class App(tk.Tk):
             face=max(image.width() if image else 0 for *_, image in sizes),
             command=self._sync_water_state).pack(side="left", anchor="w")
         self.water_kind = self._seg_field(box, tr(self.language, "water"), self.water,
-                        [(k, self._water_label(k)) for k in WATER_MODES],
+                        [(k, self._water_label(k), self.picture("view", f"water_{k}") if k != "random" else None)
+                         for k in WATER_MODES],
                         wrap=5, command=self._sync_water_state)
         self.water_row, holder = self._row(box, tr(self.language, "water_percent"))
         self.water_spin = NumberField(holder, self, self.water_percent, 0, 100, 5, "%")
@@ -1183,10 +1189,8 @@ class App(tk.Tk):
                 side="left", anchor="w")
         self._seg_field(box, tr(self.language, "decoration"), self.decoration, [
             ("random", tr(self.language, "random_f")),
-            ("none", tr(self.language, "deco_none")),
-            ("sparse", tr(self.language, "deco_sparse")),
-            ("normal", tr(self.language, "deco_normal")),
-            ("dense", tr(self.language, "deco_dense")),
+            *((k, tr(self.language, f"deco_{k}"), self.picture("view", f"trees_{k}"))
+              for k in ("none", "sparse", "normal", "dense")),
         ], wrap=5)
         self._sync_water_state()
 
@@ -1247,7 +1251,7 @@ class App(tk.Tk):
     # -- arena armies -----------------------------------------------------
     def _extra_options(self):
         lang = self.language
-        return [("random", tr(lang, "random_n")), ("hero", tr(lang, "arena_hero"))] + [
+        return [("random", tr(lang, "random_n")), ("hero", tr(lang, "arena_hero"), self._button_picture("find_hero"))] + [
             (str(n), tr(lang, "arena_level").format(level=n)) for n in range(1, 5)]
 
     def _build_arena_armies(self, s):
@@ -1335,7 +1339,8 @@ class App(tk.Tk):
                 self._fill_arena_card(slot)
 
             Segmented(field(tr(lang, "arena_hero")), hvar, [("random", tr(lang, "random_m"))] + [
-                self._class_option(pair[n], kind) if pair else (kind, tr(lang, f"arena_{kind}"))
+                self._class_option(pair[n], kind) if pair else (kind, tr(lang, f"arena_{kind}"), self.picture(
+                    "png", "layers.icons.stats.44.h4d", ("melee_attack", "spell_points")[n], SIGN))
                 for n, kind in enumerate(("might", "magic"))], small=True, wrap=3,
                 command=set_hero).pack(side="left")
             kinds = (state["hero"],) if state["hero"] != "random" else ()
@@ -1388,13 +1393,16 @@ class App(tk.Tk):
         self._difficulty_field(box)
         self._seg_field(box, tr(self.language, "monster_strength"),
                         self.monster_strength, [
-                            (key, tr(self.language, label))
+                            (key, tr(self.language, label), self.picture("creature", MONSTER_FACES[key], 40)
+                             if key in MONSTER_FACES else None)
                             for key, label in MONSTER_SCALE
                         ], wrap=5)
         self._seg_field(box, tr(self.language, "generator_mode"),
                         self.generator_mode, [
-                            (k, MODE_LABELS[k][_idx(self.language)])
-                            for k in ("random", "balanced", "fun")], wrap=3)
+                            (k, MODE_LABELS[k][_idx(self.language)],
+                             self.picture("png", f"adv_object.resources.{loot}.h4d", None, 34) if loot else None)
+                            for k, loot in (("random", ""), ("balanced", "gold"),
+                                            ("fun", "treasure chest"))], wrap=3)
         # No tavern: everybody has one hero, and losing them loses the game.
         no, yes = self._yes_no()
         row = self._seg_field(box, tr(self.language, "tavern"), self.single_hero, [
@@ -1450,6 +1458,10 @@ class App(tk.Tk):
             data = getattr(source, kind)(*args)
             self._images[kind, args] = tk.PhotoImage(data=data, format="png") if data else None
         return self._images[kind, args]
+
+    def _button_picture(self, name: str) -> tk.PhotoImage | None:
+        """The picture of one of the game's own buttons."""
+        return self.picture("png", f"layers.button.{name}.h4d", "released", 36)
 
     def _class_option(self, cls: str, key: str = "") -> tuple:
         """A button for a class of heroes: a face, its name under the mouse."""
@@ -1540,12 +1552,15 @@ class App(tk.Tk):
         slots = self._active_slots()
         # Game mode: FFA or teams (teams need at least two players).
         if len(slots) >= 2:
-            self._seg_field(box, tr(self.language, "team_mode"),
+            row = self._seg_field(box, tr(self.language, "team_mode"),
                             self.team_mode, [
                                 ("random", tr(self.language, "random_adv")),
-                                ("ffa", tr(self.language, "ffa")),
-                                ("teams", tr(self.language, "teams_mode")),
+                                ("ffa", tr(self.language, "ffa"),
+                                 self.picture("png", "layers.icons.skills.combat.52.h4d", "combat", 36)),
+                                ("teams", tr(self.language, "teams_mode"),
+                                 self.picture("png", "layers.icons.skills.nobility.52.h4d", "diplomacy", 36)),
                             ], wrap=3, command=self._refresh_players)
+            Tip(row.winfo_children()[0], tr(self.language, "team_mode_hint"))
         else:
             self.team_mode.set("ffa")
             box.configure(height=1)        # an empty frame would keep its height
@@ -1575,8 +1590,9 @@ class App(tk.Tk):
         ttk.Label(top, text=tr(self.language, "controller"), width=CARD_LABEL_WIDTH).pack(side="left")
         human = tk.StringVar(value={True: "yes", False: "no"}.get(state.get("human"), "random"))
         Segmented(top, human, [("random", tr(self.language, "random_adv")),
-                               ("yes", tr(self.language, "human")),
-                               ("no", tr(self.language, "computer"))], small=True,
+                               ("yes", tr(self.language, "human"), self._button_picture("combat.retreat")),
+                               ("no", tr(self.language, "computer"),
+                                self._button_picture("combat.options"))], small=True,
                   command=lambda s=slot, v=human: self._set_player(
                       s, "human", {"yes": True, "no": False}.get(v.get(), "random"))
                   ).pack(side="left")
@@ -1661,6 +1677,7 @@ class App(tk.Tk):
                 self.team_assignment[slot] = slot % team_count
             if self.team_assignment[slot] >= team_count:
                 self.team_assignment[slot] = slot % team_count
+        self._keep_enemy(slots, team_count)
         for slot in slots:
             row = ttk.Frame(frame)
             row.pack(fill="x", pady=1)
@@ -1676,9 +1693,25 @@ class App(tk.Tk):
             Segmented(row, var, [
                 (str(t), f"{tr(self.language, 'team')} {t + 1}",
                  self.picture("emblem", f"team_{t + 1}", SIGN)) for t in range(team_count)],
-                small=True, command=lambda s=slot, v=var: self.team_assignment.__setitem__(s, int(v.get()))
+                small=True, command=lambda s=slot, v=var: self._set_team(slots, s, int(v.get()))
             ).pack(side="left")
         self._refresh_team_swatches()
+
+    def _keep_enemy(self, slots, count: int) -> None:
+        """Never everybody in one team: somebody else goes over to another."""
+        teams = {self.team_assignment[s] for s in slots}
+        if len(teams) > 1:
+            return
+        self.team_assignment[slots[-1]] = next(t for t in range(count) if t not in teams)
+
+    def _set_team(self, slots, slot: int, team: int):
+        before = self.team_assignment[slot]
+        self.team_assignment[slot] = team
+        if {self.team_assignment[s] for s in slots} == {team}:
+            # The last one of a team left it: another player takes the place.
+            other = next(s for s in reversed(slots) if s != slot)
+            self.team_assignment[other] = before
+            self.after_idle(self._refresh_players)
 
     def _refresh_team_swatches(self):
         for slot in list(getattr(self, "team_swatches", {})):
@@ -1692,8 +1725,8 @@ class App(tk.Tk):
                         variable=self.hide_preview,
                         command=self._on_hide_preview).pack(anchor="w", pady=(0, 6))
         self.level_switch = Segmented(box, self.preview_level_var, [
-            ("0", tr(self.language, "level_surface")),
-            ("1", tr(self.language, "level_underground")),
+            ("0", tr(self.language, "level_surface"), self._button_picture("surface")),
+            ("1", tr(self.language, "level_underground"), self._button_picture("underground")),
         ], command=lambda *_: self._redraw_preview(), small=True)
         self.canvas = tk.Canvas(box, bg=FIELD, highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True)
