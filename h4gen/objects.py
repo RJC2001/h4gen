@@ -616,15 +616,6 @@ def dwelling_visit(var: str, kind: int, count: int, price: dict[int, int], texts
                [_action_text(texts["empty"])])
 
 
-def trade_visit(var: str, kind: int, amount: int, price: int, texts: dict) -> bytes:
-    """A resource for gold, new goods seven days after the last were bought."""
-    ready = ps16(">=") + ps16("day") + _var(var)
-    after = [_set_num(var, ps16("+") + ps16("day") + _lit(7))]
-    goods = _action_give_material(1, [amount * (k == kind) for k in range(7)])
-    return _if(ready, [_sale(texts["offer"], {0: price}, [goods], after, texts["poor"])],
-               [_action_text(texts["empty"])])
-
-
 def shop_visit(var: str, wares: list[tuple[int, int, str]], texts: dict) -> bytes:
     """Artifacts for sale one after another: ``(artifact id, price, offer)``.
 

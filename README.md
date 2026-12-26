@@ -153,13 +153,13 @@ informacji*, a potem *Uruchom mimo to*.
   they may hold and give can be chosen, or the huts switched off. A window in
   the app shows, for every hut you click, its fights and hirelings with pictures read from the
   installed game; the arena armies are picked by the same icons.
-- One-time missions: beat the guards inside, bring creatures or
-  resources, defeat a band nearby or come with a skilled hero. Each grants
+- One-time missions: beat the guards inside, bring creatures,
+  gold or resources, defeat a band nearby or come with a skilled hero. Each grants
   exactly one kind of reward: creatures, an artifact, gold, resources, experience,
   levels for the hero, or lasting attack or defence, or spell points.
 - Huts with a service on every visit: the creatures that guard such a hut
-  for hire (their captives have to be won), an artifact shop, or a trader who sells
-  resources every week. A hut is either a one-time mission or a service, never both.
+  for hire (their captives have to be won), or an artifact shop. A hut is
+  either a one-time mission or a service, never both.
 - Quest gates and quest guards that ask for a level, resources or a won
   battle, Pandora's boxes, map events, signs and obelisks. Linked objects
   (magi huts and eyes, ferries, whirlpools, teleporters, keymaster tents with

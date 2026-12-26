@@ -7,12 +7,12 @@ Wyjątki: wyglądy chat w pierwszej tabeli i „relikt” (najsilniejsze artefak
 ## Kiedy pojawia się chata misji
 
 - Opcja **Chaty misji** je włącza, wyłącza albo losuje. Niżej wybiera się, co może być w chatach
-  (walka, przyprowadzenie istot, dostawa, polowanie, poziom bohatera, najem, sklep, handel surowcami) i jakie mogą być nagrody.
+  (walka, przyprowadzenie istot, danina, dostawa, polowanie, poziom bohatera, najem, sklep) i jakie mogą być nagrody.
 - Na każdego gracza przypada tyle samo chat na lądzie: jedna na małej i średniej mapie, do dwóch na dużej
   i do trzech na bardzo dużej. Gdy brakuje miejsca albo możliwości do wyboru, jest ich mniej.
 - Chaty jednego gracza **nie powtarzają misji ani nagrody**. U różnych graczy mogą być takie same.
 - Stoją w neutralnych strefach najbliżej gracza, a gdy ich nie ma, w jego własnej.
-- **65%** chat to misja z jednorazową nagrodą, **35%** to usługa (najem, sklep albo handel surowcami).
+- **65%** chat to misja z jednorazową nagrodą, **35%** to usługa (najem albo sklep).
 - Na większym morzu może stanąć jedna wspólna chata misji na wodzie: pół na pół misja albo najem.
 - Gdy mapa ma powierzchnię i podziemia, w jaskiniach stoi jeszcze jedna chata, wspólna dla wszystkich.
 - Wygląd chaty zależy od terenu, a wygląd decyduje, kto w niej siedzi. Liczy się miejsce, nie frakcja:
@@ -47,7 +47,8 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 |---|---|---|
 | Walka w chacie | 50% | pokonać strażników w środku |
 | Przyprowadź istoty | 15% | przyprowadzić z bohaterem istoty, które mają siedlisko na tej mapie: przyrost 6–9 tygodni dla 1 poziomu, 4–7 dla 2, 3–5 dla 3 |
-| Dostawa | 15% | oddać 10000–25000 złota, 40–80 drewna lub rudy albo 20–40 innego surowca |
+| Danina | 5% | oddać 10000–25000 złota |
+| Dostawa | 10% | oddać 40–80 drewna lub rudy albo 20–40 innego surowca |
 | Polowanie | 15% | pokonać bandę istot 2 lub 3 poziomu, która stoi w okolicy chaty, np. 70 obserwatorów |
 | Próba doświadczenia | 5% | wrócić z bohaterem 10–16 poziomu (co najmniej 4 powyżej startowego) |
 
@@ -270,7 +271,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 ## Usługa: najem istot
 
-Połowa chat z usługą (w jaskini 75%) sprzedaje grupę istot. Można odmówić. *„Gryf (4) za 3850 sztuk złota. Nająć?”*
+Dwie trzecie chat z usługą (w jaskini 6 na 7) sprzedaje grupę istot. Można odmówić. *„Gryf (4) za 3850 sztuk złota. Nająć?”*
 Nająć można tylko **istoty podane w tabeli niżej**. Więźniów trzeba zdobyć w walce albo
 dostać za misję. Dzięki temu najem i walka dają co innego, a nagroda z walki pozostaje rzadka.
 Grupa to dokładnie tygodniowy przyrost z gry, a następna przychodzi 7 dni po zakupie (czarny smok 8 dni),
@@ -327,7 +328,7 @@ Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu p
 
 ## Usługa: sklep z artefaktami
 
-Co czwarta chata z usługą to sklep. Ma na półce trzy albo cztery losowe artefakty, sprzedawane po kolei:
+Pozostałe chaty z usługą to sklepy. Sklep ma na półce trzy albo cztery losowe artefakty, sprzedawane po kolei:
 następny widać dopiero po kupieniu poprzedniego. Towar się nie odnawia. Każdy zestaw ma szansę 1/3:
 
 | Zestaw | Klasy artefaktów po kolei | Razem złota |
@@ -338,14 +339,3 @@ następny widać dopiero po kupieniu poprzedniego. Towar się nie odnawia. Każd
 
 Do sklepów i nagród nie trafiają zwoje z zaklęciami ani Graal.
 
-## Usługa: handel surowcami
-
-Co czwarta chata z usługą sprzedaje 10 sztuk jednego, zawsze tego samego surowca. Można odmówić i wrócić później.
-Nowy towar przychodzi 7 dni po zakupie.
-
-| Surowiec | Cena za 10 sztuk |
-|---|---|
-| Drewno, ruda | 3300–3900 złota |
-| Kryształy, siarka, rtęć, klejnoty | 4950–5850 złota |
-
-W jaskini najem trafia się częściej (75%), a sklep i handel rzadziej.

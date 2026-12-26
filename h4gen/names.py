@@ -135,17 +135,6 @@ def dwelling_texts(language: str, creature: str, count: int, price: dict[int, in
     }
 
 
-def trade_texts(language: str, goods: dict[int, int], price: int) -> dict:
-    what, cost = cost_text(language, goods), cost_text(language, {0: price})
-    if language == "pl":
-        return {"title": "Handel surowcami", "offer": f"{what} za {cost}. Kupić?",
-                "poor": f"Nie stać cię. Cena: {cost}.",
-                "empty": "Towar wyprzedany. Następny przychodzi 7 dni po zakupie."}
-    return {"title": "Resource trade", "offer": f"{what} for {cost}. Buy?",
-            "poor": f"You cannot afford it. Price: {cost}.",
-            "empty": "Sold out. New goods come 7 days after a purchase."}
-
-
 def shop_texts(language: str) -> dict:
     if language == "pl":
         return {"title": "Sklep z artefaktami", "poor": "Masz za mało złota.",
@@ -259,6 +248,7 @@ def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
     if language == "pl":
         title, task, offer = {
             "creatures": ("Przyprowadź istoty", f"Przyprowadź z bohaterem: {what}.", f"Oddać: {what}?"),
+            "tribute": ("Danina", f"Zapłać: {what}.", f"Zapłacić: {what}?"),
             "goods": ("Dostawa", f"Dostarcz: {what}.", f"Oddać: {what}?"),
             "hunt": ("Polowanie", f"Pokonaj bandę, która grasuje w okolicy: {what}.",
                      "Banda rozbita. Odebrać nagrodę?"),
@@ -270,6 +260,7 @@ def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
                 "empty": "To zadanie zostało już wykonane."}
     title, task, offer = {
         "creatures": ("Recruiting", f"Bring with a hero: {what}.", f"Hand over: {what}?"),
+        "tribute": ("Tribute", f"Pay: {what}.", f"Pay: {what}?"),
         "goods": ("Delivery", f"Deliver: {what}.", f"Hand over: {what}?"),
         "hunt": ("The hunt", f"Defeat the band roaming nearby: {what}.",
                  "The band is broken. Take the reward?"),

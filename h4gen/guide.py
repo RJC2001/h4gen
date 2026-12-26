@@ -33,12 +33,12 @@ CARD = 400                          # width of a guard and its prize
 SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch, skill in (
     ("hut_fight", "combat", "combat"),
     ("hut_creatures", "tactics", "leadership"),
+    ("hut_tribute", "scouting", "pathfinding"),
     ("hut_goods", "scouting", "seamanship"),
     ("hut_hunt", "combat", "archery"),
     ("hut_level", "nobility", "nobility"),
     ("hut_hire", "nobility", "diplomacy"),
     ("hut_shop", "order", "order"),
-    ("hut_trade", "scouting", "pathfinding"),
     ("reward_units", "tactics", "tactics"),
     ("reward_artifact", "chaos", "conjuration"),
     ("reward_gold", "nobility", "estates"),

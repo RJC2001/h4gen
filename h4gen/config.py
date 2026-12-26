@@ -88,8 +88,8 @@ MODE_LABELS = {
 # Every switch has three states: the feature is on, off, or left to chance.
 # What a hut may hold (a fight or a task to do once, or a service on every
 # visit) and what a mission may give.
-HUT_MISSIONS = ("fight", "creatures", "goods", "hunt", "level")
-HUT_SERVICES = ("hire", "shop", "trade")
+HUT_MISSIONS = ("fight", "creatures", "tribute", "goods", "hunt", "level")
+HUT_SERVICES = ("hire", "shop")
 HUT_KINDS = HUT_MISSIONS + HUT_SERVICES
 HUT_REWARDS = ("units", "artifact", "gold", "resources", "experience", "level", "bonus", "magic")
 
