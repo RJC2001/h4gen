@@ -891,6 +891,26 @@ class Builder:
                 pools.setdefault(key, []).append((t, shape, (n * len(shape.blocked)) ** 0.5))
         return pools
 
+    def _crags(self, pools: dict, water_pool: list, key_of, try_at) -> None:
+        """Rocks and small mountains all along the cliffs, and sharp rocks in the
+        deep water at their foot."""
+        w, occ, rng = self.world, self.occ, self.rng
+        stone = {key: [p for p in pool if p[0].model.lower().startswith(("mountains.", "rocks."))
+                       and len(p[1].blocked) <= 9] for key, pool in pools.items()}
+        reefs = [p for p in water_pool if p[0].model.lower().startswith("rocks.water")
+                 and len(p[1].blocked) <= 4]
+        cliffs = sorted(w.cliffs)
+        for small in (False, True):
+            for c in rng.sample(cliffs, len(cliffs)):
+                if c not in occ.blocked[0] and c not in occ.keep[0] and c not in occ.used[0]:
+                    try_at(0, c, stone.get(key_of(0, c), []), small=small)
+        foot = sorted({n for c in cliffs for n in w.neighbours8(c) if w.is_water(0, n)})
+        for c in rng.sample(foot, len(foot) // 9):
+            # Only at the edge of open water, never in a channel.
+            around = [(c[0] + dx, c[1] + dy) for dx in range(-3, 4) for dy in range(-3, 4)]
+            if sum(q in w.cell_set and w.is_water(0, q) for q in around) >= 0.5 * len(around):
+                try_at(0, c, reefs, water=True)
+
     def decorate(self, density: float, reef: set | None = None) -> None:
         """Scenery.  With ``reef``, the cells round the sea arena, rocks or ice
         fill it and make the barrier too."""
@@ -986,6 +1006,8 @@ class Builder:
                 for c in rng.sample(sorted(reef), len(reef)):
                     if c not in occ.blocked[0] and c not in occ.keep[0]:
                         try_at(0, c, sea_pool(c, water_pool), water=True, small=small)
+            if lv == 0 and w.cliffs and density:
+                self._crags(pools, water_pool, key_of, try_at)
             free = [c for c in w.cells if w.is_open(lv, c) and c not in occ.used[lv]
                     and c not in occ.keep[lv] and c not in occ.blocked[lv]
                     and c not in w.border[lv]]

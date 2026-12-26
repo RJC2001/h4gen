@@ -808,22 +808,22 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 
 # Who lives in each kind of mission hut: ``fights`` are the pairs of guards and
 # the creatures they keep.  The look of the hut suits the guards, who are at
-# home there.  Nobody guards their own kind: a captive is the enemy, the rival or
-# the opposite of the guards (fire and water, heaven and hell, orcs and elves), or
-# their catch, and that is seen at once.  Guards are of the level of their
-# captives or lower, up to three levels, and then come in great numbers.  Guards
-# may keep several kinds, but every captive has one kind of guards on all huts
-# together.  Nobody is a guard and a captive in the same hut.  Some huts suit many guards and some few: nobody is there to make up
-# the number.
+# home there: beasts live in caves and on rocks, never in a house.  Nobody
+# guards their own kind: a captive is the enemy, the rival or the opposite of
+# the guards (fire and water, heaven and hell, orcs and elves), or their catch,
+# and that is seen at once.  Guards are of the level of their captives or lower,
+# up to three levels, and then come in great numbers.  Guards may keep several
+# kinds, but every captive has one kind of guards on all huts together.  Nobody
+# is a guard and a captive in the same hut.  Some huts suit many guards and some
+# few: nobody is there to make up the number.
 # The guards can also be hired where they live, while captives have to be won.
 MISSION_HUTS = {
     "igloo": dict(fights=(
-        ("wolf", "white tiger"),                    # dog and cat of the snow
+        ("berserker", "white tiger"),               # hunters of the north and their catch
         ("ice demon", "behemoth"),                  # frost and a shaggy beast
         ("water elemental", "fire elemental"))),    # water and fire
     "mushroom": dict(fights=(
         ("leprechaun", "gold golem"),               # they love gold
-        ("unicorn", "nightmare"),                   # horses, of light and of darkness
         ("waspwort", "mantis"))),                   # a plant that catches insects
     "desolate": dict(fights=(
         ("harpy", "griffin"),                       # rivals from nests on the rocks
@@ -838,7 +838,7 @@ MISSION_HUTS = {
         ("halfling", "titan"))),                    # giant slayers and a giant
     "normalhouse": dict(fights=(
         ("elf", "troll"),                           # elves and trolls of the forest
-        ("wolf", "satyr"))),                        # a wolf and a goat
+        ("berserker", "wolf"))),                    # hunters and a wolf
     "house": dict(fights=(
         ("squire", "skeleton"),                     # soldiers, living and dead
         ("pikeman", "goblin knight"),               # men against goblins
@@ -848,31 +848,32 @@ MISSION_HUTS = {
         ("ghost", "monk"))),                        # a ghost and a priest
     "mansion": dict(fights=(
         ("vampire", "archangel"),                   # darkness and light
-        ("vampire", "crusader"))),                  # a vampire and its hunter
+        ("vampire", "crusader"),                    # a vampire and its hunter
+        ("champion", "bone dragon"))),              # a knight and a dragon
     "shop": dict(fights=(
         ("dwarf", "dragon golem"),                  # smiths and the golem they forged
         ("ballista", "catapult"))),                 # siege engines of two sides
     "cave": dict(fights=(
         ("troglodyte", "beholder"),                 # the blind and the all-seeing
+        ("wolf", "satyr"),                          # a wolf in its den and a goat
         ("black dragon", "faerie dragon"),          # dragons, a dark and a merry one
         ("black dragon", "mega dragon"))),          # rivals among the dragons
     "earthy": dict(fights=(
         ("centaur", "minotaur"),                    # half horse, half bull
         ("orc", "dwarf"),                           # orcs and dwarves
-        ("berserker", "wolf"),                      # hunters and a wolf
+        ("goblin knight", "champion"),              # riders, evil and good
         ("nomad", "mummy"))),                       # people of the desert and its tombs
     "bone": dict(fights=(
         ("skeleton", "squire"),                     # soldiers, dead and living
         ("cyclops", "gargantuan"))),                # two giants
     "evil temple": dict(fights=(
         ("medusa", "naga"),                         # rival snake women
-        ("goblin knight", "champion"),              # riders, evil and good
         ("gargoyle", "harpy"))),                    # wings, of stone and alive
     "sun_temple": dict(fights=(
         ("archangel", "archdevil"),                 # heaven and hell
         ("monk", "vampire"),                        # a priest and a vampire
         ("crusader", "dark champion"),              # knights, of light and of darkness
-        ("champion", "bone dragon"))),              # a knight and a dragon
+        ("crusader", "nightmare"))),                # a holy knight and a horse from hell
     "point of power": dict(fights=(
         ("mage", "evil sorceress"),                 # magic, good and evil
         ("genie", "efreet"),                        # spirits, of air and of fire

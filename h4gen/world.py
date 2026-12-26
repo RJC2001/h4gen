@@ -26,6 +26,8 @@ from .transitions import NEIGHBOURS, soften
 
 WATER = (0, 0)
 DEEP_WATER = (0, 1)
+# Cliffs: the most of a shore they take, their shortest stretch, the smallest water.
+CLIFF_SHARE, CLIFF_LENGTH, CLIFF_SEA = 0.38, 6, 60
 RIM = 2                  # width of the edge of the map without units and doors
 ORTHO = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
@@ -178,6 +180,7 @@ class World:
         self.zone_of: list[dict] = [dict() for _ in range(levels)]
         self.zones: list[Zone] = []
         self.passages: list[Passage] = []
+        self.cliffs: set = set()                       # shore that drops into deep water
         self.border: list[set] = [set() for _ in range(levels)]   # obstacle bands
         self.visual = {c: storage_to_visual(c[0], c[1], size) for c in self.cells}
 
@@ -758,17 +761,69 @@ def _beaches(world: World, rng: random.Random) -> None:
                 ter[c] = (6, 0)
 
 
-def _deep_water(world: World) -> None:
-    """Shallows along every shore, measured as the crow flies."""
+def _pieces(world: World, cells: set) -> list[set]:
+    left, out = set(cells), []
+    while left:
+        piece = {left.pop()}
+        todo = list(piece)
+        while todo:
+            for n in world.neighbours8(todo.pop()):
+                if n in left:
+                    left.discard(n)
+                    piece.add(n)
+                    todo.append(n)
+        out.append(piece)
+    return out
+
+
+def _cliffs(world: World, rng: random.Random) -> set:
+    """Stretches of shore that drop straight into deep water.
+
+    A third of the shores of the original maps have no shallows.  Every piece of
+    land keeps most of its shore flat, so that ships find a landing everywhere;
+    beaches, swamps, ponds and narrow strips of land have no cliffs.
+    """
     ter = world.terrain[0]
-    near = [(dx, dy) for dx in range(-3, 4) for dy in range(-3, 4) if math.hypot(dx, dy) < 3.7]
-    shallow = set()
-    for x, y in world.cells:
-        if ter[(x, y)][0] != 0 and any(ter[n][0] == 0 for n in world.neighbours8((x, y))):
-            shallow.update((x + dx, y + dy) for dx, dy in near)
+    wide = [(dx, dy) for dx in range(-3, 4) for dy in range(-3, 4)]
+    noise = Noise(rng, scale=max(8.0, world.size * 0.11), octaves=2)
+    sea = set().union(*(p for p in _pieces(world, {c for c in world.cells if ter[c][0] == 0})
+                        if len(p) >= CLIFF_SEA))
+    out = set()
+    for land in _pieces(world, {c for c in world.cells if ter[c][0] != 0}):
+        shore = [c for c in land if any(n in sea for n in world.neighbours8(c))]
+        score = {}
+        for c in shore:
+            zone = world.zone(0, c)
+            if (ter[c][0] == 3 or (ter[c] == (6, 0) and zone is not None and zone.biome != "sand")
+                    or c in world.rim
+                    or sum((c[0] + dx, c[1] + dy) in land for dx, dy in wide) < 0.3 * len(wide)):
+                continue
+            u, v = world.visual[c]
+            score[c] = noise(u * world.size, v * world.size)
+        steep = sorted(score, key=score.get, reverse=True)[:int(len(shore) * CLIFF_SHARE)]
+        for piece in _pieces(world, set(steep)):
+            if len(piece) >= CLIFF_LENGTH:
+                out |= piece
+    return out
+
+
+def _deep_water(world: World) -> None:
+    """Shallows along every flat shore, measured as the crow flies.  Water is
+    like the shore nearest to it, so a cliff has none."""
+    ter = world.terrain[0]
+    near = [(math.hypot(dx, dy), dx, dy) for dx in range(-3, 4) for dy in range(-3, 4)
+            if math.hypot(dx, dy) < 3.7]
+    flat, steep = {}, {}
+    for c in world.cells:
+        if ter[c][0] != 0 and any(ter[n][0] == 0 for n in world.neighbours8(c)):
+            to = steep if c in world.cliffs else flat
+            for d, dx, dy in near:
+                n = (c[0] + dx, c[1] + dy)
+                if d < to.get(n, 9):
+                    to[n] = d
     for c in world.cells:
         if ter[c][0] == 0:
-            ter[c] = WATER if c in shallow else DEEP_WATER
+            ter[c] = WATER if flat.get(c, 9) < steep.get(c, 9) else DEEP_WATER
 
 
 def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zone]:
@@ -806,6 +861,8 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
     if not plan.biomes and not plan.cave_only:
         _beaches(world, rng)
     _smooth_terrain(world, 0)
+    if not plan.arena and not plan.cave_only:
+        world.cliffs = _cliffs(world, rng)
     _deep_water(world)
     for z in zones:
         z.cells = [c for c in world.cells if owner[c] == z.index and not world.is_water(0, c)]

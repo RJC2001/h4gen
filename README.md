@@ -85,6 +85,7 @@ informacji*, a potem *Uruchom mimo to*.
 - Water: random, none, normal or islands, with an optional amount of water in percent
   (empty = random). Islands give every player an island; shipyards are added
   only where a player's towns cannot build one themselves.
+  About a third of the shores are cliffs: rocks above deep water, with no shallows.
 - Map difficulty: one of the five helmets on the game's list of maps, or a random one.
   It says how hard the map is meant to be and changes nothing on it.
 - Monster strength: default (as on the original maps: the game draws
@@ -118,7 +119,7 @@ informacji*, a potem *Uruchom mimo to*.
   border gates and guards, huts of the magi, conservatories, potions, staffs,
   tomes) are part of the pools as well.
 - Mission huts keep their guards inside: creatures that suit the look of the hut
-  (a black dragon in a cave) hold their enemies, rivals or opposites, never their own
+  (a wolf or a black dragon in a cave) hold their enemies, rivals or opposites, never their own
   kind: vampires archangels, efreet genies, water elementals fire elementals. A creature
   is kept by one kind of guards only, who may keep several. Guards are of
   the captives' level or lower, and then more numerous.
