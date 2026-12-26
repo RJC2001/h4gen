@@ -574,8 +574,8 @@ class CreaturePicker(ttk.Frame):
 
 
 class SkillPicker(ttk.Frame):
-    """The skills of an arena hero, a row for each primary skill with its three
-    secondary ones: might on the left, magic on the right.
+    """The skills of an arena hero, a column for each primary skill with its
+    three secondary ones below: might on the left, magic on the right.
 
     A click teaches a rank, together with what it asks for, and a right click
     takes one back.  ``ranks`` is changed in place.
@@ -596,14 +596,12 @@ class SkillPicker(ttk.Frame):
         grid = ttk.Frame(self)
         grid.pack(anchor="w")
         self.cells: dict[str, tk.Canvas] = {}
-        might = len(skills.MIGHT)
-        for i, primary in enumerate(skills.SKILLS):
-            row, half = (i - might, 4) if i >= might else (i, 0)
-            for n, skill in enumerate((primary, *skills.SECONDARY[primary])):
-                cell = tk.Canvas(grid, width=self.ICON + 22, height=self.ICON + 14, bg=BG, bd=0,
+        for column, primary in enumerate(skills.SKILLS):
+            for row, skill in enumerate((primary, *skills.SECONDARY[primary])):
+                cell = tk.Canvas(grid, width=self.ICON + 16, height=self.ICON + 14, bg=BG, bd=0,
                                  highlightthickness=2, highlightbackground=BG, cursor="hand2")
-                cell.grid(row=row, column=half + n, padx=(12 if half and n == 0 else 0, 2), pady=(0, 2))
-                middle = self.ICON // 2 + 13
+                cell.grid(row=row, column=column, padx=(0, 2), pady=(0, 2))
+                middle = self.ICON // 2 + 10
                 # The game's files call combat "toughness" and melee "combat".
                 layer = {"combat": "toughness", "toughness": "combat"}.get(skill, skill)
                 image = app.picture("png", f"layers.icons.skills.{primary}.52.h4d", layer, self.ICON)
@@ -612,7 +610,7 @@ class SkillPicker(ttk.Frame):
                     cell.create_image(middle, self.ICON // 2 + 3, image=image)
                 else:
                     cell.create_text(middle, self.ICON // 2 + 3, text=name, fill=PARCHMENT,
-                                     font=_font(8), width=self.ICON + 22, justify="center")
+                                     font=_font(8), width=self.ICON + 16, justify="center")
                 for n in range(skills.MAX_RANK):
                     x = middle + (n - 2) * 9
                     cell.create_oval(x - 3, self.ICON + 7, x + 3, self.ICON + 13, tags=f"rank{n}",
