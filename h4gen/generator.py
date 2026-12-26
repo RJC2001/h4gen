@@ -20,7 +20,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from . import extras, h4map, names, skills
-from .biomes import scenery_suits, suits
+from .biomes import OPEN_AIR, scenery_suits, suits
 from .pockets import open_pockets
 from .config import HUT_MISSIONS, HUT_SERVICES, GenerationConfig, resolve
 from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, Catalog, Template,
@@ -60,7 +60,7 @@ from .objects import (
 )
 from .placement import (Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours,
                         random_monster_raw)
-from .world import (FACTION_BIOMES, LayoutPlan, World, build_passages, build_surface, build_underground, curve, disc,
+from .world import (FACTION_BIOMES, LayoutPlan, World, build_passages, build_surface, build_underground, cave_in, curve, disc,
                     shortest_path)
 from .h4map import pi16
 
@@ -237,7 +237,7 @@ class Builder:
         self.k = knowledge
         self.rng = rng
         self.warn = warnings
-        self.world = World(rc.size, rc.levels)
+        self.world = World(rc.size, rc.levels, rc.cave_only)
         self.occ = Occupancy(self.world, knowledge, rng)
         self.guards = {}
         for t in catalog.of_type("random_monster"):
@@ -298,6 +298,8 @@ class Builder:
         if zone is None:
             return pool
         grounds = self.grounds(zone)
+        if self.world.dark[zone.level]:
+            pool = [t for t in pool if not t.model.lower().startswith(OPEN_AIR)]
         return [t for t in pool if any(suits(t.model, g) for g in grounds)]
 
     def pick(self, types, *, zone=None, exclude_models=()) -> Template | None:
@@ -410,6 +412,8 @@ class Builder:
     def place(self, tmpl: Template | None, zone, *, near=None, max_dist=None, min_dist=0,
               owner=None, raw=None, water=False, guarded=False) -> Placed | None:
         if tmpl is None or zone is None:
+            return None
+        if self.world.dark[zone.level] and tmpl.model.lower().startswith(OPEN_AIR):
             return None
         cells = self.water_cells(zone) if water else self.zone_cells(zone)
         if not water:
@@ -640,12 +644,18 @@ class Builder:
             artifacts=["major", "relic"], events=1, abandoned=1, prisons=1,
         )
         cave = dict(
-            mines=[("rare", (0, 999))],
-            dwellings=[(3, (0, 999), False)],
-            resources=3 * m, treasures=1 * m, visitables=1 * m, banks=1,
-            artifacts=["minor"],
+            mines=[("rare", (0, 999)), ("ore_pit", (0, 999))],
+            dwellings=[(2, (0, 999), False), (3, (0, 999), False)],
+            resources=3 * m, treasures=2 * m, visitables=3 * m, banks=1,
+            artifacts=["treasure", "minor"],
         )
-        return {0: home, 1: normal, 2: rich, 3: centre, "cave": cave}
+        hall = dict(
+            mines=[("gold_mine", (0, 999)), ("rare", (0, 999))],
+            dwellings=[(4, (0, 999), False), (3, (0, 999), False)],
+            resources=4 * m, treasures=2 * m, visitables=3 * m, banks=1,
+            artifacts=["minor", "major"], abandoned=1, prisons=1,
+        )
+        return {0: home, 1: normal, 2: rich, 3: centre, "cave": cave, "hall": hall}
 
     # -- towns and heroes -----------------------------------------------------
     def town_templates(self, faction: str, random_town: bool,
@@ -863,7 +873,7 @@ class Builder:
         w = self.world
         occ = self.occ
         rng = self.rng
-        pools = self.decor_pools()
+        pools = self.decor_pools(w.dark[0])
         water_pool = [(t, self.k.shape(t.model), 1.0) for t in self.cat.of_type("decorative")
                       if is_water_model(t) and self.k.shape(t.model).blocked]
         soft_water = [(t, self.k.shape(t.model), 1.0) for t in self.cat.of_type("decorative")
@@ -875,7 +885,7 @@ class Builder:
             """Ice drifts in cold seas, lilies grow in warm, still water."""
             zi = w.zone_of[lv].get(c)
             biome = w.zones[zi].biome if zi is not None else ""
-            cold, warm = biome == "snow", lv > 0 or biome in ("grass", "swamp", "dirt")
+            cold, warm = biome == "snow", w.dark[lv] or biome in ("grass", "swamp", "dirt")
             if reef:
                 return [p for p in pool if ("rocks." in p[0].model.lower()) != icy
                         and "lily pad" not in p[0].model.lower()]
@@ -908,7 +918,7 @@ class Builder:
                 if not ok or any(bc in occ.blocked[lv] for bc in blocked):
                     continue
                 # No snowy mountain that lies mostly in the meadow next door.
-                fit = sum(scenery_suits(tmpl.model, w.terrain[lv][bc][0], lv) for bc in blocked)
+                fit = sum(scenery_suits(tmpl.model, w.terrain[lv][bc][0], w.dark[lv]) for bc in blocked)
                 if not water and fit * 3 < len(blocked) * 2:
                     continue
                 raw = struct.pack("<iii", x, y, lv) + tmpl.raw[12:]
@@ -933,7 +943,7 @@ class Builder:
                     break
 
         for lv in range(w.levels):
-            pools = self.decor_pools(lv)
+            pools = self.decor_pools(w.dark[lv])
             band = [c for c in w.border[lv] if c not in occ.keep[lv] and c not in occ.used[lv]]
             rng.shuffle(band)
             for c in band:
@@ -995,7 +1005,7 @@ class Builder:
                        and c not in occ.used[0] and c not in occ.blocked[0]]
                 for c in rng.sample(bay, min(len(bay), 1 if icy else 2)):
                     adrift(c, soft_water)
-            elif lv == 0 and water_pool:
+            elif not w.dark[lv] and water_pool:
                 sea = [c for c in w.cells if w.is_water(0, c) and c not in occ.used[0]
                        and c not in occ.keep[0]]
                 for _ in range(len(sea) // 150):
@@ -1004,7 +1014,7 @@ class Builder:
                 for _ in range(len(sea) // 120 if density else 0):
                     c = rng.choice(sea)
                     adrift(c, soft_water)
-            elif lv and density:
+            elif w.dark[lv] and density:
                 lakes = [c for c in w.cells if w.is_water(lv, c)]
                 for pool, share in ((water_pool, 18), (soft_water, 14)):
                     for c in rng.sample(lakes, len(lakes) // share):
@@ -1121,7 +1131,7 @@ def _generate(
         water_percent=0 if rc.arena else rc.water_percent,
         towns_per_player=1 if rc.arena else rc.town_count,
         neutral_towns=0, arena=rc.arena, arena_water=rc.arena_water,
-        biomes=rc.biomes,
+        biomes=rc.biomes, cave_only=rc.cave_only,
     )
     zones = build_surface(w, plan, rng)
     if rc.arena:
@@ -1169,6 +1179,7 @@ def _generate(
             extras.bridges(b)
             extras.ferries(b)
             extras.shore_buildings(b, zones)
+        _cave_towns(b, caves)
         _gates(b, zones, caves, warnings)
         _transport(b, zones, caves, rc, warnings)
         recipes = b.recipes()
@@ -1181,7 +1192,7 @@ def _generate(
                 b.fill_zone(z, recipes[min(3, z.richness)], z.core)
         for z in caves:
             if z.cells:
-                b.fill_zone(z, recipes["cave"], z.core)
+                b.fill_zone(z, recipes["hall" if z.richness >= 3 else "cave"], z.core)
         for ps in passages:
             for c in ps.cells:
                 occ.keep[0].add(c)
@@ -1193,6 +1204,11 @@ def _generate(
                 if not _border_guard(b, ps, zones):
                     b.guard(None, ps.strength, cell=(cell[0], cell[1], 0))
         _missions(b, zones, rc)
+        if rc.mission_huts and caves:
+            # One hut for everybody down below, like the one at sea.
+            b.hut_seen = set()
+            home, *others = rng.sample(halls := [z for z in caves if z.cells], len(halls))
+            _hut_near(b, home, others, set())
         _obelisks(b, zones)
         extras.magi(b, zones)
         extras.victory_flags(b, player_zone)
@@ -1225,12 +1241,16 @@ def _generate(
     for i, net in b._nets.items():
         lv = w.zones[i].level
         occ.keep[lv].update(c for c in net if c not in occ.used[lv] and c not in occ.blocked[lv])
+    if rc.cave_only:
+        cave_in(w, rng, occ.keep[0] | occ.used[0] | occ.blocked[0]
+                | {c for c in w.cells if w.road[0].get(c)})
     step("decoration")
     density = {"none": 0.0, "sparse": 0.02, "normal": 0.05, "dense": 0.1}.get(rc.decoration, 0.09)
     if not rc.arena:
-        extras.rivers(b)
+        if not rc.cave_only:
+            extras.rivers(b)
+            extras.fields(b, zones, density)
         extras.cave_lakes(b)
-        extras.fields(b, zones, density)
         if density:
             extras.columns(b, passages)
     reef = _reef(w, rng) if rc.arena_water else None
@@ -1239,7 +1259,8 @@ def _generate(
     b.decorate(0.04 if rc.arena else density, reef=reef)
     _seal_diagonals(b, warnings)
     if not rc.arena:
-        extras.animals(b, density)
+        if not rc.cave_only:
+            extras.animals(b, density)
     elif rc.arena_water:
         extras.animals(b, 0.05)       # none of the swimmers bars the way
     extras.ground_cover(b, 0.04 if rc.arena else density)
@@ -1902,7 +1923,7 @@ def _seal_diagonals(b: Builder, warnings) -> None:
     occ = b.occ
     left = 0
     for lv in range(w.levels):
-        pools = b.decor_pools(lv)
+        pools = b.decor_pools(w.dark[lv])
         singles = {key: [p for p in pool if len(p[1].blocked) == 1] for key, pool in pools.items()}
         anywhere = [p for pool in singles.values() for p in pool]
         free = {c for c in w.cells if w.is_open(lv, c) and c not in occ.blocked[lv]}
@@ -1922,7 +1943,7 @@ def _seal_diagonals(b: Builder, warnings) -> None:
         left += unresolved
         for c in cells:
             t, sub = w.terrain[lv][c]
-            suited = [p for p in anywhere if scenery_suits(p[0].model, t, lv)]
+            suited = [p for p in anywhere if scenery_suits(p[0].model, t, w.dark[lv])]
             pool = singles.get(f"{t}.{sub}") or suited or anywhere
             if not pool:
                 left += 1
@@ -2015,6 +2036,26 @@ def _extra_towns(b: Builder, zones, specs, player_zone, towns) -> None:
         if spare and rng.random() < 0.7:
             z = rng.choice(spare)
             b.place_town(z, _neutral_town(b, z), 6)
+
+
+def _cave_towns(b: Builder, caves) -> None:
+    """Neutral towns underground, more on larger maps, the first one in the
+    middle of the caves.  None is much nearer to one player than to others."""
+    halls = [z for z in caves if z.cells]
+    halls.sort(key=lambda z: math.dist(z.center, (0.5, 0.5)))
+    halls = halls[:1] + b.rng.sample(halls[1:], len(halls[1:]))
+    wanted = 1 + b.rc.size // 100
+    for z in halls:
+        if not wanted:
+            return
+        town = b.place_town(z, _neutral_town(b, z), 6)
+        if town is None:
+            continue
+        if not b.fair(town, 20) or not b.link(z, town.access):
+            del b.town_owners[id(town)]
+            b.remove(town)
+            continue
+        wanted -= 1
 
 
 def _neutral_town(b: Builder, zone) -> dict:
@@ -2335,8 +2376,12 @@ def _hut_near(b: Builder, home, near: list, used: set) -> None:
         return
     # A player with no neutral land nearby gets the hut at home.
     spots = [*rng.sample(near, len(near)), home]
-    for z in spots * 4:                    # another look of the hut may fit better
-        tmpl = choose_mission_hut(b.cat, w.terrain[0][z.core][0], rng, exclude=used)
+    # Another look of the hut may fit better; a home alone is crowded.
+    for z in spots * (4 if near else 20):
+        ground = w.terrain[z.level][z.core][0]
+        if w.dark[z.level] and ground == 7:
+            ground = 8                     # no farm on the bare earth of a cave
+        tmpl = choose_mission_hut(b.cat, ground, rng, exclude=used)
         if tmpl is None:
             return
         before = len(occ.objects)

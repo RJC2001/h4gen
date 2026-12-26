@@ -161,9 +161,10 @@ class Passage:
 class World:
     """Terrain, rock, roads and zone ownership of every tile."""
 
-    def __init__(self, size: int, levels: int):
+    def __init__(self, size: int, levels: int, cave_only: bool = False):
         self.size = size
         self.levels = levels
+        self.dark = [lv > 0 or cave_only for lv in range(levels)]     # underground
         self.rows = h4map.row_ranges(size)
         self.cells = [(x, y) for x, (s, e) in enumerate(self.rows) for y in range(s, e)]
         self.cell_set = set(self.cells)
@@ -268,6 +269,7 @@ class LayoutPlan:
     arena: bool = False
     arena_water: bool = False       # a lake duel: the heroes start on boats
     biomes: tuple = ()              # (ground or None, biome) to choose from; none = any
+    cave_only: bool = False         # the zones lie underground, divided by rock
 
 
 def _relax(points: list, fixed: int, rng: random.Random, min_gap: float) -> list:
@@ -793,9 +795,15 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
         if plan.water != "islands":
             _bridge_land(world, rng)
     world.zones.extend(zones)
-    _paint_zone_terrain(world, 0, zones, rng, SURFACE_BIOMES,
-                        ONE_BIOME_PATCHES if plan.biomes else BIOME_PATCHES)
-    if not plan.biomes:
+    if plan.cave_only and not plan.biomes:
+        for z in zones:                # no town stands in lava
+            z.biome = rng.choice([b for b in UNDERGROUND_BIOMES
+                                  if z.kind != "player" or b != "cave_lava"])
+        _paint_zone_terrain(world, 0, zones, rng, UNDERGROUND_BIOMES, UNDERGROUND_PATCHES)
+    else:
+        _paint_zone_terrain(world, 0, zones, rng, SURFACE_BIOMES,
+                            ONE_BIOME_PATCHES if plan.biomes else BIOME_PATCHES)
+    if not plan.biomes and not plan.cave_only:
         _beaches(world, rng)
     _smooth_terrain(world, 0)
     _deep_water(world)
@@ -1036,6 +1044,54 @@ def build_underground(world: World, plan: LayoutPlan, rng: random.Random,
         z.cells = [c for c in world.cells if owner.get(c) == z.index and not rock[c]]
     _choose_cores(world, [z for z in zones if z.cells], lv)
     return zones
+
+
+def cave_in(world: World, rng: random.Random, taken: set) -> None:
+    """Turn a finished first level into caves.
+
+    Everything ``taken`` by objects and paths stays open.  The bands between
+    the zones become walls of rock, uneven like those of the caverns, and so
+    do the edge of the map and nooks where nothing stands.
+    """
+    rock, border, size = world.rock[0], world.border[0], world.size
+    near = {n for c in taken for n in world.neighbours8(c)} | taken
+    noise = Noise(rng, scale=size * 0.08, octaves=3)
+    pillars = Noise(rng, scale=max(6.0, size * 0.07), octaves=2)
+    depth = {c: 0 for c in border | world.rim}
+    front = list(depth)
+    for d in range(1, 4):
+        nxt = []
+        for c in front:
+            for n in world.neighbours8(c):
+                if n not in depth:
+                    depth[n] = d
+                    nxt.append(n)
+        front = nxt
+    for c in world.cells:
+        if c in taken:
+            continue
+        u, v = world.visual[c]
+        if c in border:
+            rock[c] = 1
+        elif c not in near and (depth.get(c, 9) <= 1 + int(noise(u * size * 1.7, v * size * 1.7) * 3.2)
+                                or pillars(u * size, v * size) > 0.66):
+            rock[c] = 1
+    for _ in range(3):                 # no spikes and no holes
+        change = {}
+        for c in world.cells:
+            solid = sum(1 for n in world.neighbours8(c) if rock[n])
+            if rock[c] and solid <= 2 and c not in border:
+                change[c] = 0
+            elif not rock[c] and solid >= 6 and c not in taken:
+                change[c] = 1
+        rock.update(change)
+    for comp in _components({c for c in world.cells if not rock[c]}):
+        if not comp & taken:
+            rock.update(dict.fromkeys(comp, 1))
+    zones = [z for z in world.zones if z.level == 0]
+    _wall_styles(world, 0, zones, world.zone_of[0], rng)
+    for z in zones:
+        z.cells = [c for c in z.cells if not rock[c]]
 
 
 def _cave_links(world: World, lv: int, zones: list[Zone], net: str,

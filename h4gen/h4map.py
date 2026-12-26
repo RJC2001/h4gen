@@ -918,6 +918,14 @@ def vertex_row_ranges(size: int) -> list[tuple[int, int]]:
     return rows
 
 
+def is_dark(m: dict, level: int) -> bool:
+    """Whether a level is underground: every one below the first, and the only
+    one of a map that is all caves."""
+    if level or m["levels"] > 1:
+        return level > 0
+    return sum(1 for t in m["tiles"] if t["rock"]) > len(m["tiles"]) * 0.1
+
+
 def tile_count(size: int, levels: int = 1) -> int:
     return sum(e - s for s, e in row_ranges(size)) * levels
 

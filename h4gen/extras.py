@@ -1287,7 +1287,9 @@ def cave_lakes(b) -> int:
     """
     w, occ, rng = b.world, b.occ, b.rng
     made = 0
-    for lv in range(1, w.levels):
+    for lv in range(w.levels):
+        if not w.dark[lv]:
+            continue
         taken = occ.keep[lv] | occ.used[lv] | occ.blocked[lv] | occ.decor[lv]
 
         def free(c):

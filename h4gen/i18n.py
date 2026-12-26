@@ -84,8 +84,7 @@ STRINGS = {
         "skills_hint": "Lewy przycisk dodaje, prawy zabiera.",
 
         "map_size": "Rozmiar mapy",
-        "underground": "Podziemia",
-        "underground_no": "Tylko powierzchnia", "underground_yes": "Powierzchnia i podziemia",
+        "map_levels": "Poziomy mapy",
         "water": "Woda",
         "water_percent": "Ilość wody",
         "template": "Rozmieszczenie graczy",
@@ -291,8 +290,7 @@ STRINGS = {
         "skills_hint": "Left click adds, right click takes back.",
 
         "map_size": "Map size",
-        "underground": "Underground",
-        "underground_no": "Surface only", "underground_yes": "Surface and underground",
+        "map_levels": "Map levels",
         "water": "Water",
         "water_percent": "Amount of water",
         "template": "Placement of players",

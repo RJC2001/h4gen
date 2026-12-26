@@ -70,11 +70,11 @@ def validate_map(path: str) -> list[str]:
     if len(m["heights"]) != expected_heights:
         issues.append("height count does not match map size")
 
-    # Cave rock belongs underground.  On the surface the game draws it as plain
+    # Cave rock belongs underground (a map may be all caves).  On the surface the game draws it as plain
     # ground that cannot be entered, or as a black hole.
     surface = expected_tiles // max(1, m["levels"])
     rock = sum(1 for t in m["tiles"][:surface] if t["rock"])
-    if rock:
+    if rock and not h4map.is_dark(m, 0):
         issues.append(f"{rock} cave rock tiles on the surface (black holes)")
 
     for x, y in closed_shipyards(m):

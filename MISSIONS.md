@@ -14,6 +14,7 @@ Wyjątki: wyglądy chat w pierwszej tabeli i „relikt” (najsilniejsze artefak
 - Stoją w neutralnych strefach najbliżej gracza, a gdy ich nie ma, w jego własnej.
 - **65%** chat to misja z jednorazową nagrodą, **35%** to usługa (najem, sklep albo szkolenie).
 - Na większym morzu może stanąć jedna wspólna chata misji na wodzie: pół na pół misja albo najem.
+- Gdy mapa ma powierzchnię i podziemia, w jaskiniach stoi jeszcze jedna chata, wspólna dla wszystkich.
 - Wygląd chaty zależy od terenu, a wygląd decyduje, kto w niej siedzi. Liczy się miejsce, nie frakcja:
   chata pasuje do strażników, bo oni w niej mieszkają, a więźniowie mogą być skądkolwiek.
 
@@ -23,9 +24,9 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 | Wygląd | Teren | Strażnicy | Kogo można wygrać |
 |---|---|---|---|
 | Igloo | śnieg | Wilk, Lodowy demon | Biały tygrys, Diabeł |
-| Wielki grzyb | trawa, bagno, ziemia | Leprekaun, Rusałka, Satyr, Osetnica | Złoty golem, Czarodziejski smok, Jednorożec, Modliszka |
-| Skalna pustelnia | wulkany, pustynia, trudny teren | Gargulec, Harpia, Ptak gromu | Żywiołak ziemi, Gryf, Feniks |
-| Obsydianowa skała | wulkany, ziemia, trudny teren | Chochlik, Ifrit | Cerber, Żywiołak ognia |
+| Wielki grzyb | trawa, bagno, ziemia, podziemia | Leprekaun, Rusałka, Satyr, Osetnica | Złoty golem, Czarodziejski smok, Jednorożec, Modliszka |
+| Skalna pustelnia | wulkany, pustynia, trudny teren, podziemia | Gargulec, Harpia, Ptak gromu | Żywiołak ziemi, Gryf, Feniks |
+| Obsydianowa skała | wulkany, ziemia, trudny teren, podziemia | Chochlik, Ifrit | Cerber, Żywiołak ognia |
 | Gospodarstwo | trawa, ziemia | Bandyta, Niziołek | Chłop, Tytan |
 | Leśniczówka | trawa, pustynia, ziemia | Kusznik | Elf |
 | Chałupa | trawa, pustynia, ziemia | Giermek | Pikinier |
@@ -35,7 +36,7 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 | Jaskinia | trudny teren, ziemia, wulkany, podziemia | Troglodyta, Cyklop, Jadowity pomiot, Czarny smok | Obserwator, Gargantuan, Hydra, Demosmok |
 | Lepianka | ziemia, trawa, pustynia | Centaur, Ork, Berserker | Minotaur, Ogrzy mag, Behemot |
 | Kościane leże | wulkany, ziemia, podziemia | Szkielet, Troll | Kościany smok, Dziki zębacz |
-| Mroczna świątynia | wulkany, ziemia, bagno | Meduza, Gobliński rycerz | Naga, Czempion |
+| Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Meduza, Gobliński rycerz | Naga, Czempion |
 | Świątynia słońca | pustynia, trudny teren | Mnich, Krzyżowiec, Nomad | Anioł, Mroczny czempion, Mumia |
 | Wieża maga | każdy teren | Mag, Dżinn | Zła czarownica, Żywiołak powietrza |
 | Dom na wodzie | morze | Pirat, Żywiołak wody | Syrena, Potwór morski |

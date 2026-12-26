@@ -216,7 +216,7 @@ class GenerationConfig:
 
     # map shape
     size: str = "random"                # key of SIZES or "random"
-    underground: str = "random"         # yes / no / random
+    underground: str = "random"         # yes (both) / no / only / random
     difficulty: Any = "auto"            # "auto" or 0..4
     water: str = "random"               # random/none/normal/islands/percent
     water_percent: Any = None           # optional 0..100, overrides water mode
@@ -330,7 +330,7 @@ class GenerationConfig:
             errors.append("the two extra arena slots must differ")
         if self.size not in (*SIZES, "random"):
             errors.append(f"unknown map size: {self.size!r}")
-        if self.underground not in ("yes", "no", "random"):
+        if self.underground not in ("yes", "no", "only", "random"):
             errors.append(f"unknown underground value: {self.underground!r}")
         if not (self.difficulty == "auto" or
                 (isinstance(self.difficulty, int) and 0 <= self.difficulty <= 4)):
@@ -422,6 +422,7 @@ class ResolvedConfig:
     seed: int
     size: int
     levels: int
+    cave_only: bool                     # one level, all of it underground
     title: str
     description: str
     notes: str
@@ -517,7 +518,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         arena_water = terrain == "water"
         arena_extra = resolve_extras(cfg.arena_extra, rng)
         size = ARENA_SEA_SIZE if arena_water else ARENA_SIZE
-        levels = 1
+        levels, cave_only = 1, False
         template_forced = "corners"
         water = "none"
         water_percent = 0
@@ -526,10 +527,10 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         difficulty = 2 if cfg.difficulty == "auto" else int(cfg.difficulty)
     else:
         template_forced = None
-        if cfg.underground == "random":
-            levels = 2 if rng.random() < 0.45 else 1
-        else:
-            levels = 2 if cfg.underground == "yes" else 1
+        depth = cfg.underground
+        if depth == "random":
+            depth = rng.choice(("no", "only", "yes"))
+        levels, cave_only = 2 if depth == "yes" else 1, depth == "only"
 
         if cfg.difficulty == "auto":
             # Heuristic: larger maps and more players trend harder, but stay in
@@ -543,7 +544,8 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         else:
             difficulty = int(cfg.difficulty)
 
-        water = cfg.water
+        # Caves alone have no sea, only the small lakes every cave may have.
+        water = "none" if cave_only else cfg.water
         water_percent = cfg.water_percent
         if water in ("auto", "random", "percent"):
             water = rng.choice(["none", "normal", "normal", "normal", "islands"])
@@ -712,6 +714,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         seed=seed,
         size=size,
         levels=levels,
+        cave_only=cave_only,
         title=title,
         description=cfg.description,
         notes=cfg.notes,
@@ -733,7 +736,8 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         hut_kinds=tuple(k for k in HUT_KINDS if k in cfg.hut_kinds),
         hut_rewards=tuple(k for k in HUT_REWARDS if k in cfg.hut_rewards),
         blacksmith=rolled["blacksmith"],
-        biomes=tuple(GROUNDS.get(key, (None, key)) for key in chosen),
+        # Left to chance, caves are made of cave floor and not of a meadow.
+        biomes=tuple(GROUNDS.get(key, (None, key)) for key in (cfg.biomes if cave_only else chosen)),
         protect_events=cfg.protect_events,
         monster_strength=monster_strength,
         mixed_monsters=bool(cfg.mixed_monsters),

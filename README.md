@@ -23,8 +23,9 @@ informacji*, a potem *Uruchom mimo to*.
 
 ## Features
 
-- Small, medium, large and extra-large maps (76/152/228/304), with or without
-  an underground level.
+- Small, medium, large and extra-large maps (76/152/228/304), of the
+  surface, the underground or both: tick the levels you want, or leave it to
+  chance.
 - 2–6 players; humans vs AI, free-for-all or teams assigned in a slot/team
   table. A slot is for a person, for the computer or left to
   chance. One marked as human can be taken by a person or the computer
@@ -68,6 +69,10 @@ informacji*, a potem *Uruchom mimo to*.
   Arsenal and the Blacksmith of the adventure map.
 - Heroes start at level 1, at any level up to 20 or at a random one (1–6), the
   same for everybody.
+- A map of the underground alone has everything a surface map has: homes,
+  mines, guarded passes and equal ways, with walls of rock between the areas.
+- On maps with both levels the caves hold neutral towns, a mission hut and
+  more mines, dwellings and places to visit.
 - The underground is a ring of caves with spokes, a web or a branching tree of
   tunnels, with a few small lakes that never bar the way.
 - Heroes keep their own portrait, name and biography from the game.

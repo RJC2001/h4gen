@@ -452,9 +452,11 @@ class Toggles(ttk.Frame):
     on while nothing else is.
     """
 
-    def __init__(self, master, variables: dict, options, *, wrap: int, die: str = ""):
+    def __init__(self, master, variables: dict, options, *, wrap: int, die: str = "",
+                 face: int = 0, command=None):
         super().__init__(master)
         self.variables = variables
+        self.command = command
         self._buttons: dict[str, tk.Button] = {}
         cells = []
         self.die = None
@@ -465,6 +467,8 @@ class Toggles(ttk.Frame):
         for key, text, image in options:
             frame, btn = _new_button(self, text, image, font=_label_font(text, 8), padx=7, pady=2,
                                      command=lambda k=key: self._toggle(k))
+            if btn.pictured and face:
+                btn.configure(width=face + 4)
             self._buttons[key] = btn
             cells.append(frame)
         _arrange(cells, wrap if die or image is None else 0, False)
@@ -474,12 +478,16 @@ class Toggles(ttk.Frame):
         for v in self.variables.values():
             v.set(False)
         self.refresh()
+        if self.command:
+            self.command()
 
     def _toggle(self, key: str):
         on = [k for k, v in self.variables.items() if v.get()]
         if on != [key] or self.die is not None:
             self.variables[key].set(key not in on)
         self.refresh()
+        if self.command:
+            self.command()
 
     def refresh(self):
         for key, btn in self._buttons.items():
@@ -907,7 +915,8 @@ class App(tk.Tk):
         self.biomes = {k: tk.BooleanVar(value=False) for k in GROUNDS}
         self.blacksmith = tk.StringVar(value="yes")
         self.size = tk.StringVar(value="random")
-        self.underground = tk.StringVar(value="random")
+        # Levels of the map; none chosen = left to chance.
+        self.map_levels = {k: tk.BooleanVar(value=True) for k in ("surface", "underground")}
         self.water = tk.StringVar(value="random")
         self.water_percent = tk.StringVar(value="")
         self.template = tk.StringVar(value="random")
@@ -1152,20 +1161,21 @@ class App(tk.Tk):
                  for k, layer in zip(SIZES, ("small", "medium", "large", "x_large"))]
         self._seg_field(box, tr(self.language, "map_size"), self.size,
                         [("random", tr(self.language, "random_m")), *sizes], wrap=5)
-        self._seg_field(box, tr(self.language, "underground"), self.underground, [
-            ("random", tr(self.language, "random_n")),
-            *((key, tr(self.language, f"underground_{key}"),
-               self.picture("png", f"layers.button.{layer}.h4d", "released", 36))
-              for key, layer in (("no", "surface"), ("yes", "underground")))],
-            face=max(image.width() if image else 0 for *_, image in sizes))
-        self._seg_field(box, tr(self.language, "water"), self.water,
+        _, holder = self._row(box, tr(self.language, "map_levels"))
+        Toggles(holder, self.map_levels, [
+            (key, tr(self.language, f"level_{key}"),
+             self.picture("png", f"layers.button.{key}.h4d", "released", 36))
+            for key in self.map_levels], wrap=0, die=tr(self.language, "random_m"),
+            face=max(image.width() if image else 0 for *_, image in sizes),
+            command=self._sync_water_state).pack(side="left", anchor="w")
+        self.water_kind = self._seg_field(box, tr(self.language, "water"), self.water,
                         [(k, self._water_label(k)) for k in WATER_MODES],
                         wrap=5, command=self._sync_water_state)
         self.water_row, holder = self._row(box, tr(self.language, "water_percent"))
         self.water_spin = NumberField(holder, self, self.water_percent, 0, 100, 5, "%")
         self.water_spin.pack(side="left")
 
-        _, holder = self._row(box, tr(self.language, "biomes"))
+        self.below_water, holder = self._row(box, tr(self.language, "biomes"))
         Toggles(holder, self.biomes, [
             (k, tr(self.language, f"ground_{k}"), self.picture("ground", *key, 40, 22))
             for k, (key, _) in sorted(GROUNDS.items(), key=lambda g: not g[0].startswith("magic"))],
@@ -1853,9 +1863,20 @@ class App(tk.Tk):
         self.status.configure(text=tr(self.language, "ready"))
 
     # -- water --------------------------------------------
+    def _depth(self) -> str:
+        """The chosen levels as the generator names them."""
+        on = [k for k, v in self.map_levels.items() if v.get()]
+        return {0: "random", 2: "yes"}.get(len(on)) or ("no" if on == ["surface"] else "only")
+
     def _sync_water_state(self):
         if not getattr(self, "water_spin", None):
             return
+        # Caves have no sea to ask about.
+        for row in (self.water_kind, self.water_row):
+            if self._depth() == "only":
+                row.pack_forget()
+            elif not row.winfo_manager():
+                row.pack(fill="x", pady=3, before=self.below_water)
         # The amount applies to every mode with water; "none" disables it.
         # The row stays in place so the form does not jump.
         enabled = self.water.get() != "none"
@@ -2009,7 +2030,7 @@ class App(tk.Tk):
 
         return GenerationConfig(
             size=self.size.get(),
-            underground=self.underground.get(),
+            underground=self._depth(),
             difficulty="auto" if self.difficulty.get() == "auto" else int(self.difficulty.get()),
             water=water,
             water_percent=water_percent,

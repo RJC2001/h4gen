@@ -145,9 +145,9 @@ CLIMATE: dict[str, tuple[int, ...]] = {
 # Seers' huts by their looks.
 CLIMATE.update({
     "seer's hut.igloo": (SNOW,),
-    "seer's hut.mushroom": (GRASS, SWAMP, DIRT),
-    "seer's hut.desolate": (VOLCANIC, SAND, ROUGH),
-    "seer's hut.obsidian": (VOLCANIC, DIRT, ROUGH),
+    "seer's hut.mushroom": (GRASS, SWAMP, DIRT, CAVE),
+    "seer's hut.desolate": (VOLCANIC, SAND, ROUGH, CAVE),
+    "seer's hut.obsidian": (VOLCANIC, DIRT, ROUGH, CAVE),
     "seer's hut.farmhouse": (GRASS, DIRT),
     "seer's hut.normalhouse": (GRASS, SAND, DIRT),
     "seer's hut.house": (GRASS, SAND, DIRT),
@@ -157,7 +157,7 @@ CLIMATE.update({
     "seer's hut.cave": (ROUGH, DIRT, VOLCANIC, CAVE),
     "seer's hut.earthy": (DIRT, GRASS, SAND),
     "seer's hut.bone": (VOLCANIC, DIRT, CAVE),
-    "seer's hut.evil temple": (VOLCANIC, DIRT, SWAMP),
+    "seer's hut.evil temple": (VOLCANIC, DIRT, SWAMP, CAVE),
     "seer's hut.sun_temple": (SAND, ROUGH),
 })
 _SCHOOLS = {
@@ -207,6 +207,11 @@ SCENERY: dict[str, tuple[int, ...]] = {
     "farms.snow": (SNOW,),
     "farms.green": (GRASS, DIRT),
 }
+# Never underground: they turn in the wind, hang in the sky or need the sun.
+OPEN_AIR = ("mine.weekly.windmill", "moral-luck boosters.rainbow", "moral-luck boosters.faerie ring",
+            "creature bank.faerie ring", "creature generators.altar of air",
+            "creature generators.altar of light", "creature generators.cloud castle",
+            "creature generators.farm")
 # These need the sky above them.
 SURFACE = ("trees.pine.", "trees.grass.", "trees.autumn", "mountains.grass", "rocks.grass", "farms.")
 

@@ -212,7 +212,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--description")
     g.add_argument("--notes")
     g.add_argument("--size", choices=[*SIZES, "random"])
-    g.add_argument("--underground", choices=["yes", "no", "random"])
+    g.add_argument("--underground", choices=["yes", "no", "only", "random"],
+                   help="yes: both levels, no: the surface alone, only: the underground alone")
     g.add_argument("--difficulty", choices=["auto", "0", "1", "2", "3", "4"])
     g.add_argument("--water", choices=list(WATER_MODES))
     g.add_argument("--water-percent", type=int)

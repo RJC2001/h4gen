@@ -30,6 +30,7 @@ def misfits(m: dict, knowledge) -> list[tuple[int, int]]:
     """``(object, terrain)`` for scenery most of which stands on ground that
     does not suit it."""
     sh, kind = _Shapes(knowledge), _terrain(m, _Shapes(knowledge))[1]
+    dark = [h4map.is_dark(m, lv) for lv in range(m["levels"])]
     out = []
     for i, o in enumerate(m["objects"]):
         if o["type"] not in ("decorative", "nothing") or climate(o["model"]) is None:
@@ -40,7 +41,7 @@ def misfits(m: dict, knowledge) -> list[tuple[int, int]]:
         for wet in (*WET, None):
             ground.pop(wet, None)
         total = sum(ground.values())
-        if 2 * sum(n for t, n in ground.items() if scenery_suits(o["model"], t, o["level"])) < total:
+        if 2 * sum(n for t, n in ground.items() if scenery_suits(o["model"], t, dark[o["level"]])) < total:
             out.append((i, ground.most_common(1)[0][0]))
     return out
 
@@ -183,6 +184,7 @@ def settle(path: str, catalog, knowledge) -> tuple[int, int]:
     if not wrong and not stray:
         return 0, 0
     rng = random.Random(len(objs))
+    dark = [int(h4map.is_dark(m, lv)) for lv in range(m["levels"])]
     walk, kind = _terrain(m, sh)
     stand_ins = _stand_ins(catalog, knowledge)
     swapped = 0
@@ -193,10 +195,10 @@ def settle(path: str, catalog, knowledge) -> tuple[int, int]:
         s = sh.get(o)
         blocked = tuple(sorted(s.blocked)) if s else ((0, 0),)
         shape = (blocked, None if blocked else (s.width, s.height))
-        pool = stand_ins.get((shape, terrain, min(1, o["level"])), [])
+        pool = stand_ins.get((shape, terrain, dark[o["level"]]), [])
         if not pool:                      # mixed ground: whatever suits it
             pool = [p for (sp, _t, lv), ps in stand_ins.items()
-                    if sp == shape and lv == min(1, o["level"]) for p in ps
+                    if sp == shape and lv == dark[o["level"]] for p in ps
                     if climate(p[0].model) and scenery_suits(p[0].model, terrain, lv)]
         name = o["model"].lower().split(".")[0]
         order = (name, *KINDS) if name != "columns" else ("rocks", "trees")
@@ -218,7 +220,7 @@ def settle(path: str, catalog, knowledge) -> tuple[int, int]:
         name = o["model"].lower().split(".")[0]
         left, new = set(sh.blocked(o, o["x"], o["y"])), []
         fits = {sp[0]: ps for (sp, t, low), ps in stand_ins.items()
-                if t == terrain and low == min(1, lv) and sp[0]}
+                if t == terrain and low == dark[lv] and sp[0]}
         while left:
             c, best = min(left), None
             for shape, ps in fits.items():

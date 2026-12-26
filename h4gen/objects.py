@@ -891,9 +891,9 @@ def pick_outsiders(rng: random.Random, names: list, key=lambda n: n):
 # Which seer-hut models fit which surface terrain.
 MISSION_HUT_TERRAINS = {
     "igloo": (5, 11),
-    "mushroom": (1, 3, 7),
-    "desolate": (4, 6, 2),
-    "obsidian": (4, 7, 2),
+    "mushroom": (1, 3, 7, 8),
+    "desolate": (4, 6, 2, 8),
+    "obsidian": (4, 7, 2, 8),
     "farmhouse": (1, 7),
     "normalhouse": (1, 6, 7),
     "house": (1, 6, 7),
@@ -903,7 +903,7 @@ MISSION_HUT_TERRAINS = {
     "cave": (2, 7, 4, 8),
     "earthy": (7, 1, 6),
     "bone": (4, 7, 8),
-    "evil temple": (4, 7, 3),
+    "evil temple": (4, 7, 3, 8),
     "sun_temple": (6, 2),
     "point of power": (1, 2, 3, 4, 5, 6, 7, 11),
 }
