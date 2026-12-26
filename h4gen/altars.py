@@ -46,6 +46,7 @@ PERKS = {"teacher": 3, "random_teacher": 3, "school": 3, "tree_of_knowledge": 4,
 SPREAD, SMALL = 0.3, 4
 TRIES = 12          # places tried for one altar
 MOST = 6            # altars one player may get
+APART = (14, 9, 6)  # tiles between two places of a kind, as many as there is room for
 
 
 def _homes(field: _Field) -> dict[int, str | None]:
@@ -205,10 +206,21 @@ def _even(sums: dict) -> bool:
 
 
 def put(field: _Field, thing: dict, colour: int, wish: int, high: int = NEAR - 4) -> bool:
-    """Stand ``thing`` about ``wish`` steps from the home of ``colour``."""
+    """Stand ``thing`` about ``wish`` steps from the home of ``colour``, away
+    from others of its kind."""
+    return any(_put(field, thing, colour, wish, high, apart) for apart in APART)
+
+
+def same_kind(a: dict, b: dict) -> bool:
+    return (a["type"], a.get("major")) == (b["type"], b.get("major"))
+
+
+def _put(field: _Field, thing: dict, colour: int, wish: int, high: int, apart: int) -> bool:
     walks, tries = field.walks(), 0
+    alike = [(o["level"], o["x"], o["y"]) for o in field.objs if same_kind(o, thing)]
     for x, y, lv, _door, _stands in field.spots(thing, colour, 5, high, wish, False):
-        if (x, y) in field.origins[lv]:
+        if (x, y) in field.origins[lv] or any(
+                g == lv and max(abs(x - a), abs(y - b)) < apart for g, a, b in alike):
             continue
         tries += 1
         if tries > TRIES:
