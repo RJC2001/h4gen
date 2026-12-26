@@ -104,7 +104,9 @@ GROUNDS = {
     "magic_might": ((18, 0), "rough"),
 }
 BIOME_CHOICES = (*BIOMES, *GROUNDS)
-FACTION_CHOICES = ("random", "life", "order", "death", "chaos", "nature", "might")
+# Might first: it has one class of heroes and the others two, so the pairs of
+# classes that follow stay together.
+FACTION_CHOICES = ("random", "might", "life", "order", "death", "chaos", "nature")
 WINDOWS_FORBIDDEN = '\\/:*?"<>|'
 WINDOWS_RESERVED = {
     "CON", "PRN", "AUX", "NUL",
@@ -116,8 +118,8 @@ HERO_CLASS_CHOICES = (
     # The 11 starting classes.  Advanced classes are earned in game by
     # combining skills, so they cannot be assigned to a map hero.
     # In the order of the factions.
-    "knight", "priest", "lord", "mage", "death_knight", "necromancer",
-    "thief", "sorcerer", "archer", "druid", "barbarian",
+    "barbarian", "knight", "priest", "lord", "mage", "death_knight", "necromancer",
+    "thief", "sorcerer", "archer", "druid",
 )
 
 

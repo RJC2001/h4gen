@@ -85,6 +85,7 @@ STRINGS = {
 
         "map_size": "Rozmiar mapy",
         "underground": "Podziemia",
+        "underground_no": "Tylko powierzchnia", "underground_yes": "Powierzchnia i podziemia",
         "water": "Woda",
         "water_percent": "Ilość wody",
         "template": "Rozmieszczenie graczy",
@@ -291,6 +292,7 @@ STRINGS = {
 
         "map_size": "Map size",
         "underground": "Underground",
+        "underground_no": "Surface only", "underground_yes": "Surface and underground",
         "water": "Water",
         "water_percent": "Amount of water",
         "template": "Placement of players",

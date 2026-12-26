@@ -75,6 +75,15 @@ GREEN = "#5f8f4e"
 LABEL_WIDTH = 27
 SIGN = 26                          # side of the signs on buttons
 CARD_LABEL_WIDTH = 14
+# A hero of the game for every class; the ring round the face has the colour of
+# the faction.
+FACES = {
+    "barbarian": ("might", "crag hack"), "knight": ("life", "dallas"), "priest": ("life", "adelaide"),
+    "lord": ("order", "hedegraus"), "mage": ("order", "astral"),
+    "death_knight": ("death", "moander"), "necromancer": ("death", "aislinn"),
+    "thief": ("chaos", "ajit"), "sorcerer": ("chaos", "darkstorm"),
+    "archer": ("nature", "avanine"), "druid": ("nature", "elleshar"),
+}
 PENCIL = "\u270e"
 CHECK = "\u2713"
 
@@ -1137,9 +1146,14 @@ class App(tk.Tk):
         box = Section(s, tr(self.language, "map_section"))
         box.pack(fill="x", pady=(0, 10))
         self._seg_field(box, tr(self.language, "map_size"), self.size, [
-            ("random", tr(self.language, "random_m"))] + [(k, self._size_label(k)) for k in SIZES], wrap=5)
+            ("random", tr(self.language, "random_m"))] + [
+            (k, self._size_label(k), self.picture("png", "layers.icons.map_size.h4d", layer, 40))
+            for k, layer in zip(SIZES, ("small", "medium", "large", "x_large"))], wrap=5)
         self._seg_field(box, tr(self.language, "underground"), self.underground, [
-            ("random", tr(self.language, "random_n")), *self._yes_no()])
+            ("random", tr(self.language, "random_n")),
+            *((key, tr(self.language, f"underground_{key}"),
+               self.picture("png", f"layers.button.{layer}.h4d", "released", 36))
+              for key, layer in (("no", "surface"), ("yes", "underground")))])
         self._seg_field(box, tr(self.language, "water"), self.water,
                         [(k, self._water_label(k)) for k in WATER_MODES],
                         wrap=5, command=self._sync_water_state)
@@ -1242,8 +1256,10 @@ class App(tk.Tk):
         box.pack(fill="x", pady=(0, 10))
         self._seg_field(box, tr(self.language, "arena_terrain"), self.arena_terrain, [
             ("random", tr(self.language, "random_f")),
-            ("land", tr(self.language, "arena_land")),
-            ("water", tr(self.language, "arena_water")),
+            ("land", tr(self.language, "arena_land"),
+             self.picture("png", "layers.cursor.move.h4d", "1", 34)),
+            ("water", tr(self.language, "arena_water"),
+             self.picture("png", "layers.cursor.boat_move.h4d", "1", 34)),
         ], wrap=3, command=self._refresh_arena_players)
         for n in (0, 1):
             self._seg_field(box, tr(self.language, "arena_extra").format(n=n + 1),
@@ -1316,7 +1332,7 @@ class App(tk.Tk):
                 self._fill_arena_card(slot)
 
             Segmented(field(tr(lang, "arena_hero")), hvar, [("random", tr(lang, "random_m"))] + [
-                (kind, h4map.HERO_CLASS_NAMES[pair[n]][_idx(lang)] if pair else tr(lang, f"arena_{kind}"))
+                self._class_option(pair[n], kind) if pair else (kind, tr(lang, f"arena_{kind}"))
                 for n, kind in enumerate(("might", "magic"))], small=True, wrap=3,
                 command=set_hero).pack(side="left")
             kinds = (state["hero"],) if state["hero"] != "random" else ()
@@ -1415,6 +1431,12 @@ class App(tk.Tk):
             data = getattr(source, kind)(*args)
             self._images[kind, args] = tk.PhotoImage(data=data, format="png") if data else None
         return self._images[kind, args]
+
+    def _class_option(self, cls: str, key: str = "") -> tuple:
+        """A button for a class of heroes: a face, its name under the mouse."""
+        faction, hero = FACES[cls]
+        return (key or cls, h4map.HERO_CLASS_NAMES[cls][_idx(self.language)],
+                self.picture("png", f"layers.icons.hero.{faction}.52.h4d", hero, 36))
 
     def _swatch(self, colour: str, width: int) -> tk.PhotoImage:
         """A plain field of a player's colour."""
@@ -1584,8 +1606,7 @@ class App(tk.Tk):
                   width=CARD_LABEL_WIDTH).pack(side="left", anchor="n")
         class_var = tk.StringVar(value=state.get("hero_class", "random"))
         Segmented(class_row, class_var, [("random", tr(self.language, "random_f"))] + [
-            (k, h4map.HERO_CLASS_NAMES[k][_idx(self.language)])
-            for k in HERO_CLASS_CHOICES if k != "random"
+            self._class_option(k) for k in HERO_CLASS_CHOICES if k != "random"
         ], small=True, wrap=4,
             command=lambda s=slot, v=class_var: self._set_player(s, "hero_class", v.get())
         ).pack(side="left")
