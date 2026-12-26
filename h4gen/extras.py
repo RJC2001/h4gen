@@ -774,27 +774,33 @@ def _houseboat(b, cells) -> None:
 TRAINING = ((1000, 1500), (2000, 3000), (3000, 4500))
 # Who comes again and again asks a little more than the game, not every hut the same.
 HIRE_FEE = (1.1, 1.15, 1.2, 1.25, 1.3)
-# Who is hired once comes at the plain price and in a group worth the way: so
-# many weeks of growth by level, about what the largest fight in a hut gives.
-HIRE_WEEKS = {1: 4, 2: 3, 3: 2, 4: 2}
+# Who is hired once comes at the plain price and in a group worth the way:
+# between so many weeks of growth by level, much like what a fight in a hut gives.
+HIRE_WEEKS = {1: (3, 5), 2: (2, 4), 3: (1.5, 3), 4: (1.5, 3)}
 
 
-def hire_group(creature: str, costs: dict, stats: dict) -> tuple[int, dict[int, int], int]:
-    """``(how many, {material: amount}, days until the next group)`` at the
-    price of the game; 0 days when nobody comes after them."""
-    growth, one = costs.get(creature, (2, {0: 2500}))
-    level = stats.get(creature, {}).get("level", 4)
-    count, days = STEADY_HIRES.get(creature, (growth * HIRE_WEEKS[level], 0))
-    one = PRICES.get(creature, one)
+def hire_range(creature: str, costs: dict, stats: dict) -> tuple[int, int, int]:
+    """``(fewest, most, days until the next group)``; 0 days when nobody comes after them."""
+    if creature in STEADY_HIRES:
+        count, days = STEADY_HIRES[creature]
+        return count, count, days
+    growth = costs.get(creature, (2, {}))[0]
+    low, high = HIRE_WEEKS[stats.get(creature, {}).get("level", 4)]
+    return math.ceil(growth * low), math.ceil(growth * high), 0
+
+
+def hire_price(creature: str, count: int, costs: dict, fee: float = 1) -> dict[int, int]:
+    """``{material: amount}`` for so many of them."""
+    one = PRICES.get(creature, costs.get(creature, (2, {0: 2500}))[1])
     price = {kind: amount * count for kind, amount in one.items()}
-    price[0] = round(price.get(0, 0) / 50) * 50
-    return count, price, days
+    price[0] = round(price.get(0, 0) * fee / 50) * 50
+    return price
 
 
 def _hire_hut(b, tmpl, creature: str) -> bytes:
-    count, price, days = hire_group(creature, _costs(b), creature_stats(b))
-    if days:
-        price[0] = round(price.get(0, 0) * b.rng.choice(HIRE_FEE) / 25) * 25
+    low, high, days = hire_range(creature, _costs(b), creature_stats(b))
+    count = b.rng.randint(low, high)
+    price = hire_price(creature, count, _costs(b), b.rng.choice(HIRE_FEE) if days else 1)
     b.var_index += 1
     kind = CREATURE_NAMES.index(creature)
     texts = names.dwelling_texts(b.rc.language, creature_label(kind, b.rc.language), count, price, days)

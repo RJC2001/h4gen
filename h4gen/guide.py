@@ -9,7 +9,7 @@ from tkinter import font as tkfont, ttk
 from . import names
 from .arena import creature_label
 from .data import CREATURE_NAMES, load_creature_costs, load_creature_stats
-from .extras import HIRE_FEE, hire_group
+from .extras import HIRE_FEE, hire_price, hire_range
 from .gui import (BG, GOLD, PANEL, PANEL_LIGHT, PARCHMENT, MUTED, ScrollFrame,
                   Section, Tip, _font, _idx, dark_title)
 from .i18n import tr
@@ -111,18 +111,16 @@ def fights(hut: str, strength: float, stats: dict) -> list[tuple[str, str, str, 
     return out
 
 
-def hires(hut: str, stats: dict, costs: dict) -> list[tuple[str, int, dict[int, str], int]]:
+def hires(hut: str, stats: dict, costs: dict) -> list[tuple[str, str, dict[int, str], int]]:
     """``(creature, how many, {material: amount}, days until the next group or 0)``."""
     out = []
     for name in sorted(hut_hires(hut), key=lambda n: _rank(n, stats)):
         if name not in costs or name not in stats:
-            out.append((name, 0, {}, 0))
+            out.append((name, "", {}, 0))
             continue
-        count, cost, days = hire_group(name, costs, stats)
-        price = {k: str(v) for k, v in cost.items()}
-        if days:
-            price[0] = _span([round(cost.get(0, 0) * fee / 25) * 25 for fee in HIRE_FEE])
-        out.append((name, count, price, days))
+        low, high, days = hire_range(name, costs, stats)
+        prices = [hire_price(name, n, costs, fee) for n in (low, high) for fee in (HIRE_FEE if days else (1,))]
+        out.append((name, _span((low, high)), {k: _span([p[k] for p in prices]) for k in prices[0]}, days))
     return out
 
 
@@ -290,7 +288,7 @@ class HutGuide(Guide):
         for i, (name, count, price, days) in enumerate(hires(look, self.stats, self.costs)):
             card = tk.Frame(grid, bg=PANEL, padx=8, pady=6)
             card.grid(row=i // 2, column=i % 2, padx=(0, 8), pady=(0, 8), sticky="ew")
-            self._creature(card, name, str(count) if count else "").pack(side="left")
+            self._creature(card, name, count).pack(side="left")
             cost = tk.Frame(card, bg=PANEL)
             cost.pack(side="left", padx=(6, 0))
             for kind, amount in sorted(price.items()):
