@@ -896,16 +896,47 @@ def _choose_cores(world: World, zones: list[Zone], level: int) -> None:
                                                          world.visual[c][1] - cv)))
 
 
+def closed_homes(world: World, zones: list[Zone], rng: random.Random) -> dict[int, int]:
+    """``{home zone: zone}``: where a monolith leads from every home when no
+    home has a tunnel; empty if the other zones do not hang together."""
+    free = {z.index for z in zones if z.kind == "neutral" and z.cells}
+    homes = [z for z in zones if z.kind == "player"]
+    near = {i: set() for i in free}
+    for (a, b), cells in _zone_adjacency(world, 0).items():
+        if a in free and b in free and sum(world.is_open(0, c) for c in cells) >= 4:
+            near[a].add(b)
+            near[b].add(a)
+    seen = set(sorted(free)[:1])
+    stack = list(seen)
+    while stack:
+        for i in near[stack.pop()] - seen:
+            seen.add(i)
+            stack.append(i)
+    # Nobody comes out in the middle of the map, nor two at one place.
+    ends = [i for i in sorted(free) if zones[i].richness < 3]
+    if seen != free or len(ends) < len(homes):
+        return {}
+    out = {}
+    for _, home, end in sorted((math.dist(h.center, zones[i].center), h.index, i)
+                               for h in homes for i in ends):
+        if home not in out and end not in out.values():
+            out[home] = end
+    return out
+
+
 def build_passages(world: World, level: int, zones: list[Zone], rng: random.Random,
-                   avoid_player_links: bool = True, width: int = 3) -> list[Passage]:
-    """Mark obstacle bands between zones and open guarded passages."""
+                   avoid_player_links: bool = True, width: int = 3,
+                   closed: frozenset = frozenset()) -> list[Passage]:
+    """Mark obstacle bands between zones and open guarded passages.  Zones in
+    ``closed`` get none: another way leads there."""
     pairs = _zone_adjacency(world, level)
     land_pairs = {}
     for (a, b), cells in pairs.items():
         land_cells = [c for c in cells if world.is_open(level, c)]
         if len(land_cells) >= 4:
             land_pairs[(a, b)] = land_cells
-    links = _connect(zones, land_pairs, rng, avoid_player_links)
+    links = _connect(zones, {pair: cells for pair, cells in land_pairs.items()
+                             if closed.isdisjoint(pair)}, rng, avoid_player_links)
     zo = world.zone_of[level]
     band = set()
     for (a, b), cells in land_pairs.items():

@@ -83,7 +83,7 @@ GENERATOR_MODES = ("balanced", "fun", "random")
 MODE_LABELS = {
     "random": ("Random", "Losowe"),
     "balanced": ("Normal", "Normalne"),
-    "fun": ("Rich", "Duże"),
+    "fun": ("Rich", "Obfite"),
 }
 # Every switch has three states: the feature is on, off, or left to chance.
 # What a hut may hold (a fight or a task to do once, or a service on every

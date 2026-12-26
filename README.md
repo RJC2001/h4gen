@@ -74,6 +74,9 @@ informacji*, a potem *Uruchom mimo to*.
   same for everybody.
 - A map of the underground alone has everything a surface map has: homes,
   mines, guarded passes and equal ways, with walls of rock between the areas.
+  On about one such map in three no home has a tunnel: every player leaves
+  through a guarded two-way monolith of their own. Every player can always get
+  to every other, without any key or task.
 - On maps with both levels the caves hold neutral towns, a mission hut and
   more mines, dwellings and places to visit.
 - The underground is a ring of caves with spokes, a web or a branching tree of

@@ -61,7 +61,7 @@ from .objects import (
 )
 from .placement import (Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours,
                         random_monster_raw)
-from .world import (FACTION_BIOMES, LayoutPlan, World, build_passages, build_surface, build_underground, cave_in, curve, disc,
+from .world import (FACTION_BIOMES, LayoutPlan, World, build_passages, build_surface, build_underground, cave_in, closed_homes, curve, disc,
                     shortest_path)
 from .h4map import pi16
 
@@ -264,6 +264,8 @@ class Builder:
         self.starts: list[tuple[int, int, int]] = []
         self.town_owners: dict[int, int] = {}
         self.networks: set = set()
+        self.gateways: list[set] = []         # doors of the two-way monoliths above
+        self.closed: dict[int, int] = {}      # homes without a tunnel -> where they come out
         self.guard_spots: list[tuple[int, int, int]] = []
         self.wall_ends: list = []
         self.prison_used = False
@@ -831,18 +833,20 @@ class Builder:
             return False
         return True
 
-    def teleport_network(self, zones: list, two_way: bool, number: int, only_way=False) -> None:
-        """Two-way gateways, or a one-way entrance with one or more exits."""
+    def teleport_network(self, zones: list, two_way: bool, number: int, only_way=False) -> bool:
+        """Two-way gateways, or a one-way entrance with one or more exits.
+        Says whether it works."""
         if len(zones) < 2:
-            return
+            return False
         # Every network has a colour of its own, or two would be one.
         number = next((n for n in (*range(number, 7), *range(1, number))
                        if (two_way, n) not in self.networks), None)
         if number is None:
-            return
+            return False
         self.networks.add((two_way, number))
         if two_way:
             pool = [t for t in self.cat.of_type("gateway") if (t.major or "") == str(number)]
+            placed = []
             if pool:
                 placed = [p for p in (self.place(pool[0], z, guarded=True)
                                       or (self.place(pool[0], z) if only_way else None)
@@ -852,18 +856,20 @@ class Builder:
                 else:
                     for p in placed:
                         self.guard(p, self.way_guard)
-            return
+                    self.gateways.append({p.access for p in placed if p.level == 0})
+            return len(placed) > 1
         ins = [t for t in self.cat.of_type("teleporter_entrance") if (t.major or "") == str(number)]
         outs = [t for t in self.cat.of_type("teleporter_exit") if (t.major or "") == str(number)]
         if not ins or not outs:
-            return
+            return False
         first = self.place(self.rng.choice(ins), zones[0], guarded=True)
         if first is None:
-            return
+            return False
         if not any([self.place(self.rng.choice(outs), z) for z in zones[1:]]):
             self.remove(first)           # an entrance that leads nowhere
-        else:
-            self.guard(first, self.way_guard)
+            return False
+        self.guard(first, self.way_guard)
+        return True
 
     # -- decoration -------------------------------------------------------------------
     def decor_pools(self, level: int = 0) -> dict:
@@ -1077,6 +1083,10 @@ def _drop_lonely(occ, w, lv) -> None:
 # ---------------------------------------------------------------------------
 # pipeline
 # ---------------------------------------------------------------------------
+# How often the homes of a map of caves have no tunnel, only a monolith.
+CLOSED_HOMES = 1 / 3
+
+
 class _Retry(RuntimeError):
     """The layout drawn for this seed cannot hold every player; try again."""
 
@@ -1159,7 +1169,10 @@ def _generate(
         passages = []
         _arena_border(w, rc.arena_water)
     else:
-        passages = build_passages(w, 0, zones, rng, avoid_player_links=True)
+        if rc.cave_only and rng.random() < CLOSED_HOMES:
+            b.closed = closed_homes(w, zones, rng)
+        passages = build_passages(w, 0, zones, rng, avoid_player_links=True,
+                                  closed=frozenset(b.closed))
         b._passages = passages
         _open_passages(b, passages)
     caves = build_underground(w, plan, rng, zones) if rc.levels > 1 else []
@@ -1192,6 +1205,9 @@ def _generate(
                     ps.keyed = _narrow(b, ps, zones)
         _extra_towns(b, zones, specs, player_zone, towns)
         _link_passages(b, passages, towns)
+        for i, (home, end) in enumerate(b.closed.items()):
+            if not b.teleport_network([zones[home], zones[end]], two_way=True, number=i + 1):
+                raise _Retry("no room for the monolith out of a closed cave")
         _shipyards(b, zones, rc, warnings, towns)
         # Structures that need a certain strip of shore come before the
         # objects that could stand anywhere.
@@ -1364,7 +1380,8 @@ def _generate(
     # Trees and rocks suit their ground, and no column has lost its pair.
     settle(output_path, catalog, knowledge)
     if not rc.arena:
-        apart = cut_off(h4map.parse(output_path), knowledge)
+        # In caves there is no way round: no key may be needed to meet.
+        apart = cut_off(h4map.parse(output_path), knowledge, locked=rc.cave_only)
         if apart:
             raise _Retry(f"player {apart[0][0]} has no way to player {apart[0][1]}")
     # A cave ends in a wall, not in a bare black edge.
@@ -1390,6 +1407,18 @@ def _tent_zone(b: Builder, ps, zones):
     exits = {z.index: sum(1 for q in b._passages if z.index in (q.a, q.b) and q is not ps)
              for z in (za, zb)}
     best = max((za, zb), key=lambda z: exits[z.index])
+    if b.closed:
+        # Nobody comes out of a monolith behind the gate, away from its key.
+        side = {za.index + zb.index - best.index}
+        stack = list(side)
+        while stack:
+            i = stack.pop()
+            for q in b._passages:
+                if q is not ps and i in (q.a, q.b) and q.a + q.b - i not in side:
+                    side.add(q.a + q.b - i)
+                    stack.append(q.a + q.b - i)
+        if best.index not in side and not side.isdisjoint(b.closed.values()):
+            return None
     return best if exits[best.index] else None
 
 
@@ -1541,12 +1570,13 @@ def _open_passages(b: Builder, passages) -> None:
     inner_of = {z.index: [c for c in z.cells if c not in w.border[0] and w.is_open(0, c)]
                 for z in land}
     for z in land:
-        if any(z.index in (ps.a, ps.b) for ps in passages) or not inner_of[z.index]:
+        if (any(z.index in (ps.a, ps.b) for ps in passages) or not inner_of[z.index]
+                or z.index in b.closed):
             continue
         mine = inner_of[z.index]
         best = None
         for o in land:
-            if o is z or not inner_of[o.index]:
+            if o is z or not inner_of[o.index] or o.index in b.closed:
                 continue
             ca = min(mine, key=lambda c: w.tile_distance(c, w.storage(*o.center)))
             cb = min(inner_of[o.index], key=lambda c: w.tile_distance(c, ca))
@@ -2566,7 +2596,9 @@ def _verify(b: Builder, specs, warnings) -> None:
         reach = occ.reachable(lv, (x, y))
         todo = list(reach)
         while todo:                    # a hero also steps diagonally
-            for n in w.neighbours8(todo.pop()):
+            c = todo.pop()
+            jumps = [n for ends in b.gateways if lv == 0 and c in ends for n in ends]
+            for n in (*w.neighbours8(c), *jumps):
                 if n not in reach and w.is_open(lv, n) and n not in occ.blocked[lv]:
                     reach.add(n)
                     todo.append(n)

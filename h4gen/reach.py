@@ -15,22 +15,24 @@ from .sailing import seas
 from .startsafety import MONSTER_TYPES
 
 TOWNS = ("town", "random_town")
-OPENED = {"border_gate", "border_guard", "quest_guard", "quest_gate", "garrison",
-          "deletion_marker", "ferry", "ship"}
+LOCKS = {"border_gate", "border_guard", "quest_guard", "quest_gate"}
+OPENED = LOCKS | {"garrison", "deletion_marker", "ferry", "ship"}
 
 
-def cut_off(m: dict, knowledge, town_ports: bool = True) -> list[tuple[int, int, str]]:
+def cut_off(m: dict, knowledge, town_ports: bool = True, *, locked: bool = False) -> list[tuple[int, int, str]]:
     """``(colour, enemy colour, what)`` for every enemy a player cannot get to.
 
     ``town_ports`` lets a town within two tiles of the sea build ships.
+    ``locked``: gates with a key or a task stay shut, and allies count too.
     """
+    opened = OPENED - LOCKS if locked else OPENED
     sh = _Shapes(knowledge)
     walk, kind = _terrain(m, sh)
     levels = range(m["levels"])
     water = [{(x, y) for (lv, x, y), t in kind.items() if lv == level and t == h4map.WATER_TERRAIN}
              for level in levels]
     colours = [p["color"] for p in m["players"]]
-    team = {c: next(t for t in m["teams"] if t >> c & 1) for c in colours}
+    team = {c: 1 << c if locked else next(t for t in m["teams"] if t >> c & 1) for c in colours}
     towns, heroes, yards, portals = [], [], [], []
     for o in m["objects"]:
         lv, x, y = o["level"], o["x"], o["y"]
@@ -44,7 +46,7 @@ def cut_off(m: dict, knowledge, town_ports: bool = True) -> list[tuple[int, int,
             yards.append(o)
         elif o["type"] in ("gateway", "teleporter_entrance", "teleporter_exit", "subterranean_gate"):
             portals.append(o)
-        if o["type"] in MONSTER_TYPES or o["type"] in PICKUPS or o["type"] in OPENED or _is_bridge(o):
+        if o["type"] in MONSTER_TYPES or o["type"] in PICKUPS or o["type"] in opened or _is_bridge(o):
             continue
         blocked = sh.blocked(o, x, y)
         walk[lv].difference_update(blocked)

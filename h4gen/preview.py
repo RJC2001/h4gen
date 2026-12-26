@@ -1,9 +1,9 @@
 """Minimap rendering identical in layout and colours to the map editor's.
 
 The editor draws the map as a square (the isometric diamond turned upright):
-every pixel shows the terrain of the tile under it, visitable objects are
-drawn grey over their impassable cells, and towns and other owned objects in
-their owner's colour.  Terrain colours were sampled from the editor minimap of
+every pixel shows the terrain of the tile under it, darker under scenery;
+what a player can own is drawn grey over its impassable cells, or in its
+owner's colour.  Terrain colours were sampled from the editor minimap of
 a map painted with every terrain variant.
 """
 
@@ -13,26 +13,29 @@ from . import h4map
 from .layout import visual_to_storage
 
 TERRAIN_COLORS = {
-    (0, 0): "#5184b3", (0, 1): "#406a8b",
-    (1, 0): "#41630f", (1, 1): "#286307",
-    (2, 0): "#797b62", (2, 1): "#b3ab94",
-    (3, 0): "#384220", (3, 1): "#6a7440",
-    (4, 0): "#831806", (4, 1): "#302128",
-    (5, 0): "#eeeef8", (5, 1): "#bccef5",
-    (6, 0): "#dcd593", (6, 1): "#fece62",
-    (7, 0): "#725a40", (7, 1): "#58492f",
-    (8, 0): "#a49d69", (8, 1): "#dcd6b4",
-    (9, 0): "#5183b3", (10, 0): "#dc2801", (11, 0): "#bccef6",
-    (12, 0): "#696b7a", (13, 0): "#bb7bd5", (14, 0): "#6952d4",
-    (15, 0): "#161827", (16, 0): "#9b2020", (17, 0): "#36c650",
-    (18, 0): "#924207",
+    (0, 0): "#5284b5", (0, 1): "#426b8c",
+    (1, 0): "#426310", (1, 1): "#296308",
+    (2, 0): "#7b7b63", (2, 1): "#b5ad94",
+    (3, 0): "#394221", (3, 1): "#6b7342",
+    (4, 0): "#841808", (4, 1): "#312129",
+    (5, 0): "#efeff7", (5, 1): "#bdcef7",
+    (6, 0): "#ded694", (6, 1): "#ffce63",
+    (7, 0): "#735a42", (7, 1): "#5a4a31",
+    (8, 0): "#a59c6b", (8, 1): "#ded6b5",
+    (9, 0): "#5284b5", (10, 0): "#de2900", (11, 0): "#bdcef7",
+    (12, 0): "#6b6b7b", (13, 0): "#bd7bd6", (14, 0): "#6b52d6",
+    (15, 0): "#181829", (16, 0): "#9c2121", (17, 0): "#39c652",
+    (18, 0): "#944208",
 }
-ROCK_COLOR = "#2a2622"
+ROCK_COLOR = "#000000"
 OBJECT_COLOR = "#a5a5a5"
+# What can belong to a player; the editor shows nothing else but scenery.
+OWNABLE = {"town", "random_town", "mine", "creature_dwelling", "random_creature_dwelling",
+           "garrison", "lighthouse", "shipyard", "weekly_material_generator",
+           "random_weekly_material_generator", "windmill"}
 PLAYER_COLORS = {
-    0: "#e0281e", 1: "#0f31db", 2: "#21b821", 3: "#f08a1e", 4: "#9a32d0", 5: "#30ebce",
+    0: "#e73939", 1: "#1031e7", 2: "#10a510", 3: "#ff9c08", 4: "#d642d6", 5: "#42dede",
 }
-NEUTRAL_COLOR = "#d8d8d8"
 
 
 def _hex(c: str) -> tuple[int, int, int]:
@@ -42,6 +45,12 @@ def _hex(c: str) -> tuple[int, int, int]:
 def _shade(c: str, f: float) -> str:
     r, g, b = _hex(c)
     return "#%02x%02x%02x" % (int(r * f), int(g * f), int(b * f))
+
+
+def _darken(c: str) -> str:
+    """The ground under scenery: a quarter off in the editor's 32 steps."""
+    steps = [v >> 3 for v in _hex(c)]
+    return "#%02x%02x%02x" % tuple(v << 3 | v >> 2 for v in (v - (v >> 2) for v in steps))
 
 
 def cell_colors(data: dict, level: int, shapes=None) -> dict:
@@ -68,10 +77,12 @@ def cell_colors(data: dict, level: int, shapes=None) -> dict:
         shape = shapes.get(model) if shapes else None
         if typ == "__army__" or typ in ("random_monster", "deletion_marker", "obelisk_marker",
                                         "event_trigger", "nothing", "system_object"):
-            if typ == "__army__" and o.get("owner") in PLAYER_COLORS:
+            if typ == "__army__":
                 c = (o["x"], o["y"])
                 if c in out:
-                    out[c] = PLAYER_COLORS[o["owner"]]
+                    out[c] = PLAYER_COLORS.get(o.get("owner"), OBJECT_COLOR)
+            continue
+        if typ != "decorative" and typ not in OWNABLE:
             continue
         if shape is not None:
             cells = [(o["x"] + dx, o["y"] + dy) for dx, dy in shape.blocked]
@@ -80,14 +91,12 @@ def cell_colors(data: dict, level: int, shapes=None) -> dict:
         if typ == "decorative":
             for c in cells:
                 if c in out:
-                    out[c] = _shade(out[c], 0.72)
+                    out[c] = _darken(out[c])
             continue
         owner = o.get("owner")
         if owner in PLAYER_COLORS:
             color = PLAYER_COLORS[owner]
-        elif typ in ("town", "random_town"):
-            color = NEUTRAL_COLOR
-        else:
+        else:                          # neutral towns too
             color = OBJECT_COLOR
         for c in cells:
             if c in out:
