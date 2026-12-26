@@ -860,10 +860,12 @@ MISSION_HUTS = {
         ("halfling", "titan"))),                    # giant slayers and a giant
     "normalhouse": dict(fights=(
         ("elf", "troll"),                           # elves and trolls of the forest
-        ("berserker", "wolf"))),                    # hunters and a wolf
+        ("berserker", "wolf"),                      # hunters and a wolf
+        ("elf", "venom spawn"))),                   # archers of the forest and the vermin that poisons it
     "house": dict(fights=(
         ("bandit", "peasant"),                      # a hideout and the villagers held in it
-        ("crossbowman", "unicorn"))),               # hunters and the beast of the tales
+        ("crossbowman", "unicorn"),                 # hunters and the beast of the tales
+        ("nomad", "nightmare"))),                   # riders of the desert and a steed of fire
     "dillapidated house": dict(fights=(
         ("zombie", "pikeman"),                      # the dead and the living
         ("ghost", "monk"))),                        # a ghost and a priest
@@ -875,11 +877,13 @@ MISSION_HUTS = {
         ("ballista", "catapult"))),                 # siege engines of two sides
     "cave": dict(fights=(
         ("wolf", "frenzied gnasher"),               # a pack and the great beast it brought down
+        ("wolf", "cerberus"),                       # a pack and the three-headed hound
         ("cyclops", "gargantuan"),                  # two giants
         ("black dragon", "mega dragon"))),          # rivals among the dragons
     "earthy": dict(fights=(
         ("orc", "cyclops"),                         # a tribe and the giant it caught
-        ("ogre mage", "faerie dragon"))),           # a shaman and a dragon full of magic
+        ("ogre mage", "faerie dragon"),             # a shaman and a dragon full of magic
+        ("centaur", "minotaur"))),                  # half horses and half bulls
     "bone": dict(fights=(
         ("bone dragon", "hydra"),                   # great reptiles, a dead and a living one
         ("skeleton", "squire"))),                   # the bones of old warriors and a young one
@@ -932,12 +936,9 @@ MISSION_HUT_TERRAINS = {
 }
 
 
-# Guards of a mission are this many times as strong as what they keep, by how
-# many levels lower they are: the weakest against the strongest would otherwise
-# need thousands.
-MISSION_EDGE = {0: 2.4, 1: 2.3, 2: 2.2, 3: 2.0}
-MISSION_WEEKS = 5       # the smallest mission has no more guards than grow in so many weeks
-MISSION_LEAST = 1.5     # but they are always this many times as strong as what they keep
+# Guards of a mission are this many times as strong as what they keep, in every
+# hut.  In the banks of Heroes III it is between 1.7 and 3.5 times.
+MISSION_EDGE = 3.0
 # Chances of the four sizes, as in the banks of Heroes III.  There the largest
 # holds two and a half to five times the smallest, mostly three times.
 MISSION_CHANCE = (30, 30, 30, 10)
@@ -981,11 +982,7 @@ def fight_size(guard: str, prize: str, size: int, strength: float,
     # Two levels up it is a smaller part, or the guards run into hundreds.
     part = MISSION_PART[r["level"]] if gap < 2 else 0.4
     unit = max(1, int(r["growth"] * part))
-    power, worth = r["power"] / g["power"], r["exp"] / g["exp"]
-    # Where the game itself holds the guards for stronger, fewer are enough.
-    need = min(MISSION_EDGE[gap] * min(power, math.sqrt(power * worth)),
-               MISSION_WEEKS * g["growth"] / (unit * least))
-    need = max(need, MISSION_LEAST * power, worth) * hard
+    need = MISSION_EDGE * hard * r["power"] / g["power"]
     count = size * unit
     total = max(3, math.ceil(count * need))
     return total, count

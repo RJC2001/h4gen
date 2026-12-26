@@ -29,13 +29,13 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 | Skalna pustelnia | wulkany, pustynia, trudny teren, podziemia | Harpia, Ptak gromu, Żywiołak ziemi | Gryf, Feniks, Żywiołak powietrza |
 | Obsydianowa skała | wulkany, ziemia, trudny teren, podziemia | Ifrit, Żywiołak ognia, Chochlik | Dżinn, Żywiołak wody, Rusałka |
 | Gospodarstwo | trawa, ziemia | Chłop, Niziołek | Wampir, Tytan |
-| Leśniczówka | trawa, pustynia, ziemia | Elf, Berserker | Troll, Wilk |
-| Chałupa | trawa, pustynia, ziemia | Bandyta, Kusznik | Chłop, Jednorożec |
+| Leśniczówka | trawa, pustynia, ziemia | Elf, Berserker | Troll, Wilk, Jadowity pomiot |
+| Chałupa | trawa, pustynia, ziemia | Bandyta, Kusznik, Nomad | Chłop, Jednorożec, Zmora |
 | Rudera | trawa, trudny teren, ziemia | Zombie, Duch | Pikinier, Mnich |
 | Dwór | trawa, ziemia | Wampir, Gargulec | Anioł, Krzyżowiec |
 | Warsztat | trawa, trudny teren, ziemia | Krasnolud, Balista | Smoczy golem, Katapulta |
-| Jaskinia | trudny teren, ziemia, wulkany, podziemia | Wilk, Cyklop, Czarny smok | Dziki zębacz, Gargantuan, Demosmok |
-| Lepianka | ziemia, trawa, pustynia | Ork, Ogrzy mag | Cyklop, Czarodziejski smok |
+| Jaskinia | trudny teren, ziemia, wulkany, podziemia | Wilk, Cyklop, Czarny smok | Dziki zębacz, Cerber, Gargantuan, Demosmok |
+| Lepianka | ziemia, trawa, pustynia | Ork, Ogrzy mag, Centaur | Cyklop, Czarodziejski smok, Minotaur |
 | Kościane leże | wulkany, ziemia, podziemia | Kościany smok, Szkielet | Hydra, Giermek |
 | Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Gobliński rycerz, Meduza, Mumia | Czempion, Naga, Satyr |
 | Świątynia słońca | pustynia, trudny teren | Mnich, Krzyżowiec, Tytan | Diabeł, Mroczny czempion, Czarny smok |
@@ -129,7 +129,7 @@ Są cztery wielkości z szansą 30%, 30%, 30% i 10%, jak w skarbcach istot w Her
 Czarującym liczy się co najmniej tyle, ile wojownikom dającym tyle samo doświadczenia. Zdolności
 specjalne, takie jak podwójny cios, nie są wliczone.
 
-- Chata ma od jednej do trzech par: tyle, ilu strażników do niej pasuje. Nagrody **pogrubione** w tabelach to
+- Chata ma od dwóch do czterech par: tyle, ilu strażników do niej pasuje. Nagrody **pogrubione** w tabelach to
   istoty, których nie ma w żadnym zamku. Gdy w chacie są różne, para z istotą z zamku wypada trzy razy rzadziej.
 - Każdej istoty pilnuje tylko jeden rodzaj strażników, ale strażnik może pilnować kilku: żywiołak wody trzyma
   żywiołaki ognia i potwory morskie. Każda para jest tylko w jednej chacie.
@@ -140,10 +140,7 @@ specjalne, takie jak podwójny cios, nie są wliczone.
   tylko tam, gdzie to para przeciwieństw albo rywali, jak żywiołaki, dżinny i ifryty
   albo mumia i satyr.
 - Nikt nie jest w tej samej chacie raz strażnikiem, a raz więźniem.
-- Strażnicy są razem do 2,4 raza silniejsi od nagrody, a przy różnicy jednego poziomu do 2,3 raza,
-  dwóch do 2,2, trzech do 2. Jest ich mniej, gdy gra daje za nich więcej doświadczenia, niż wynika z siły,
-  i gdy najmniejsza grupa byłaby większa niż ich przyrost z 5 tygodni. Zawsze są jednak
-  co najmniej 1,5 raza silniejsi i warci co najmniej tyle doświadczenia co nagroda.
+- Strażnicy są razem 3 razy silniejsi od nagrody, tak samo w każdej chacie. W skarbcach Heroes III jest to od 1,7 do 3,5 raza.
 - Siła potworów zmienia liczbę strażników od 0,7 do 2 razy; nagroda w istotach się nie zmienia. Przy „Domyślnej” liczby są takie jak w tabelach.
 
 ### Wszystkie pary
@@ -159,128 +156,132 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Berserker | Biały tygrys | łowcy z północy i ich zdobycz | 63 → 6, 94 → 9, 125 → 12, 188 → 18 | 2000–6000 | 5000–15000 |
-| Lodowy demon | Behemot | mróz i włochata bestia | 20 → 2, 30 → 3, 40 → 4, 60 → 6 | 3100–9400 | 8000–23500 |
-| Żywiołak wody | **Żywiołak ognia** | woda i ogień | 16 → 6, 24 → 9, 32 → 12, 47 → 18 | 2000–6000 | 5000–15000 |
+| Berserker | Biały tygrys | łowcy z północy i ich zdobycz | 82 → 6, 123 → 9, 163 → 12, 245 → 18 | 2000–6000 | 5000–15000 |
+| Lodowy demon | Behemot | mróz i włochata bestia | 29 → 2, 43 → 3, 57 → 4, 86 → 6 | 4600–13500 | 11500–34000 |
+| Żywiołak wody | **Żywiołak ognia** | woda i ogień | 21 → 6, 31 → 9, 42 → 12, 62 → 18 | 2000–6000 | 5000–15000 |
 
 #### Wielki grzyb
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Leprekaun | Złoty golem | kochają złoto | 110 → 6, 165 → 9, 220 → 12, 330 → 18 | 2000–6000 | 5000–15000 |
-| Osetnica | **Modliszka** | roślina, która łapie owady | 21 → 2, 32 → 3, 42 → 4, 63 → 6 | 2200–6600 | 5500–16500 |
-| Troglodyta | **Obserwator** | mieszkańcy podziemi: ślepi i wszystkowidzący | 50 → 6, 75 → 9, 100 → 12, 150 → 18 | 2000–6000 | 5000–15000 |
+| Leprekaun | Złoty golem | kochają złoto | 158 → 6, 236 → 9, 315 → 12, 472 → 18 | 2000–6000 | 5000–15000 |
+| Osetnica | **Modliszka** | roślina, która łapie owady | 28 → 2, 41 → 3, 55 → 4, 82 → 6 | 2900–8600 | 7500–21500 |
+| Troglodyta | **Obserwator** | mieszkańcy podziemi: ślepi i wszystkowidzący | 65 → 6, 98 → 9, 130 → 12, 195 → 18 | 2000–6000 | 5000–15000 |
 
 #### Skalna pustelnia
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Harpia | Gryf | skrzydlaci rywale z gniazd na skałach | 40 → 4, 60 → 6, 80 → 8, 120 → 12 | 2000–6000 | 5000–15000 |
-| Ptak gromu | Feniks | wielkie ptaki: burzy i ognia | 8 → 2, 11 → 3, 15 → 4, 22 → 6 | 3200–8900 | 8000–22500 |
-| Żywiołak ziemi | **Żywiołak powietrza** | kamień i wiatr | 10 → 6, 14 → 9, 19 → 12, 28 → 18 | 2000–6000 | 5000–15000 |
+| Harpia | Gryf | skrzydlaci rywale z gniazd na skałach | 61 → 4, 91 → 6, 121 → 8, 181 → 12 | 2400–7100 | 6000–17500 |
+| Ptak gromu | Feniks | wielkie ptaki: burzy i ognia | 10 → 2, 14 → 3, 19 → 4, 28 → 6 | 4100–11400 | 10000–28500 |
+| Żywiołak ziemi | **Żywiołak powietrza** | kamień i wiatr | 12 → 6, 17 → 9, 23 → 12, 34 → 18 | 2000–6000 | 5000–15000 |
 
 #### Obsydianowa skała
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Ifrit | Dżinn | duchy: ognia i powietrza | 10 → 6, 15 → 9, 20 → 12, 30 → 18 | 2000–6000 | 5000–15000 |
-| Żywiołak ognia | **Żywiołak wody** | ogień i woda | 13 → 6, 19 → 9, 26 → 12, 38 → 18 | 2000–6000 | 5000–15000 |
-| Chochlik | Rusałka | małe i skrzydlate: złe i dobre | 111 → 46, 166 → 69, 221 → 92, 332 → 138 | 2000–6000 | 5000–15000 |
+| Ifrit | Dżinn | duchy: ognia i powietrza | 13 → 6, 20 → 9, 26 → 12, 39 → 18 | 2100–6300 | 5000–15500 |
+| Żywiołak ognia | **Żywiołak wody** | ogień i woda | 16 → 6, 24 → 9, 32 → 12, 48 → 18 | 2000–6000 | 5000–15000 |
+| Chochlik | Rusałka | małe i skrzydlate: złe i dobre | 138 → 46, 207 → 69, 276 → 92, 414 → 138 | 2000–6000 | 5000–15000 |
 
 #### Gospodarstwo
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Chłop | Wampir | chłopi z widłami i wampir | 137 → 2, 205 → 3, 274 → 4, 410 → 6 | 2000–6000 | 5000–15000 |
-| Niziołek | Tytan | mali zabójcy olbrzymów i olbrzym | 131 → 1, 261 → 2, 391 → 3, 521 → 4 | 2000–6000 | 5000–15000 |
+| Chłop | Wampir | chłopi z widłami i wampir | 187 → 2, 280 → 3, 373 → 4, 559 → 6 | 2000–6000 | 5000–15000 |
+| Niziołek | Tytan | mali zabójcy olbrzymów i olbrzym | 261 → 1, 521 → 2, 781 → 3, 1042 → 4 | 2000–7300 | 5000–18000 |
 
 #### Leśniczówka
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Elf | **Troll** | leśni wrogowie: elfy i trolle | 24 → 6, 35 → 9, 47 → 12, 70 → 18 | 2000–6000 | 5000–15000 |
-| Berserker | Wilk | łowcy i wilk | 54 → 30, 81 → 45, 108 → 60, 162 → 90 | 2000–6000 | 5000–15000 |
+| Elf | **Troll** | leśni wrogowie: elfy i trolle | 37 → 6, 56 → 9, 74 → 12, 111 → 18 | 2000–6000 | 5000–15000 |
+| Berserker | Wilk | łowcy i wilk | 68 → 30, 102 → 45, 136 → 60, 203 → 90 | 2000–6000 | 5000–15000 |
+| Elf | Jadowity pomiot | leśni łucznicy i szkodnik, który zatruwa las | 55 → 2, 83 → 3, 110 → 4, 165 → 6 | 2400–7100 | 6000–17500 |
 
 #### Chałupa
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Bandyta | **Chłop** | kryjówka bandytów i porwani chłopi | 127 → 72, 190 → 108, 254 → 144, 380 → 216 | 2000–6000 | 5000–15000 |
-| Kusznik | Jednorożec | łowcy i zwierz z baśni | 80 → 4, 120 → 6, 160 → 8, 240 → 12 | 2000–6000 | 5000–15000 |
+| Bandyta | **Chłop** | kryjówka bandytów i porwani chłopi | 174 → 72, 261 → 108, 348 → 144, 522 → 216 | 2000–6000 | 5000–15000 |
+| Kusznik | Jednorożec | łowcy i zwierz z baśni | 144 → 4, 216 → 6, 288 → 8, 432 → 12 | 2000–6000 | 5000–15000 |
+| Nomad | Zmora | jeźdźcy z pustyni i ognisty rumak | 45 → 4, 67 → 6, 89 → 8, 134 → 12 | 2300–7000 | 6000–17500 |
 
 #### Rudera
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Zombie | Pikinier | umarli i żywi | 46 → 8, 69 → 12, 92 → 16, 137 → 24 | 2000–6000 | 5000–15000 |
-| Duch | Mnich | duch i kapłan | 60 → 6, 89 → 9, 119 → 12, 178 → 18 | 2000–6000 | 5000–15000 |
+| Zombie | Pikinier | umarli i żywi | 60 → 8, 90 → 12, 119 → 16, 179 → 24 | 2000–6000 | 5000–15000 |
+| Duch | Mnich | duch i kapłan | 119 → 6, 178 → 9, 237 → 12, 355 → 18 | 3900–11700 | 10000–29500 |
 
 #### Dwór
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Wampir | Anioł | ciemność i światło | 15 → 2, 23 → 3, 30 → 4, 45 → 6 | 3100–9200 | 7500–23000 |
-| Gargulec | Krzyżowiec | kamienne potwory i święty rycerz | 40 → 6, 60 → 9, 80 → 12, 120 → 18 | 2000–6000 | 5000–15000 |
+| Wampir | Anioł | ciemność i światło | 21 → 2, 32 → 3, 42 → 4, 63 → 6 | 4300–12900 | 11000–32500 |
+| Gargulec | Krzyżowiec | kamienne potwory i święty rycerz | 75 → 6, 113 → 9, 150 → 12, 225 → 18 | 2800–8600 | 7000–21500 |
 
 #### Warsztat
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Krasnolud | Smoczy golem | kowale i golem, którego wykuli | 90 → 1, 180 → 2, 270 → 3, 360 → 4 | 2000–6000 | 5000–15000 |
-| Balista | **Katapulta** | machiny oblężnicze dwóch stron | 37 → 2, 55 → 3, 73 → 4, 110 → 6 | 2000–6000 | 5000–15000 |
+| Krasnolud | Smoczy golem | kowale i golem, którego wykuli | 170 → 1, 339 → 2, 509 → 3, 678 → 4 | 2000–6000 | 5000–15000 |
+| Balista | **Katapulta** | machiny oblężnicze dwóch stron | 62 → 2, 93 → 3, 123 → 4, 185 → 6 | 2700–8100 | 7000–20500 |
 
 #### Jaskinia
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Wilk | **Dziki zębacz** | wataha i wielka bestia, którą powaliła | 146 → 1, 291 → 2, 436 → 3, 582 → 4 | 2000–6400 | 5000–16000 |
-| Cyklop | **Gargantuan** | dwaj olbrzymi | 15 → 2, 23 → 3, 30 → 4, 45 → 6 | 3000–9100 | 7500–23000 |
-| Czarny smok | **Demosmok** | rywale wśród smoków | 4 → 1, 8 → 2, 11 → 3, 15 → 4 | 4900–18500 | 12500–40000 |
+| Wilk | **Dziki zębacz** | wataha i wielka bestia, którą powaliła | 291 → 1, 582 → 2, 872 → 3, 1163 → 4 | 3200–12800 | 8000–32000 |
+| Wilk | Cerber | wataha i trójgłowy pies | 64 → 6, 96 → 9, 128 → 12, 192 → 18 | 2000–6000 | 5000–15000 |
+| Cyklop | **Gargantuan** | dwaj olbrzymi | 20 → 2, 29 → 3, 39 → 4, 58 → 6 | 4100–11800 | 10000–29500 |
+| Czarny smok | **Demosmok** | rywale wśród smoków | 6 → 1, 12 → 2, 17 → 3, 23 → 4 | 7400–25000 | 18500–40000 |
 
 #### Lepianka
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Ork | Cyklop | plemię i złapany olbrzym | 80 → 2, 120 → 3, 160 → 4, 240 → 6 | 2000–6000 | 5000–15000 |
-| Ogrzy mag | Czarodziejski smok | szaman i smok pełen magii | 26 → 2, 38 → 3, 51 → 4, 76 → 6 | 2600–7700 | 6500–19000 |
+| Ork | Cyklop | plemię i złapany olbrzym | 125 → 2, 188 → 3, 250 → 4, 375 → 6 | 2000–6000 | 5000–15000 |
+| Ogrzy mag | Czarodziejski smok | szaman i smok pełen magii | 33 → 2, 50 → 3, 66 → 4, 99 → 6 | 3300–10000 | 8500–25000 |
+| Centaur | Minotaur | pół konie i pół byki | 44 → 6, 66 → 9, 88 → 12, 132 → 18 | 2000–6000 | 5000–15000 |
 
 #### Kościane leże
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Kościany smok | Hydra | wielkie gady: martwy i żywy | 4 → 2, 6 → 3, 8 → 4, 12 → 6 | 2500–7500 | 6000–18500 |
-| Szkielet | Giermek | kości dawnych wojowników i młody wojownik | 120 → 42, 179 → 63, 239 → 84, 358 → 126 | 2000–6000 | 5000–15000 |
+| Kościany smok | Hydra | wielkie gady: martwy i żywy | 5 → 2, 8 → 3, 10 → 4, 15 → 6 | 3100–9300 | 8000–23500 |
+| Szkielet | Giermek | kości dawnych wojowników i młody wojownik | 151 → 42, 227 → 63, 302 → 84, 453 → 126 | 2000–6000 | 5000–15000 |
 
 #### Mroczna świątynia
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Gobliński rycerz | Czempion | rycerze: czarny i lśniący | 13 → 4, 20 → 6, 26 → 8, 39 → 12 | 2000–6100 | 5000–15500 |
-| Meduza | Naga | rywalki: kobiety-węże | 30 → 4, 45 → 6, 60 → 8, 90 → 12 | 2000–6000 | 5000–15000 |
-| Mumia | **Satyr** | umarli z grobowców i ten, kto kocha życie | 20 → 8, 30 → 12, 39 → 16, 59 → 24 | 2000–6000 | 5000–15000 |
+| Gobliński rycerz | Czempion | rycerze: czarny i lśniący | 17 → 4, 26 → 6, 34 → 8, 51 → 12 | 2700–8000 | 6500–20000 |
+| Meduza | Naga | rywalki: kobiety-węże | 48 → 4, 72 → 6, 95 → 8, 143 → 12 | 2500–7400 | 6000–18500 |
+| Mumia | **Satyr** | umarli z grobowców i ten, kto kocha życie | 25 → 8, 37 → 12, 50 → 16, 74 → 24 | 2000–6000 | 5000–15000 |
 
 #### Świątynia słońca
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Mnich | Diabeł | niebo i piekło | 24 → 2, 35 → 3, 47 → 4, 70 → 6 | 2600–7500 | 6500–18500 |
-| Krzyżowiec | **Mroczny czempion** | rycerze: światła i ciemności | 25 → 2, 38 → 3, 50 → 4, 75 → 6 | 3100–9300 | 8000–23000 |
-| Tytan | Czarny smok | odwieczni wrogowie | 10 → 2, 15 → 3, 20 → 4, 29 → 6 | 6200–17900 | 15500–40000 |
+| Mnich | Diabeł | niebo i piekło | 31 → 2, 46 → 3, 61 → 4, 91 → 6 | 3300–9700 | 8500–24500 |
+| Krzyżowiec | **Mroczny czempion** | rycerze: światła i ciemności | 50 → 2, 74 → 3, 99 → 4, 148 → 6 | 6200–18400 | 15500–40000 |
+| Tytan | Czarny smok | odwieczni wrogowie | 13 → 2, 19 → 3, 25 → 4, 37 → 6 | 8000–22800 | 20000–40000 |
 
 #### Wieża maga
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Mag | **Zła czarownica** | magia dobra i zła | 57 → 2, 85 → 3, 113 → 4, 169 → 6 | 2200–6400 | 5500–16000 |
-| Dżinn | Ifrit | duchy: powietrza i ognia | 14 → 4, 21 → 6, 28 → 8, 41 → 12 | 2000–6000 | 5000–15000 |
-| Żywiołak powietrza | **Żywiołak ziemi** | wiatr i kamień | 19 → 6, 28 → 9, 38 → 12, 56 → 18 | 2000–6000 | 5000–15000 |
+| Mag | **Zła czarownica** | magia dobra i zła | 113 → 2, 169 → 3, 225 → 4, 337 → 6 | 4300–12800 | 10500–32000 |
+| Dżinn | Ifrit | duchy: powietrza i ognia | 18 → 4, 26 → 6, 35 → 8, 52 → 12 | 2000–6000 | 5000–15000 |
+| Żywiołak powietrza | **Żywiołak ziemi** | wiatr i kamień | 29 → 6, 43 → 9, 58 → 12, 86 → 18 | 2100–6400 | 5500–16000 |
 
 #### Dom na wodzie
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Pirat | **Syrena** | złowili syreny na morzu | 104 → 8, 156 → 12, 208 → 16, 311 → 24 | 2000–6000 | 5000–15000 |
-| Żywiołak wody | **Potwór morski** | mieszkańcy głębin | 32 → 2, 47 → 3, 63 → 4, 94 → 6 | 2300–6900 | 6000–17000 |
+| Pirat | **Syrena** | złowili syreny na morzu | 137 → 8, 206 → 12, 274 → 16, 411 → 24 | 2000–6000 | 5000–15000 |
+| Żywiołak wody | **Potwór morski** | mieszkańcy głębin | 63 → 2, 94 → 3, 125 → 4, 187 → 6 | 4600–13700 | 11500–34000 |
 
 ## Usługa: najem istot
 
@@ -321,8 +322,10 @@ Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Mag | 8 | 1400–1675 sztuk złota | 7 dni | Wieża maga |
 | Meduza | 6 | 1450–1725 sztuk złota | 7 dni | Mroczna świątynia |
 | Mumia | 8 | 1500–1775 sztuk złota | 7 dni | Mroczna świątynia |
+| Nomad | 6 | 1000–1175 sztuk złota | 7 dni | Chałupa |
 | Bandyta | 26 | 575–675 sztuk złota | 7 dni | Chałupa |
 | Berserker | 19 | 425–500 sztuk złota | 7 dni | Igloo, Leśniczówka |
+| Centaur | 9 | 400–475 sztuk złota | 7 dni | Lepianka |
 | Chłop | 36 | 600–700 sztuk złota | 7 dni | Gospodarstwo |
 | Chochlik | 28 | 550–650 sztuk złota | 7 dni | Obsydianowa skała |
 | Krasnolud | 18 | 550–650 sztuk złota | 7 dni | Warsztat |
