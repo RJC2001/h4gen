@@ -856,13 +856,13 @@ MISSION_HUTS = {
         ("fire elemental", "water elemental"),      # fire and water
         ("imp", "sprite"))),                        # small and winged, evil and good
     "farmhouse": dict(fights=(
-        ("bandit", "peasant"),                      # a raid on the farm
+        ("peasant", "vampire"),                     # farmers with pitchforks and a vampire
         ("halfling", "titan"))),                    # giant slayers and a giant
     "normalhouse": dict(fights=(
         ("elf", "troll"),                           # elves and trolls of the forest
         ("berserker", "wolf"))),                    # hunters and a wolf
     "house": dict(fights=(
-        ("peasant", "vampire"),                     # villagers with pitchforks and a vampire
+        ("bandit", "peasant"),                      # a hideout and the villagers held in it
         ("crossbowman", "unicorn"))),               # hunters and the beast of the tales
     "dillapidated house": dict(fights=(
         ("zombie", "pikeman"),                      # the dead and the living

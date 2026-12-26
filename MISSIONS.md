@@ -28,9 +28,9 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 | Wielki grzyb | trawa, bagno, ziemia, podziemia | Leprekaun, Osetnica, Troglodyta | Złoty golem, Modliszka, Obserwator |
 | Skalna pustelnia | wulkany, pustynia, trudny teren, podziemia | Harpia, Ptak gromu, Żywiołak ziemi | Gryf, Feniks, Żywiołak powietrza |
 | Obsydianowa skała | wulkany, ziemia, trudny teren, podziemia | Ifrit, Żywiołak ognia, Chochlik | Dżinn, Żywiołak wody, Rusałka |
-| Gospodarstwo | trawa, ziemia | Bandyta, Niziołek | Chłop, Tytan |
+| Gospodarstwo | trawa, ziemia | Chłop, Niziołek | Wampir, Tytan |
 | Leśniczówka | trawa, pustynia, ziemia | Elf, Berserker | Troll, Wilk |
-| Chałupa | trawa, pustynia, ziemia | Chłop, Kusznik | Wampir, Jednorożec |
+| Chałupa | trawa, pustynia, ziemia | Bandyta, Kusznik | Chłop, Jednorożec |
 | Rudera | trawa, trudny teren, ziemia | Zombie, Duch | Pikinier, Mnich |
 | Dwór | trawa, ziemia | Wampir, Gargulec | Anioł, Krzyżowiec |
 | Warsztat | trawa, trudny teren, ziemia | Krasnolud, Balista | Smoczy golem, Katapulta |
@@ -190,7 +190,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Bandyta | **Chłop** | napadli na gospodarstwo i okradają chłopów | 127 → 72, 190 → 108, 254 → 144, 380 → 216 | 2000–6000 | 5000–15000 |
+| Chłop | Wampir | chłopi z widłami i wampir | 137 → 2, 205 → 3, 274 → 4, 410 → 6 | 2000–6000 | 5000–15000 |
 | Niziołek | Tytan | mali zabójcy olbrzymów i olbrzym | 131 → 1, 261 → 2, 391 → 3, 521 → 4 | 2000–6000 | 5000–15000 |
 
 #### Leśniczówka
@@ -204,7 +204,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Chłop | Wampir | wieśniacy z widłami i wampir | 137 → 2, 205 → 3, 274 → 4, 410 → 6 | 2000–6000 | 5000–15000 |
+| Bandyta | **Chłop** | kryjówka bandytów i porwani chłopi | 127 → 72, 190 → 108, 254 → 144, 380 → 216 | 2000–6000 | 5000–15000 |
 | Kusznik | Jednorożec | łowcy i zwierz z baśni | 80 → 4, 120 → 6, 160 → 8, 240 → 12 | 2000–6000 | 5000–15000 |
 
 #### Rudera
@@ -320,9 +320,9 @@ Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Mag | 8 | 1400–1675 sztuk złota | 7 dni | Wieża maga |
 | Meduza | 6 | 1450–1725 sztuk złota | 7 dni | Mroczna świątynia |
 | Mumia | 8 | 1500–1775 sztuk złota | 7 dni | Mroczna świątynia |
-| Bandyta | 26 | 575–675 sztuk złota | 7 dni | Gospodarstwo |
+| Bandyta | 26 | 575–675 sztuk złota | 7 dni | Chałupa |
 | Berserker | 19 | 425–500 sztuk złota | 7 dni | Igloo, Leśniczówka |
-| Chłop | 36 | 600–700 sztuk złota | 7 dni | Chałupa |
+| Chłop | 36 | 600–700 sztuk złota | 7 dni | Gospodarstwo |
 | Chochlik | 28 | 550–650 sztuk złota | 7 dni | Obsydianowa skała |
 | Krasnolud | 18 | 550–650 sztuk złota | 7 dni | Warsztat |
 | Kusznik | 16 | 575–675 sztuk złota | 7 dni | Chałupa |
