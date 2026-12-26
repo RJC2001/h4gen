@@ -104,8 +104,6 @@ TERRAIN_COLORS = {
     11: "#a9c6cf",  # ice
 }
 # The helmets by which the game shows how hard a map is.
-# One faction, from the weakest to the strongest.
-MONSTER_FACES = ("berserker", "centaur", "nomad", "ogre mage", "behemoth")
 HELMETS = ("easy", "normal", "hard", "expert", "impossible")
 PLAYER_COLORS = ("#d24b3f", "#3f76c9", "#4f9c4a", "#d08a35", "#8b5bb5", "#3fa3a3")
 
@@ -1385,12 +1383,12 @@ class App(tk.Tk):
         switch = [("random", tr(self.language, "random_adv")), *self._yes_no()]
         self._difficulty_field(box)
         self._seg_field(box, tr(self.language, "monster_strength"), self.monster_strength, [
-            ("random", tr(self.language, "random_f")),
-            ("game", tr(self.language, "strength_game"),
-             self.picture("png", "layers.dialog.new_game.h4d", "allies_released", 36))] + [
+            ("random", tr(self.language, "random_f"))] + [
             (str(k), f"{names[_idx(self.language)]} ×{k:g}".replace(
-                ".", "," if self.language == "pl" else "."), self.picture("creature", face, 36))
-            for (k, names), face in zip(MONSTER_LEVELS.items(), MONSTER_FACES)], wrap=7)
+                ".", "," if self.language == "pl" else "."), self.picture("png", "layers.icons.difficulty_60.h4d", helmet, SIGN))
+            for (k, names), helmet in zip(MONSTER_LEVELS.items(), HELMETS)] + [
+            ("game", tr(self.language, "strength_game"),
+             self.picture("png", "layers.dialog.new_game.h4d", "allies_released", SIGN))], wrap=7)
         self._seg_field(box, tr(self.language, "generator_mode"),
                         self.generator_mode, [
                             (k, MODE_LABELS[k][_idx(self.language)],

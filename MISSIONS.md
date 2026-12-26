@@ -120,7 +120,7 @@ specjalne, takie jak podwójny cios, nie są wliczone.
 - Strażnicy są tego samego poziomu co więźniowie albo niższego, najwyżej o trzy, i wtedy jest ich dużo więcej.
 - Strażnicy są razem co najmniej cztery razy silniejsi od nagrody, a przy różnicy
   dwóch poziomów trzy razy, trzech poziomów dwa razy.
-- Poziom trudności zmienia liczbę strażników od 0,7 do 2 razy; nagroda w istotach się nie zmienia. Przy „Według gry” liczby są takie jak w tabelach.
+- Siła potworów zmienia liczbę strażników od 0,7 do 2 razy; nagroda w istotach się nie zmienia. Przy „Domyślnej” liczby są takie jak w tabelach.
 - **Bandyci pilnujący chłopów** nie pojawią się, jeśli na mapie stoi już siedlisko chłopów.
   Losowe siedlisko im nie przeszkadza, bo nie wiadomo, kto w nim będzie.
 

@@ -116,7 +116,7 @@ STRINGS = {
 
         "generator_mode": "Bogactwo mapy",
         "monster_strength": "Siła potworów",
-        "strength_game": "Według gry",
+        "strength_game": "Domyślna",
         "decoration": "Dekoracje",
         "deco_none": "Brak",
         "deco_sparse": "Rzadkie",
@@ -314,7 +314,7 @@ STRINGS = {
 
         "generator_mode": "Riches of the map",
         "monster_strength": "Monster strength",
-        "strength_game": "By the game",
+        "strength_game": "Default",
         "decoration": "Decorations",
         "deco_none": "None",
         "deco_sparse": "Sparse",

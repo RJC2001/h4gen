@@ -84,7 +84,7 @@ informacji*, a potem *Uruchom mimo to*.
   only where a player's towns cannot build one themselves.
 - Map difficulty: one of the five helmets on the game's list of maps, or a random one.
   It says how hard the map is meant to be and changes nothing on it.
-- Monster strength: by the game (the default, as on the original maps: the game draws
+- Monster strength: default (as on the original maps: the game draws
   the size of every guard when the map is started, by the level the players choose),
   one of five strengths (x0.7, 1, 1.3, 1.6 and 2 times what the game itself would put
   there, written into the map) or a random one of them. The level chosen at the start
