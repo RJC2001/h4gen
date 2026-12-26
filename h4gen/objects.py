@@ -835,8 +835,8 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 # like the elementals and the genies.  Guards may keep several
 # kinds, but every captive has one kind of guards on all huts together.  Nobody
 # is a guard and a captive in the same hut.  Some huts suit many guards and some
-# few: nobody is there to make up the number.  Two guards are stronger than their
-# captives: bandits (peasants) and mummies (bandits).
+# few: nobody is there to make up the number.  One guard is stronger than its
+# captives in a hut: bandits, who took peasants.
 # The guards can also be hired where they live, while captives have to be won.
 MISSION_HUTS = {
     "igloo": dict(fights=(
@@ -886,7 +886,7 @@ MISSION_HUTS = {
     "evil temple": dict(fights=(
         ("goblin knight", "champion"),              # knights, black and shining
         ("medusa", "naga"),                         # rival snake women
-        ("mummy", "bandit"))),                      # the dead of the tombs and their robbers
+        ("mummy", "satyr"))),                       # the dead of the tombs and one who loves life
     "sun_temple": dict(fights=(
         ("monk", "archdevil"),                      # heaven and hell
         ("crusader", "dark champion"),              # knights, of light and of darkness

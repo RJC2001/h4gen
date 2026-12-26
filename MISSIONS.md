@@ -37,7 +37,7 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 | Jaskinia | trudny teren, ziemia, wulkany, podziemia | Wilk, Cyklop, Czarny smok | Dziki zębacz, Gargantuan, Demosmok |
 | Lepianka | ziemia, trawa, pustynia | Ork, Ogrzy mag | Cyklop, Czarodziejski smok |
 | Kościane leże | wulkany, ziemia, podziemia | Kościany smok, Szkielet | Hydra, Giermek |
-| Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Gobliński rycerz, Meduza, Mumia | Czempion, Naga, Bandyta |
+| Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Gobliński rycerz, Meduza, Mumia | Czempion, Naga, Satyr |
 | Świątynia słońca | pustynia, trudny teren | Mnich, Krzyżowiec, Tytan | Diabeł, Mroczny czempion, Czarny smok |
 | Wieża maga | każdy teren | Mag, Dżinn, Żywiołak powietrza | Zła czarownica, Ifrit, Żywiołak ziemi |
 | Dom na wodzie | morze | Pirat, Żywiołak wody | Syrena, Potwór morski |
@@ -135,9 +135,10 @@ specjalne, takie jak podwójny cios, nie są wliczone.
   żywiołaki ognia i potwory morskie. Każda para jest tylko w jednej chacie.
 - Nikt nie pilnuje swoich. Więzień jest wrogiem, rywalem albo przeciwieństwem strażnika (ogień i woda, piekło i niebo,
   orkowie i elfy) albo jego zdobyczą. Na Domu na wodzie są mieszkańcy morza.
-- Słabszy pilnuje silniejszego, najwyżej o trzy poziomy, i wtedy strażników jest dużo więcej. Wyjątki to
-  mumie pilnujące bandytów i bandyci pilnujący chłopów. Tej drugiej pary nie ma, gdy na mapie stoi siedlisko chłopów. Równi pilnują się
-  tylko tam, gdzie to para przeciwieństw albo rywali, jak żywiołaki, dżinny i ifryty.
+- Słabszy pilnuje silniejszego, najwyżej o trzy poziomy, i wtedy strażników jest dużo więcej. Nikt nie pilnuje
+  istoty niższego poziomu. Pary bandytów i chłopów nie ma, gdy na mapie stoi siedlisko chłopów. Równi pilnują się
+  tylko tam, gdzie to para przeciwieństw albo rywali, jak żywiołaki, dżinny i ifryty
+  albo mumia i satyr.
 - Nikt nie jest w tej samej chacie raz strażnikiem, a raz więźniem.
 - Strażnicy są razem do 2,4 raza silniejsi od nagrody, a przy różnicy jednego poziomu do 2,3 raza,
   dwóch do 2,2, trzech do 2. Jest ich mniej, gdy gra daje za nich więcej doświadczenia, niż wynika z siły,
@@ -256,7 +257,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 |---|---|---|---|---|---|
 | Gobliński rycerz | Czempion | rycerze: czarny i lśniący | 13 → 4, 20 → 6, 26 → 8, 39 → 12 | 2000–6100 | 5000–15500 |
 | Meduza | Naga | rywalki: kobiety-węże | 30 → 4, 45 → 6, 60 → 8, 90 → 12 | 2000–6000 | 5000–15000 |
-| Mumia | Bandyta | umarli z grobowców i rabusie | 22 → 52, 32 → 78, 43 → 104, 64 → 156 | 2000–6000 | 5000–15000 |
+| Mumia | **Satyr** | umarli z grobowców i ten, kto kocha życie | 20 → 8, 30 → 12, 39 → 16, 59 → 24 | 2000–6000 | 5000–15000 |
 
 #### Świątynia słońca
 
