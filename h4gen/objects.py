@@ -842,14 +842,14 @@ MISSION_HUTS = {
         ("elf", "troll"),                           # elves and trolls of the forest
         ("berserker", "wolf"))),                    # hunters and a wolf
     "house": dict(fights=(
-        ("pikeman", "goblin knight"),               # men against goblins
-        ("crossbowman", "ogre mage"))),             # men against ogres
+        ("peasant", "vampire"),                     # villagers with pitchforks and a vampire
+        ("crossbowman", "harpy"))),                 # archers and what they shot down
     "dillapidated house": dict(fights=(
         ("zombie", "pikeman"),                      # the dead and the living
         ("ghost", "monk"))),                        # a ghost and a priest
     "mansion": dict(fights=(
         ("vampire", "archangel"),                   # darkness and light
-        ("ghost", "crusader"))),                    # a haunted house and a holy knight
+        ("gargoyle", "crusader"))),                 # stone fiends and a holy knight
     "shop": dict(fights=(
         ("dwarf", "dragon golem"),                  # smiths and the golem they forged
         ("ballista", "catapult"))),                 # siege engines of two sides
@@ -858,16 +858,15 @@ MISSION_HUTS = {
         ("cyclops", "gargantuan"),                  # two giants
         ("black dragon", "mega dragon"))),          # rivals among the dragons
     "earthy": dict(fights=(
-        ("centaur", "minotaur"),                    # half horse, half bull
-        ("orc", "elf"),                             # orcs and elves
-        ("nomad", "unicorn"))),                     # horse people and their catch
+        ("orc", "cyclops"),                         # a tribe and the giant it caught
+        ("ogre mage", "faerie dragon"))),           # a shaman and a dragon full of magic
     "bone": dict(fights=(
-        ("skeleton", "squire"),                     # soldiers, dead and living
-        ("cerberus", "hydra"))),                    # three heads and many heads
+        ("bone dragon", "frenzied gnasher"),        # great beasts, a dead and a living one
+        ("venom spawn", "hydra"))),                 # venom and many jaws
     "evil temple": dict(fights=(
         ("goblin knight", "champion"),              # knights, black and shining
         ("medusa", "naga"),                         # rival snake women
-        ("gargoyle", "harpy"))),                    # wings, of stone and alive
+        ("mummy", "nomad"))),                       # the dead of the tombs and people of the desert
     "sun_temple": dict(fights=(
         ("monk", "archdevil"),                      # heaven and hell
         ("crusader", "dark champion"))),            # knights, of light and of darkness
