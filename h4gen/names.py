@@ -141,11 +141,11 @@ def training_texts(language: str, price: int, experience: int) -> dict:
         return {"title": "Szkolenie",
                 "offer": f"Szkolenie bohatera: {experience} punktów doświadczenia za {cost}. Zapłacić?",
                 "poor": f"Nie stać cię. Cena: {cost}.", "nobody": "Szkolić można tylko bohatera.",
-                "empty": "Na razie nie ma tu szkoleń. Następne będzie 7 dni po poprzednim."}
+                "empty": "Szkolenie już się odbyło. Następnego nie będzie."}
     return {"title": "Training",
             "offer": f"Training for the hero: {experience} experience for {cost}. Pay?",
             "poor": f"You cannot afford it. Price: {cost}.", "nobody": "Only a hero can be trained.",
-            "empty": "There is no training for now. The next comes 7 days after the last."}
+            "empty": "The training is over. There will not be another."}
 
 
 def shop_texts(language: str) -> dict:

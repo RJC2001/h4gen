@@ -27,6 +27,7 @@ from .pointers import Pointers, clicks
 from .arena import CLASS_PAIRS, ELEMENTALS, creature_label, creature_pool
 from .config import (
     DIFFICULTY_LABELS,
+    DIFFICULTY_STRENGTH,
     FACTION_CHOICES,
     HERO_CLASS_CHOICES,
     GROUNDS,
@@ -87,19 +88,6 @@ FACES = {
 }
 PENCIL = "\u270e"
 CHECK = "\u2713"
-
-# Readable monster-strength scale.  The stored key is stable; resolve turns it
-# into a multiplier only when the map is generated.
-MONSTER_SCALE = (
-    ("random", "random_f"),
-    ("weak", "strength_weak"),
-    ("normal", "strength_normal"),
-    ("strong", "strength_strong"),
-    ("brutal", "strength_brutal"),
-)
-# One creature of every level, all of one faction.
-MONSTER_FACES = {"weak": "berserker", "normal": "centaur", "strong": "ogre mage", "brutal": "behemoth"}
-MONSTER_VALUES = {"weak": 0.7, "normal": 1.0, "strong": 1.4, "brutal": 1.8}
 
 TERRAIN_COLORS = {
     0: "#2a5a86",   # water
@@ -927,7 +915,7 @@ class App(tk.Tk):
         self.water = tk.StringVar(value="random")
         self.water_percent = tk.StringVar(value="")
         self.template = tk.StringVar(value="random")
-        self.difficulty = tk.StringVar(value="auto")
+        self.difficulty = tk.StringVar(value="game")
         self.title_var = tk.StringVar(value="")
         self.description = tk.StringVar(value="")
         self.notes = tk.StringVar(value="")
@@ -940,7 +928,6 @@ class App(tk.Tk):
         self.team_mode = tk.StringVar(value="ffa")
         self.team_count = tk.StringVar(value="2")
         self.generator_mode = tk.StringVar(value="balanced")
-        self.monster_strength = tk.StringVar(value="normal")
         self.decoration = tk.StringVar(value="normal")
         self.quest_gates = tk.StringVar(value="yes")
         self.pandora = tk.StringVar(value="yes")
@@ -999,6 +986,8 @@ class App(tk.Tk):
         style.map("Gold.TButton",
                   background=[("active", GOLD), ("pressed", GOLD)],
                   foreground=[("active", "#1c1712")])
+        style.configure("Main.TButton", background=GOLD_DARK, foreground="#fff3d0",
+                        font=_font(14, True), padding=(48, 9))
         style.configure("Dice.TButton", font=_font(9), padding=(8, 1))
         style.map("Dice.TButton",
                   background=[("active", GOLD_DARK), ("pressed", GOLD_DARK)],
@@ -1019,14 +1008,15 @@ class App(tk.Tk):
         style.configure("TSeparator", background=GOLD_DARK)
         # What the "clam" theme would leave light grey.
         edge = dict(lightcolor=PANEL_LIGHT, darkcolor=PANEL_LIGHT, bordercolor=GOLD_DARK)
-        for name in ("TButton", "Gold.TButton", "Dice.TButton", "Symbol.TButton"):
+        for name in ("TButton", "Gold.TButton", "Main.TButton", "Dice.TButton", "Symbol.TButton"):
             style.configure(name, **edge)
             style.map(name, lightcolor=[("active", GOLD_DARK)], darkcolor=[("active", GOLD_DARK)],
                       bordercolor=[("focus", GOLD)])
         style.map("TButton", background=[("disabled", PANEL), ("active", GOLD_DARK)],
                   foreground=[("disabled", MUTED), ("active", "#fff8e6")])
-        style.map("Gold.TButton", background=[("disabled", PANEL), ("active", GOLD)],
-                  foreground=[("disabled", MUTED), ("active", "#1c1712")])
+        for name in ("Gold.TButton", "Main.TButton"):
+            style.map(name, background=[("disabled", PANEL), ("active", GOLD)],
+                      foreground=[("disabled", MUTED), ("active", "#1c1712")])
         for name in ("TEntry", "TSpinbox"):
             style.configure(name, lightcolor=FIELD, darkcolor=FIELD, background=PANEL_LIGHT,
                             selectbackground=GOLD_DARK, selectforeground="#fff3d0")
@@ -1100,39 +1090,36 @@ class App(tk.Tk):
         body.columnconfigure(1, weight=2, uniform="body")
         body.rowconfigure(0, weight=1)
 
-        left = ScrollFrame(body)
-        left.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        side = ttk.Frame(body)
+        side.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
         right = ttk.Frame(body)
         right.grid(row=0, column=1, sticky="nsew")
 
+        # Making a map belongs to the settings, saving it to its picture.
+        making = ttk.Frame(side)
+        making.pack(side="bottom", fill="x", pady=(8, 0))
+        self.generate_button = ttk.Button(
+            making, text=tr(self.language, "generate"), style="Main.TButton",
+            command=self.start_generation)
+        if self.busy:
+            self.generate_button.configure(state="disabled")
+        self.generate_button.pack()
+        left = ScrollFrame(side)
+        left.pack(fill="both", expand=True)
         self._settings_scroll = left
         self._build_settings(left.inner)
         self._build_preview(right)
 
-        actions = ttk.Frame(root)
-        actions.pack(fill="x", pady=(8, 0))
-        self.generate_button = ttk.Button(
-            actions, text=tr(self.language, "generate"), style="Gold.TButton",
-            command=self.start_generation)
-        if self.busy:
-            self.generate_button.configure(state="disabled")
-        self.generate_button.pack(side="left")
-        self.save_button = ttk.Button(
-            actions, text=tr(self.language, "save"), command=self.save_pending)
-        self.save_button.pack(side="left", padx=8)
-        self._sync_action_buttons()
-
-        self.progress = ttk.Progressbar(actions, mode="indeterminate", length=180)
+        bottom = ttk.Frame(root)
+        self.status = ttk.Label(bottom, text=tr(self.language, "ready"),
+                                style="Status.TLabel", anchor="w")
+        self.status.pack(side="left", fill="x", expand=True)
+        self.progress = ttk.Progressbar(bottom, mode="indeterminate", length=180)
         if self.busy:
             self._show_progress()
-
-        self.status = ttk.Label(root, text=tr(self.language, "ready"),
-                                style="Status.TLabel", anchor="w")
-        # On a low screen the settings give way, not the bars below them.
+        # On a low screen the settings give way, not the bar below them.
         body.pack_forget()
-        actions.pack_forget()
-        self.status.pack(side="bottom", fill="x", pady=(8, 0))
-        actions.pack(side="bottom", fill="x", pady=(8, 0))
+        bottom.pack(side="bottom", fill="x", pady=(8, 0))
         body.pack(fill="both", expand=True)
 
     def language_var(self) -> tk.StringVar:
@@ -1381,15 +1368,18 @@ class App(tk.Tk):
 
     def _difficulty_field(self, box):
         self._seg_field(box, tr(self.language, "difficulty"), self.difficulty, [
-            ("auto", tr(self.language, "random_m"))] + [
-            (str(k), self._difficulty_label(k),
+            ("random", tr(self.language, "random_m")),
+            ("game", tr(self.language, "strength_game"),
+             self.picture("png", "layers.dialog.new_game.h4d", "allies_released", SIGN))] + [
+            (str(k), tr(self.language, "strength_level").format(
+                level=self._difficulty_label(k),
+                times=str(DIFFICULTY_STRENGTH[k]).replace(".", "," if self.language == "pl" else ".")),
              self.picture("png", "layers.icons.difficulty_60.h4d", HELMETS[k], SIGN))
-            for k in sorted(DIFFICULTY_LABELS)], wrap=6)
+            for k in sorted(DIFFICULTY_LABELS)], wrap=4)
 
     def _build_description(self, s):
         box = Section(s, tr(self.language, "description_section"))
         box.pack(fill="x", pady=(0, 10))
-        self._entry_field(box, tr(self.language, "title"), self.title_var)
         self._entry_field(box, tr(self.language, "description"), self.description)
         self._entry_field(box, tr(self.language, "notes"), self.notes)
 
@@ -1398,12 +1388,6 @@ class App(tk.Tk):
         box.pack(fill="x", pady=(0, 10))
         switch = [("random", tr(self.language, "random_adv")), *self._yes_no()]
         self._difficulty_field(box)
-        self._seg_field(box, tr(self.language, "monster_strength"),
-                        self.monster_strength, [
-                            (key, tr(self.language, label), self.picture("creature", MONSTER_FACES[key], 40)
-                             if key in MONSTER_FACES else None)
-                            for key, label in MONSTER_SCALE
-                        ], wrap=5)
         self._seg_field(box, tr(self.language, "generator_mode"),
                         self.generator_mode, [
                             (k, MODE_LABELS[k][_idx(self.language)],
@@ -1446,7 +1430,8 @@ class App(tk.Tk):
         old = getattr(self, "_guide", None)
         if old is not None and old.winfo_exists():
             old.destroy()
-        self._guide = HutGuide(self, MONSTER_VALUES.get(self.monster_strength.get(), 1.0))
+        self._guide = HutGuide(self, {str(k): v for k, v in DIFFICULTY_STRENGTH.items()}.get(
+            self.difficulty.get(), 1.0))
 
     # -- pictures of the game ----------------------------------------------
     def pictures(self) -> Pictures | None:
@@ -1500,7 +1485,6 @@ class App(tk.Tk):
                          self._browse_game)
         self._path_field(box, tr(self.language, "output_dir"), self.output_dir,
                          self._browse_output)
-        self._entry_field(box, tr(self.language, "filename"), self.filename)
 
     def _yes_no(self) -> list[tuple]:
         """No and yes with the cross and the tick of the game's own buttons."""
@@ -1735,6 +1719,16 @@ class App(tk.Tk):
             ("0", tr(self.language, "level_surface"), self._button_picture("surface")),
             ("1", tr(self.language, "level_underground"), self._button_picture("underground")),
         ], command=lambda *_: self._redraw_preview(), small=True)
+        saving = ttk.Frame(box)
+        saving.pack(side="bottom", fill="x", pady=(8, 0))
+        saving.columnconfigure(1, weight=1)
+        for row, (key, variable) in enumerate((("title", self.title_var), ("filename", self.filename))):
+            ttk.Label(saving, text=tr(self.language, key)).grid(row=row, column=0, sticky="w")
+            ttk.Entry(saving, textvariable=variable).grid(row=row, column=1, sticky="ew", padx=8, pady=2)
+        self.save_button = ttk.Button(
+            saving, text=tr(self.language, "save"), style="Gold.TButton", command=self.save_pending)
+        self.save_button.grid(row=0, column=2, rowspan=2)
+        self._sync_action_buttons()
         self.canvas = tk.Canvas(box, bg=FIELD, highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", self._on_canvas_size)
@@ -2058,16 +2052,10 @@ class App(tk.Tk):
             raw = self.water_percent.get().strip()
             water_percent = "random" if not raw else int(raw)
 
-        strength_key = self.monster_strength.get().strip()
-        if strength_key == "random" or strength_key not in MONSTER_VALUES:
-            monster_strength = "random"
-        else:
-            monster_strength = MONSTER_VALUES[strength_key]
-
         return GenerationConfig(
             size=self.size.get(),
             underground=self._depth(),
-            difficulty="auto" if self.difficulty.get() == "auto" else int(self.difficulty.get()),
+            difficulty=int(self.difficulty.get()) if self.difficulty.get().isdigit() else self.difficulty.get(),
             water=water,
             water_percent=water_percent,
             player_count=None if not playable else (
@@ -2094,7 +2082,6 @@ class App(tk.Tk):
             hut_kinds=[k for k, v in self.hut_kinds.items() if v.get()],
             hut_rewards=[k for k, v in self.hut_rewards.items() if v.get()],
             protect_events=True,
-            monster_strength=monster_strength,
             decoration=self.decoration.get(),
             title=self.title_var.get().strip(),
             filename=self.filename.get().strip(),

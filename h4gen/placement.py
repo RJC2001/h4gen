@@ -388,9 +388,10 @@ def diagonal_seals(free: set, barrier: set, protected: set) -> tuple[list, int]:
 
 
 def random_monster_raw(tmpl: Template, *, count: tuple[int, int] | None = None) -> bytes:
-    """A random monster record, optionally with an explicit army size."""
+    """A random monster record, optionally with an explicit army size;
+    ``(0, 0)`` leaves it to the game."""
     raw = bytearray(tmpl.raw)
     if count and len(raw) >= 8:
-        lo, hi = max(1, int(count[0])), max(1, int(count[1]))
+        lo, hi = max(0, int(count[0])), max(0, int(count[1]))
         struct.pack_into("<ii", raw, len(raw) - 8, min(lo, hi), max(lo, hi))
     return bytes(raw)

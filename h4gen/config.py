@@ -35,12 +35,15 @@ SIZE_LABELS = {
     "extra_large": ("Extra Large", "Bardzo duża"),
 }
 DIFFICULTY_LABELS = {
-    0: ("Easy", "Nowicjusz"),
-    1: ("Normal", "Średnio zaawansowany"),
+    0: ("Easy", "Początkujący"),
+    1: ("Normal", "Średni"),
     2: ("Hard", "Zaawansowany"),
     3: ("Expert", "Ekspert"),
     4: ("Impossible", "Czempion"),
 }
+# How strong the monsters of a map of each difficulty are.  1.0 stands for the
+# usual armies, which is how the game itself describes the second level.
+DIFFICULTY_STRENGTH = {0: 0.7, 1: 1.0, 2: 1.3, 3: 1.6, 4: 2.0}
 TEMPLATES = (
     "random", "scattered",
     "diamond", "circle", "plus", "corners", "ring",
@@ -217,7 +220,10 @@ class GenerationConfig:
     # map shape
     size: str = "random"                # key of SIZES or "random"
     underground: str = "random"         # yes (both) / no / only / random
-    difficulty: Any = "auto"            # "auto" or 0..4
+    # "game" leaves the size of the armies to the game, which draws it at every
+    # start by the level the players choose; 0..4 and "random" (one of these)
+    # write it into the map.
+    difficulty: Any = "game"
     water: str = "random"               # random/none/normal/islands/percent
     water_percent: Any = None           # optional 0..100, overrides water mode
     # Biomes and grounds the surface is made of; none chosen = left to chance.
@@ -250,7 +256,7 @@ class GenerationConfig:
     # name for it) and its adventure-map version.  yes / no / random
     blacksmith: Any = "yes"
     protect_events: bool = True
-    monster_strength: Any = 1.0
+    monster_strength: Any = None        # by the difficulty, or "game", "random", a number
     mixed_monsters: bool = True
     decoration: str = "normal"          # none / sparse / normal / dense / random
     max_objects: Any = None
@@ -332,7 +338,9 @@ class GenerationConfig:
             errors.append(f"unknown map size: {self.size!r}")
         if self.underground not in ("yes", "no", "only", "random"):
             errors.append(f"unknown underground value: {self.underground!r}")
-        if not (self.difficulty == "auto" or
+        if self.difficulty == "auto":
+            self.difficulty = "game"
+        if not (self.difficulty in ("game", "random") or
                 (isinstance(self.difficulty, int) and 0 <= self.difficulty <= 4)):
             errors.append(f"invalid difficulty: {self.difficulty!r}")
         if self.water in ("auto", "percent"):
@@ -372,13 +380,13 @@ class GenerationConfig:
             self.template = "random"
         if self.generator_mode not in GENERATOR_MODES:
             errors.append(f"unknown generator mode: {self.generator_mode!r}")
-        if self.monster_strength not in (None, "random"):
+        if self.monster_strength not in (None, "game", "random"):
             try:
                 ms = float(self.monster_strength)
                 if not 0.2 <= ms <= 4.0:
                     errors.append("monster_strength must be between 0.2 and 4.0")
             except (TypeError, ValueError):
-                errors.append("monster_strength must be a number or 'random'")
+                errors.append("monster_strength must be a number, 'game' or 'random'")
         if self.decoration not in DECORATION_LEVELS:
             errors.append(f"unknown decoration level: {self.decoration!r}")
         if self.ffa not in (True, False, "random"):
@@ -447,6 +455,7 @@ class ResolvedConfig:
     biomes: tuple                   # chosen (ground or None, biome) pairs, none = any
     protect_events: bool
     monster_strength: float
+    game_counts: bool               # the game decides how many monsters there are
     mixed_monsters: bool
     decoration: str
     arena: bool
@@ -496,11 +505,17 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         size_key = _rand_choice(rng, SIZES)
     size = SIZES[size_key]
 
-    monster_strength = cfg.monster_strength
-    if monster_strength in (None, "random"):
-        monster_strength = round(rng.uniform(0.6, 1.6), 2)
-    else:
-        monster_strength = float(monster_strength)
+    difficulty = rng.randrange(5) if cfg.difficulty == "random" else cfg.difficulty
+    strength = cfg.monster_strength
+    if strength is None:
+        strength = DIFFICULTY_STRENGTH.get(difficulty, "game")
+    elif strength == "random":
+        strength = rng.choice(list(DIFFICULTY_STRENGTH.values()))
+    game_counts = strength == "game"
+    monster_strength = 1.0 if game_counts else float(strength)
+    if difficulty not in DIFFICULTY_STRENGTH:
+        # The helmet on the list of maps tells the truth about the monsters.
+        difficulty = min(DIFFICULTY_STRENGTH, key=lambda k: abs(DIFFICULTY_STRENGTH[k] - monster_strength))
 
     arena_mode = cfg.map_mode == "arena"
     single_hero = rolled["single_hero"] and not arena_mode
@@ -524,25 +539,12 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         water_percent = 0
         player_count = 2
         human_count = 1
-        difficulty = 2 if cfg.difficulty == "auto" else int(cfg.difficulty)
     else:
         template_forced = None
         depth = cfg.underground
         if depth == "random":
             depth = rng.choice(("no", "only", "yes"))
         levels, cave_only = 2 if depth == "yes" else 1, depth == "only"
-
-        if cfg.difficulty == "auto":
-            # Heuristic: larger maps and more players trend harder, but stay in
-            # the normal..hard band which is what the game itself usually stores.
-            base = 1
-            if size >= 228:
-                base += 1
-            if monster_strength > 1.15:
-                base += 1
-            difficulty = max(0, min(4, base))
-        else:
-            difficulty = int(cfg.difficulty)
 
         # Caves alone have no sea, only the small lakes every cave may have.
         water = "none" if cave_only else cfg.water
@@ -738,6 +740,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         biomes=tuple(GROUNDS.get(key, (None, key)) for key in (cfg.biomes if cave_only else chosen)),
         protect_events=cfg.protect_events,
         monster_strength=monster_strength,
+        game_counts=game_counts,
         mixed_monsters=bool(cfg.mixed_monsters),
         decoration=decoration,
         arena=arena_mode,

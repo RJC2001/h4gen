@@ -1,7 +1,7 @@
 # Chaty misji
 
 Wszystko, co generator może wylosować w chacie misji na mapie. Liczby policzono z kodu
-dla zwykłej siły potworów (1,0) i statystyk istot z gry. Nazwy istot, magii i artefaktów są takie jak w Jaskini Behemota.
+dla średniego poziomu trudności (1,0) i statystyk istot z gry. Nazwy istot, magii i artefaktów są takie jak w Jaskini Behemota.
 Wyjątki: wyglądy chat w pierwszej tabeli i „relikt” (najsilniejsze artefakty) to nazwy opisowe.
 
 ## Kiedy pojawia się chata misji
@@ -25,20 +25,20 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 |---|---|---|---|
 | Igloo | śnieg | Wilk, Lodowy demon | Biały tygrys, Diabeł |
 | Wielki grzyb | trawa, bagno, ziemia, podziemia | Leprekaun, Rusałka, Satyr, Osetnica | Złoty golem, Czarodziejski smok, Jednorożec, Modliszka |
-| Skalna pustelnia | wulkany, pustynia, trudny teren, podziemia | Gargulec, Harpia, Ptak gromu | Żywiołak ziemi, Gryf, Feniks |
-| Obsydianowa skała | wulkany, ziemia, trudny teren, podziemia | Chochlik, Ifrit | Cerber, Żywiołak ognia |
+| Skalna pustelnia | wulkany, pustynia, trudny teren, podziemia | Gargulec, Harpia, Ptak gromu, Żywiołak ziemi | Żywiołak ziemi, Gryf, Feniks, Żywiołak powietrza |
+| Obsydianowa skała | wulkany, ziemia, trudny teren, podziemia | Chochlik, Cerber, Ifrit | Cerber, Zmora, Dżinn, Żywiołak ognia |
 | Gospodarstwo | trawa, ziemia | Bandyta, Niziołek | Chłop, Tytan |
-| Leśniczówka | trawa, pustynia, ziemia | Kusznik | Elf |
-| Chałupa | trawa, pustynia, ziemia | Giermek | Pikinier |
-| Rudera | trawa, trudny teren, ziemia | Zombie | Duch |
-| Dwór | trawa, ziemia | Wampir | Zmora |
-| Warsztat | trawa, trudny teren, ziemia | Krasnolud, Balista | Smoczy golem, Katapulta |
+| Leśniczówka | trawa, pustynia, ziemia | Kusznik | Elf, Balista |
+| Chałupa | trawa, pustynia, ziemia | Giermek, Pikinier | Pikinier, Krzyżowiec |
+| Rudera | trawa, trudny teren, ziemia | Zombie, Duch | Duch, Wampir |
+| Dwór | trawa, ziemia | Wampir | Kościany smok |
+| Warsztat | trawa, trudny teren, ziemia | Krasnolud, Złoty golem, Balista | Smoczy golem, Katapulta |
 | Jaskinia | trudny teren, ziemia, wulkany, podziemia | Troglodyta, Cyklop, Jadowity pomiot, Czarny smok | Obserwator, Gargantuan, Hydra, Demosmok |
 | Lepianka | ziemia, trawa, pustynia | Centaur, Ork, Berserker | Minotaur, Ogrzy mag, Behemot |
 | Kościane leże | wulkany, ziemia, podziemia | Szkielet, Troll | Kościany smok, Dziki zębacz |
 | Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Meduza, Gobliński rycerz | Naga, Czempion |
 | Świątynia słońca | pustynia, trudny teren | Mnich, Krzyżowiec, Nomad | Anioł, Mroczny czempion, Mumia |
-| Wieża maga | każdy teren | Mag, Dżinn | Zła czarownica, Żywiołak powietrza |
+| Wieża maga | każdy teren | Mag, Dżinn | Zła czarownica, Ifrit |
 | Dom na wodzie | morze | Pirat, Żywiołak wody | Syrena, Potwór morski |
 
 ## Rodzaje misji
@@ -96,16 +96,16 @@ Przebieg jest zawsze taki sam:
 |---|---|---|
 | Istoty | 1 na 8 | lepsze istoty z tej samej pary, tabele niżej |
 | Artefakt | 1 na 8 | pomniejszy, przy strażnikach wartych ponad 2000 doświadczenia główny, a ponad 8000 relikt |
-| Złoto | 1 na 8 | 5000–30000 |
-| Surowce | 1 na 8 | jeden rodzaj o wartości takiej jak złoto, 10–100 sztuk |
-| Doświadczenie | 1 na 8 | 2000–25000, mniej więcej tyle, ile są warci strażnicy |
+| Złoto | 1 na 8 | 5000–40000 |
+| Surowce | 1 na 8 | jeden rodzaj o wartości takiej jak złoto, 10–135 sztuk |
+| Doświadczenie | 1 na 8 | 2000–25000, mniej więcej tyle, ile są warci strażnicy, a co najmniej 2000, 3000, 4000 albo 6000 zależnie od wielkości |
 | Awans bohatera | 1 na 8 | jak wyżej; armia bez bohatera dostaje 3000 złota |
 | Atak lub obrona | 1 na 8 | jak wyżej; armia bez bohatera dostaje 3000 złota |
 | Punkty magii | 1 na 8 | jak wyżej; armia bez bohatera dostaje 3000 złota |
 
 ### Wielkość misji
 
-Są cztery wielkości z szansą 40%, 30%, 20% i 10%. Siła istoty to pierwiastek z
+Są cztery wielkości z szansą 30%, 30%, 30% i 10%, jak w skarbcach istot w Heroes III. Największa jest zwykle trzy razy większa od najmniejszej, tak samo nagroda. Siła istoty to pierwiastek z
 *średnie obrażenia × atak × życie × obrona*, a strzelcy liczą się o 20% mocniej
 (dziki zębacz nie strzela, choć tabela gry daje mu strzały).
 Czarującym liczy się co najmniej tyle, ile wojownikom dającym tyle samo doświadczenia. Zdolności
@@ -113,12 +113,12 @@ specjalne, takie jak podwójny cios, nie są wliczone.
 
 - Chata ma od jednej do czterech par: tyle, ilu strażników do niej pasuje. Nagrody **pogrubione** w tabelach to
   istoty, których nie ma w żadnym zamku. Gdy w chacie są różne, para z istotą z zamku wypada trzy razy rzadziej.
-- **Każda istota jest tylko w jednej parze**, jako strażnik albo jako więzień, a każda para tylko w jednej chacie.
+- Istota może być w kilku parach, jeśli to pasuje: dżinn pilnuje ifritów, a ifrit dżinnów. Każda para jest tylko w jednej chacie.
 - Strażnicy i więźniowie mają widoczną wspólną cechę, podaną w tabelach. Frakcja nie ma znaczenia.
 - Strażnicy są tego samego poziomu co więźniowie albo niższego, najwyżej o trzy, i wtedy jest ich dużo więcej.
 - Strażnicy są razem co najmniej cztery razy silniejsi od nagrody, a przy różnicy
   dwóch poziomów trzy razy, trzech poziomów dwa razy.
-- Przy innej sile potworów strażników jest od 0,85 do 1,6 raza tyle; nagroda w istotach się nie zmienia.
+- Poziom trudności zmienia liczbę strażników od 0,7 do 2 razy; nagroda w istotach się nie zmienia. Przy „Według gry” liczby są takie jak w tabelach.
 - **Bandyci pilnujący chłopów** nie pojawią się, jeśli na mapie stoi już siedlisko chłopów.
   Losowe siedlisko im nie przeszkadza, bo nie wiadomo, kto w nim będzie.
 
@@ -135,128 +135,135 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Wilk | Biały tygrys | drapieżniki ze śniegów | 145 → 6, 218 → 9, 290 → 12, 362 → 15 | 2000–4000 | 5000–10000 |
-| Lodowy demon | Diabeł | demony: lodowy i ognisty | 29 → 2, 43 → 3, 57 → 4, 71 → 5 | 4600–11100 | 11500–28000 |
+| Wilk | Biały tygrys | drapieżniki ze śniegów | 145 → 6, 218 → 9, 290 → 12, 435 → 18 | 2000–6000 | 5000–15000 |
+| Lodowy demon | Diabeł | demony: lodowy i ognisty | 29 → 2, 43 → 3, 57 → 4, 85 → 6 | 4600–13300 | 11500–33500 |
 
 #### Wielki grzyb
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Leprekaun | Złoty golem | nie odchodzą od swojego złota | 210 → 6, 315 → 9, 420 → 12, 525 → 15 | 2000–3700 | 5000–9000 |
-| Rusałka | Czarodziejski smok | baśniowe istoty ze skrzydłami motyla | 204 → 1, 408 → 2, 611 → 3, 815 → 4 | 2000–5700 | 5000–14500 |
-| Satyr | Jednorożec | mieszkańcy zaczarowanego lasu | 78 → 6, 117 → 9, 156 → 12, 195 → 15 | 3000–7600 | 7500–19000 |
-| Osetnica | **Modliszka** | roślina i owad | 37 → 2, 55 → 3, 73 → 4, 91 → 5 | 3900–9600 | 9500–24000 |
+| Leprekaun | Złoty golem | nie odchodzą od swojego złota | 210 → 6, 315 → 9, 420 → 12, 629 → 18 | 2000–6000 | 5000–15000 |
+| Rusałka | Czarodziejski smok | baśniowe istoty ze skrzydłami motyla | 204 → 1, 408 → 2, 611 → 3, 815 → 4 | 2000–6000 | 5000–15000 |
+| Satyr | Jednorożec | mieszkańcy zaczarowanego lasu | 78 → 6, 117 → 9, 156 → 12, 233 → 18 | 3000–9100 | 7500–22500 |
+| Osetnica | **Modliszka** | roślina i owad | 37 → 2, 55 → 3, 73 → 4, 109 → 6 | 3900–11400 | 9500–28500 |
 
 #### Skalna pustelnia
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Gargulec | **Żywiołak ziemi** | istoty z kamienia | 70 → 6, 105 → 9, 140 → 12, 174 → 15 | 2700–6600 | 6500–16500 |
-| Harpia | Gryf | skrzydlate, z gniazd na skałach | 81 → 4, 121 → 6, 161 → 8, 201 → 10 | 3200–7800 | 8000–19500 |
-| Ptak gromu | Feniks | wielkie ptaki: burzy i ognia | 13 → 2, 19 → 3, 25 → 4, 31 → 5 | 5300–12600 | 13000–30000 |
+| Gargulec | **Żywiołak ziemi** | istoty z kamienia | 70 → 6, 105 → 9, 140 → 12, 209 → 18 | 2700–7900 | 6500–20000 |
+| Harpia | Gryf | skrzydlate, z gniazd na skałach | 81 → 4, 121 → 6, 161 → 8, 241 → 12 | 3200–9400 | 8000–23500 |
+| Ptak gromu | Feniks | wielkie ptaki: burzy i ognia | 13 → 2, 19 → 3, 25 → 4, 37 → 6 | 5300–15000 | 13000–37500 |
+| Żywiołak ziemi | **Żywiołak powietrza** | żywiołaki: ziemi i powietrza | 16 → 6, 23 → 9, 31 → 12, 46 → 18 | 2000–6000 | 5000–15000 |
 
 #### Obsydianowa skała
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Chochlik | Cerber | piekielna służba | 130 → 6, 195 → 9, 260 → 12, 325 → 15 | 2000 | 5000 |
-| Ifrit | **Żywiołak ognia** | istoty z ognia | 14 → 6, 21 → 9, 28 → 12, 34 → 15 | 2300–5500 | 5500–13500 |
+| Chochlik | Cerber | piekielna służba | 130 → 6, 195 → 9, 260 → 12, 390 → 18 | 2000–6000 | 5000–15000 |
+| Cerber | Zmora | piekielne bestie | 90 → 4, 135 → 6, 180 → 8, 269 → 12 | 4000–11800 | 10000–29500 |
+| Ifrit | Dżinn | duchy: ognia i powietrza | 17 → 6, 26 → 9, 34 → 12, 51 → 18 | 2700–8200 | 7000–20500 |
+| Ifrit | **Żywiołak ognia** | istoty z ognia | 14 → 6, 21 → 9, 28 → 12, 41 → 18 | 2300–6600 | 5500–16500 |
 
 #### Gospodarstwo
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Bandyta | **Chłop** | napadli na gospodarstwo i okradają chłopów | 232 → 72, 348 → 108, 464 → 144, 580 → 180 | 2000–3500 | 5000–8500 |
-| Niziołek | Tytan | to Zabójcy olbrzymów: zadają większe obrażenia istotom 4 poziomu | 174 → 1, 348 → 2, 521 → 3, 695 → 4 | 2000–4900 | 5000–12000 |
+| Bandyta | **Chłop** | napadli na gospodarstwo i okradają chłopów | 232 → 72, 348 → 108, 464 → 144, 696 → 216 | 2000–6000 | 5000–15000 |
+| Niziołek | Tytan | to Zabójcy olbrzymów: zadają większe obrażenia istotom 4 poziomu | 174 → 1, 348 → 2, 521 → 3, 695 → 4 | 2000–6000 | 5000–15000 |
 
 #### Leśniczówka
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Kusznik | Elf | strzelcy | 62 → 6, 92 → 9, 123 → 12, 154 → 15 | 2000 | 5000 |
+| Kusznik | Elf | strzelcy | 62 → 6, 92 → 9, 123 → 12, 184 → 18 | 2000–6000 | 5000–15000 |
+| Kusznik | Balista | kusza mała i wielka | 97 → 6, 146 → 9, 194 → 12, 291 → 18 | 2000–6000 | 5000–15000 |
 
 #### Chałupa
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Giermek | Pikinier | żołnierze piechoty | 121 → 8, 182 → 12, 242 → 16, 303 → 20 | 2000–2100 | 5000–5500 |
+| Giermek | Pikinier | żołnierze piechoty | 121 → 8, 182 → 12, 242 → 16, 363 → 24 | 2000–6000 | 5000–15000 |
+| Pikinier | Krzyżowiec | piechurzy: lekki i ciężkozbrojny | 84 → 6, 126 → 9, 168 → 12, 251 → 18 | 2900–8800 | 7500–22000 |
 
 #### Rudera
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Zombie | Duch | umarli bez spokoju | 43 → 8, 64 → 12, 85 → 16, 107 → 20 | 2000 | 5000 |
+| Zombie | Duch | umarli bez spokoju | 43 → 8, 64 → 12, 85 → 16, 128 → 24 | 2000–6000 | 5000–15000 |
+| Duch | Wampir | umarli, którzy straszą w starych domach | 80 → 2, 120 → 3, 160 → 4, 240 → 6 | 2600–7900 | 6500–20000 |
 
 #### Dwór
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Wampir | Zmora | postrachy nocy | 16 → 4, 24 → 6, 32 → 8, 39 → 10 | 3300–8000 | 8000–20000 |
+| Wampir | Kościany smok | najsilniejsi umarli | 30 → 2, 44 → 3, 59 → 4, 88 → 6 | 6200–18000 | 15500–40000 |
 
 #### Warsztat
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Krasnolud | Smoczy golem | kowale i golem, którego wykuli | 113 → 1, 226 → 2, 339 → 3, 452 → 4 | 2000–3600 | 5000–9000 |
-| Balista | **Katapulta** | machiny oblężnicze | 62 → 2, 93 → 3, 123 → 4, 154 → 5 | 2700–6800 | 7000–17000 |
+| Krasnolud | Smoczy golem | kowale i golem, którego wykuli | 113 → 1, 226 → 2, 339 → 3, 452 → 4 | 2000–6000 | 5000–15000 |
+| Złoty golem | Smoczy golem | golemy | 58 → 2, 86 → 3, 115 → 4, 172 → 6 | 3200–9600 | 8000–24000 |
+| Balista | **Katapulta** | machiny oblężnicze | 62 → 2, 93 → 3, 123 → 4, 185 → 6 | 2700–8100 | 7000–20500 |
 
 #### Jaskinia
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Troglodyta | **Obserwator** | żyją pod ziemią | 87 → 6, 130 → 9, 173 → 12, 217 → 15 | 2000 | 5000 |
-| Cyklop | **Gargantuan** | olbrzymy | 26 → 2, 39 → 3, 52 → 4, 64 → 5 | 5300–13000 | 13000–30000 |
-| Jadowity pomiot | Hydra | jadowite gady | 17 → 2, 26 → 3, 34 → 4, 42 → 5 | 3400–8400 | 8500–21000 |
-| Czarny smok | **Demosmok** | smoki | 8 → 1, 16 → 2, 23 → 3, 31 → 4 | 9900–25000 | 24500–30000 |
+| Troglodyta | **Obserwator** | żyją pod ziemią | 87 → 6, 130 → 9, 173 → 12, 260 → 18 | 2000–6000 | 5000–15000 |
+| Cyklop | **Gargantuan** | olbrzymy | 26 → 2, 39 → 3, 52 → 4, 77 → 6 | 5300–15600 | 13000–39000 |
+| Jadowity pomiot | Hydra | jadowite gady | 17 → 2, 26 → 3, 34 → 4, 51 → 6 | 3400–10300 | 8500–25500 |
+| Czarny smok | **Demosmok** | smoki | 8 → 1, 16 → 2, 23 → 3, 31 → 4 | 9900–25000 | 24500–40000 |
 
 #### Lepianka
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Centaur | Minotaur | półludzie, półzwierzęta | 59 → 6, 88 → 9, 117 → 12, 147 → 15 | 2000–2600 | 5000–6500 |
-| Ork | Ogrzy mag | orkowie i ogry | 125 → 4, 187 → 6, 249 → 8, 311 → 10 | 2000–3100 | 5000–8000 |
-| Berserker | Behemot | dzicy wojownicy i ich bestia | 136 → 1, 271 → 2, 407 → 3, 542 → 4 | 2000–4300 | 5000–11000 |
+| Centaur | Minotaur | półludzie, półzwierzęta | 59 → 6, 88 → 9, 117 → 12, 176 → 18 | 2000–6000 | 5000–15000 |
+| Ork | Ogrzy mag | orkowie i ogry | 125 → 4, 187 → 6, 249 → 8, 373 → 12 | 2000–6000 | 5000–15000 |
+| Berserker | Behemot | dzicy wojownicy i ich bestia | 136 → 1, 271 → 2, 407 → 3, 542 → 4 | 2000–6000 | 5000–15000 |
 
 #### Kościane leże
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Szkielet | Kościany smok | ożywione kości | 178 → 1, 356 → 2, 533 → 3, 711 → 4 | 2000–4300 | 5000–10500 |
-| Troll | **Dziki zębacz** | żarłoczne bestie | 92 → 2, 138 → 3, 184 → 4, 230 → 5 | 5000–12400 | 12500–30000 |
+| Szkielet | Kościany smok | ożywione kości | 178 → 1, 356 → 2, 533 → 3, 711 → 4 | 2000–6000 | 5000–15000 |
+| Troll | **Dziki zębacz** | żarłoczne bestie | 92 → 2, 138 → 3, 184 → 4, 276 → 6 | 5000–14900 | 12500–37500 |
 
 #### Mroczna świątynia
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Meduza | Naga | kobiety-węże | 64 → 4, 95 → 6, 127 → 8, 159 → 10 | 3300–8300 | 8500–20500 |
-| Gobliński rycerz | Czempion | konni rycerze: zły i dobry | 23 → 4, 34 → 6, 45 → 8, 56 → 10 | 3600–8800 | 9000–22000 |
+| Meduza | Naga | kobiety-węże | 64 → 4, 95 → 6, 127 → 8, 190 → 12 | 3300–9900 | 8500–24500 |
+| Gobliński rycerz | Czempion | konni rycerze: zły i dobry | 23 → 4, 34 → 6, 45 → 8, 68 → 12 | 3600–10700 | 9000–26500 |
 
 #### Świątynia słońca
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Mnich | Anioł | słudzy nieba | 43 → 2, 64 → 3, 86 → 4, 107 → 5 | 4600–11400 | 11500–28500 |
-| Krzyżowiec | **Mroczny czempion** | rycerze: światła i ciemności | 66 → 2, 99 → 3, 131 → 4, 164 → 5 | 8200–20300 | 20500–30000 |
-| Nomad | **Mumia** | ludzie pustyni i ich grobowce | 27 → 8, 40 → 12, 53 → 16, 66 → 20 | 2000–3400 | 5000–8500 |
+| Mnich | Anioł | słudzy nieba | 43 → 2, 64 → 3, 86 → 4, 128 → 6 | 4600–13700 | 11500–34000 |
+| Krzyżowiec | **Mroczny czempion** | rycerze: światła i ciemności | 66 → 2, 99 → 3, 131 → 4, 197 → 6 | 8200–24400 | 20500–40000 |
+| Nomad | **Mumia** | ludzie pustyni i ich grobowce | 27 → 8, 40 → 12, 53 → 16, 79 → 24 | 2000–6000 | 5000–15000 |
 
 #### Wieża maga
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Mag | **Zła czarownica** | czarodzieje | 113 → 2, 169 → 3, 225 → 4, 281 → 5 | 4300–10700 | 10500–26500 |
-| Dżinn | **Żywiołak powietrza** | duchy powietrza | 12 → 6, 18 → 9, 24 → 12, 30 → 15 | 2000–3200 | 5000–8000 |
+| Mag | **Zła czarownica** | czarodzieje | 113 → 2, 169 → 3, 225 → 4, 337 → 6 | 4300–12800 | 10500–32000 |
+| Dżinn | Ifrit | duchy: powietrza i ognia | 23 → 4, 35 → 6, 46 → 8, 69 → 12 | 2400–7200 | 6000–18000 |
 
 #### Dom na wodzie
 
 | Strażnicy | Nagroda | Co ich łączy | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Pirat | **Syrena** | złowili syreny na morzu | 183 → 8, 274 → 12, 365 → 16, 456 → 20 | 2000–3200 | 5000–8000 |
-| Żywiołak wody | **Potwór morski** | mieszkańcy głębin | 83 → 2, 125 → 3, 166 → 4, 208 → 5 | 6100–15200 | 15000–30000 |
+| Pirat | **Syrena** | złowili syreny na morzu | 183 → 8, 274 → 12, 365 → 16, 547 → 24 | 2000–6000 | 5000–15000 |
+| Żywiołak wody | **Potwór morski** | mieszkańcy głębin | 83 → 2, 125 → 3, 166 → 4, 249 → 6 | 6100–18200 | 15000–40000 |
 
 ## Usługa: najem istot
 
 Połowa chat z usługą (w jaskini 75%) sprzedaje grupę istot. Można odmówić. *„Gryf (4) za 3850 sztuk złota. Nająć?”*
-Nająć można tylko **istoty podane w tabeli niżej**. Istoty będące nagrodą trzeba zdobyć w walce albo
+Nająć można tylko **istoty podane w tabeli niżej**. Istoty będące nagrodą w tej samej chacie trzeba zdobyć w walce albo
 dostać za misję. Dzięki temu najem i walka dają co innego, a nagroda z walki pozostaje rzadka.
 Grupa to dokładnie tygodniowy przyrost z gry, a następna przychodzi 7 dni po zakupie (czarny smok 8 dni),
 więc nie da się nająć więcej istot, niż przybywa w zwykłym siedlisku.
@@ -287,6 +294,7 @@ Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Nomad | 6 | 1000–1175 sztuk złota | 7 dni | Świątynia słońca |
 | Satyr | 8 | 1500–1775 sztuk złota | 7 dni | Wielki grzyb |
 | Troll | 6 | 1525–1800 sztuk złota | 7 dni | Kościane leże |
+| Złoty golem | 6 | 1575–1875 sztuk złota | 7 dni | Warsztat |
 | Bandyta | 26 | 575–675 sztuk złota | 7 dni | Gospodarstwo |
 | Berserker | 19 | 425–500 sztuk złota | 7 dni | Lepianka |
 | Centaur | 9 | 400–475 sztuk złota | 7 dni | Lepianka |
@@ -319,7 +327,7 @@ Do sklepów i nagród nie trafiają zwoje z zaklęciami ani Graal.
 
 ## Usługa: szkolenie
 
-Co czwarta chata z usługą szkoli bohatera za złoto. Można odmówić, a następne szkolenie jest 7 dni po poprzednim.
+Co czwarta chata z usługą szkoli bohatera za złoto. Można odmówić i wrócić później. Szkolenie odbywa się **tylko raz**, a potem chata jest pusta, żeby bohater nie rósł bez końca.
 Każda cena ma szansę 1/3:
 
 | Złoto | Doświadczenie |

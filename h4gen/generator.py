@@ -113,6 +113,8 @@ ARTIFACT_VALUE = {"item": 0.6, "treasure": 1.0, "minor": 1.3, "major": 1.8, "rel
 CREATURE_GROWTH = {1: 12, 2: 6, 3: 3, 4: 1.2}
 # (measured against the guards of the maps that come with the game)
 GUARD_WEEKS = {1: 4.0, 2: 4.0, 3: 3.5, 4: 4.2}
+# The largest guard is twice the smallest, as for most creatures of Heroes III.
+GUARD_SPREAD = (0.67, 1.33)
 DWELLING_NAME_FIX = {"saytr": "satyr", "devil": "archdevil", "angel": "archangel"}
 
 VISITABLE_TYPES = (
@@ -502,25 +504,36 @@ class Builder:
             if not spots:
                 return False
             x, y = min(spots, key=lambda c: (w.tile_distance(c, (x, y)), c))
-        weeks = GUARD_WEEKS[lvl] * value
-        if self.rng.random() < 0.14:
+        # The original maps leave the number to the game nearly always (0).
+        blank = self.rc.game_counts
+        weeks = GUARD_WEEKS[lvl] * value * self.rc.monster_strength
+        if blank and value >= 1.8:
+            # Then only more stacks can stand for a better thing to guard.
+            faction = self.rng.choice(list(CREATURES_BY_FACTION_LEVEL.values()))
+            kinds = [k for k in faction[lvl - 1] if k not in extras.SEA_CREATURES]
+            stacks = [(kinds[i % len(kinds)], 0) for i in range(min(3, round(value)))]
+            self.occ.put_raw(make_army_object(x, y, lv, 6, stacks), "__army__", "monster",
+                             x, y, lv, blocking=False, keep=True)
+        elif self.rng.random() < 0.14:
             # Now and then a certain creature instead of a random one.
             kinds = extras.creatures_of_level(lvl)
             if value < 2.0:
                 kinds = [k for k in kinds if CREATURE_NAMES[k] != "mega dragon"]
             kind = self.rng.choice(kinds)
-            count = extras.even_count(self, kind, CREATURE_GROWTH[lvl] * weeks * self.rng.uniform(0.8, 1.2))
+            count = 0 if blank else extras.even_count(
+                self, kind, CREATURE_GROWTH[lvl] * weeks * self.rng.uniform(*GUARD_SPREAD))
             self.occ.put_raw(make_army_object(x, y, lv, 6, [(kind, count)]), "__army__", "monster",
                              x, y, lv, blocking=False, keep=True)
-        elif lvl <= 2 and value <= 1.0 and self.any_monster and self.rng.random() < 0.15:
+        elif blank and lvl <= 2 and value <= 1.0 and self.any_monster and self.rng.random() < 0.15:
             # Now and then a plain "Random Monster" of any level, with the
             # game's own army size.
-            raw = struct.pack("<iii", x, y, lv) + self.any_monster.raw[12:]
+            raw = struct.pack("<iii", x, y, lv) + random_monster_raw(
+                self.any_monster, count=(0, 0))[12:]
             self.occ.put_raw(raw, "random_random_monster", self.any_monster.model, x, y, lv,
                              blocking=False, keep=True)
         else:
-            lo = max(1, round(CREATURE_GROWTH[lvl] * weeks * 0.8))
-            hi = max(lo, round(CREATURE_GROWTH[lvl] * weeks * 1.2))
+            lo, hi = (0, 0) if blank else (
+                max(1, round(CREATURE_GROWTH[lvl] * weeks * part)) for part in GUARD_SPREAD)
             raw = struct.pack("<iii", x, y, lv) + random_monster_raw(tmpl, count=(lo, hi))[12:]
             self.occ.put_raw(raw, "random_monster", tmpl.model, x, y, lv,
                              blocking=False, keep=True)
@@ -1719,7 +1732,7 @@ def _fortify(b: Builder, passages, zones) -> None:
             stacks.append((kind, extras.even_count(b, kind, CREATURE_GROWTH[lvl] * weeks)))
         # Some garrisons of the original maps leave the numbers blank (0):
         # the game then draws them when the map starts.
-        if rng.random() < 0.35:
+        if b.rc.game_counts or rng.random() < 0.35:
             stacks = [(kind, 0) for kind, _ in stacks]
         if colour:
             tent_zone = _tent_zone(b, ps, zones)

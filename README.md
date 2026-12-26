@@ -82,9 +82,11 @@ informacji*, a potem *Uruchom mimo to*.
 - Water: random, none, normal or islands, with an optional amount of water in percent
   (empty = random). Islands give every player an island; shipyards are added
   only where a player's towns cannot build one themselves.
-- Difficulty: automatic or explicit (Easy … Impossible).
-- Balanced or object-heavy "fun" mode, readable monster-strength scale
-  (weak/normal/strong/very strong or random), decoration density, mines,
+- Difficulty, which is also the strength of the monsters: by the game (the default,
+  as on the original maps: the game draws the size of every guard when the map is
+  started, by the level the players choose), one of the five helmets (x0.7, 1, 1.3,
+  1.6 and 2, written into the map) or a random one of them.
+- Balanced or object-heavy "fun" mode, decoration density, mines,
   resource piles, treasures, artifacts, creature banks/dwellings and one-time
   events. Mines always start neutral and guarded: players capture them. Everybody has a
   sawmill, ore pit, gold mine and rare mine about as near home as the others,

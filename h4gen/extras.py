@@ -374,7 +374,7 @@ def sea_army(b, cell, level: int = 1) -> None:
     # As strong as 8, 22 or 42 mermaids, whoever they are.
     stats = creature_stats(b)
     size = {1: 8, 2: 22, 3: 42}[level] * stats["mermaid"]["power"] / stats[name]["power"]
-    count = max(1, round(size * b.rc.monster_strength * rng.uniform(0.8, 1.2)))
+    count = 0 if b.rc.game_counts else max(1, round(size * b.rc.monster_strength * rng.uniform(0.67, 1.33)))
     raw = make_army_object(cell[0], cell[1], 0, NEUTRAL, [(kind, count)], boat=boat_for([kind]))
     b.occ.put_raw(raw, "__army__", "sea monsters", cell[0], cell[1], 0, blocking=False, keep=True)
     b.guard_spots.append((cell[0], cell[1], 0))
@@ -686,7 +686,7 @@ def _hire_hut(b, tmpl, creature: str) -> bytes:
                             dwelling_visit(f"H4GenHire{b.var_index}", kind, count, price, texts, days))
 
 
-# ``(gold, experience)`` of a week's training.
+# ``(gold, experience)`` of a training.
 TRAINING = ((3000, 2000), (4500, 3000), (6000, 4000))
 
 
