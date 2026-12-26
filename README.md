@@ -261,8 +261,8 @@ into the game's `maps` folder to play.
 
 ### Maps by OpenCode
 
-All players of these maps start alike: the same town buildings, equal armies for
-human players, no artifacts on the first heroes and similar loot near home.
+All players of these maps start alike: the same town buildings, the game's default
+army for every hero, no artifacts on the first heroes and similar loot near home.
 
 `maps\OpenCode` holds 14 maps made by another agent (OpenCode), checked and
 touched up with the same rules as the maps above: artifacts are guarded by
