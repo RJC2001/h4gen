@@ -18,9 +18,20 @@ from __future__ import annotations
 import random
 from collections import Counter, defaultdict
 
+from .terrain import TRANSITION_INDEX, _mask_ids
+
 # Neighbour order used for the 8-bit patterns (storage-grid offsets).
 NEIGHBOURS = ((-1, -1), (-1, 0), (-1, 1), (0, 1),
               (1, 1), (1, 0), (1, -1), (0, -1))
+
+
+MASK_CODE = {index: code for code, index in TRANSITION_INDEX.items()}
+# A mask is four corners, north 1, west 10, south 100 and east 1000, each
+# covered from the edge before it (1), after it (2) or both (3).  So an edge
+# has two halves; here for the neighbours across two of them, as the tile
+# itself has the half and as the neighbour does.
+HALVES = {(-1, 0): (((1, 2), (10, 1)), ((1000, 1), (100, 2))),
+          (0, -1): (((10, 2), (100, 1)), ((1, 1), (1000, 2)))}
 
 
 def _ks(k) -> str:
@@ -147,6 +158,51 @@ class PatternTable:
             for mask in self.masks(base, cover, bits):
                 out.append((cover, mask, self.mask_set(base, cover, rng)))
         return out
+
+
+def soften(table: PatternTable, ground: dict, tiles: dict) -> None:
+    """Blend every half of an edge between two grounds that is still hard.
+
+    The original maps have none; the learned patterns leave some where three
+    grounds meet.  ``ground`` is cell -> terrain key, ``tiles`` cell -> tile
+    with its transitions as ``(terrain, variant, mask, mask set)``.
+    """
+    def covered(c, place, digit) -> bool:
+        return any(MASK_CODE.get(mask, 0) // place % 10 in (digit, 3)
+                   for *_, mask, _set in tiles[c]["transitions"])
+
+    for c, key in ground.items():
+        for step, halves in HALVES.items():
+            n = (c[0] + step[0], c[1] + step[1])
+            other = ground.get(n)
+            if other is None or other == key:
+                continue
+            for mine, theirs in halves:
+                if covered(c, *mine) or covered(n, *theirs):
+                    continue
+                if table._covers(key, other):
+                    _add_half(table, tiles[c], c, key, other, *mine)
+                else:
+                    _add_half(table, tiles[n], n, other, key, *theirs)
+
+
+def _add_half(table, tile, c, base, cover, place: int, digit: int) -> None:
+    corners = Counter()
+    rest, sets = [], []
+    for t in tile["transitions"]:
+        if t[:2] != cover:
+            rest.append(t)
+            continue
+        sets.append(t[3])
+        for p in (1, 10, 100, 1000):
+            d = MASK_CODE.get(t[2], 0) // p % 10
+            corners[p] = d if not corners[p] or corners[p] == 4 else corners[p] | d % 4
+    corners[place] = digit if corners[place] in (0, 4) else corners[place] | digit
+    code = sum(p * d for p, d in corners.items())
+    mask_set = sets[0] if sets else table.mask_set(base, cover, random.Random(c[0] * 7919 + c[1]))
+    rest += [(*cover, mask, mask_set) for mask in _mask_ids(code)]
+    rest.sort(key=lambda t: (table.rank.get(_ks(t[:2]), 0.5), _ks(t[:2])))
+    tile["transitions"] = rest
 
 
 class RockTable:

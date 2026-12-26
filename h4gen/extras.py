@@ -304,7 +304,7 @@ def water_outposts(b, zones, limit: int = 2) -> int:
                 continue
             outer = body - bay - set(run)
             colours = free_colours(b)
-            quest = b.rc.events and rng.random() < 0.35
+            quest = b.rc.quest_gates and rng.random() < 0.35
             tent_zones = [z for z in zones if z.kind == "neutral" and z.cells and
                           (z.index not in shore or b.rc.water != "islands") and
                           (b.rc.water != "islands" or any(n in outer for c in z.cells
@@ -323,7 +323,7 @@ def water_outposts(b, zones, limit: int = 2) -> int:
                 b.guard(tent, 3)
                 b.key_colours.append(colour)
                 raw = None
-            elif b.rc.events and "miscellaneous.quest guard water" in guards:
+            elif b.rc.quest_gates and "miscellaneous.quest guard water" in guards:
                 tmpl = guards["miscellaneous.quest guard water"]
                 raw = make_quest_barrier(tmpl, *quest_task(b, None, guard=True))
             else:
@@ -399,12 +399,14 @@ def fill_sea(b, zones) -> None:
         pool = water.get(type_)
         return occ.place_in(rng.choice(pool), cells, 0, water=True, spacing=spacing) if pool else None
 
-    if size >= 500 and rng.random() < 0.7:
+    # A wide sea always has a pair of whirlpools, well apart.
+    for _ in range(8 if size >= 500 else 0):
         first, second = put("whirlpool"), put("whirlpool")
-        if first and (second is None or w.tile_distance((first.x, first.y), (second.x, second.y)) < 12):
-            b.remove(first)
-            if second:
-                b.remove(second)
+        if first and second and w.tile_distance((first.x, first.y), (second.x, second.y)) >= 12:
+            break
+        for p in (first, second):
+            if p:
+                b.remove(p)
     if size >= 300:
         for type_, chance in (("cartographer", 0.5), ("port", 0.35), ("creature_dwelling", 0.55)):
             if rng.random() < chance:
@@ -420,10 +422,11 @@ def fill_sea(b, zones) -> None:
         else:
             occ.place_in(bank, cells, 0, water=True)
     types = [t for t in SEA_TREASURE if t in water]
+    laid = Counter()
     for body in bodies:
         spots = sorted(body - b.closed_water)
         for _ in range(max(1, len(spots) // 450)):
-            p = occ.place_in(rng.choice(water[rng.choice(types)]), spots, 0, water=True)
+            p = occ.place_in(rng.choice(water[varied(rng, types, laid)]), spots, 0, water=True)
             if (p and p.access and p.type in ("treasure", "shipwreck_survivor")
                     and len(body) >= 150 and rng.random() < 0.4):
                 sea_army(b, p.access, rng.choice((1, 2, 2, 3)))
@@ -977,10 +980,14 @@ def finds(b, zones) -> None:
     neutral = [z for z in zones if z.cells and z.kind == "neutral"]
     if not neutral:
         return
-    for _ in range(rng.choice((0, 1, 1, 2)) * (2 if b.fun else 1)):
+    wanted = rng.choice((1, 1, 2)) * (2 if b.fun else 1)
+    for _ in range(wanted + 6):
+        if not wanted:
+            break
         spot = open_spot(b, rng.choice(neutral), guarded=True)
         if spot is None:
             continue
+        wanted -= 1
         name = f"H4Gen box {len(b.placed_events) + 1}"
         raw = make_pandora_box(spot[0], spot[1], 0, name)
         p = b.occ.put_raw(raw, "pandoras_box", PANDORA_MODEL, spot[0], spot[1], 0, keep=True)
@@ -1409,14 +1416,22 @@ SWIMMING = (
     (("duck", "duck02"), (1, 3, 7), (2, 4), 2, False),
     (("frog 01", "frog 02", "frog 03"), (3,), (1, 3), 2, False),
     (("crocodile",), (3, 6), (1, 2), 2, False),
-    (("shark",), (1, 2, 3, 4, 6, 7), (1, 3), 2, True),
+    (("shark",), (1, 2, 3, 4, 6, 7), (1, 2), 2, True),
     (("whale",), (1, 2, 3, 4, 5, 6, 7), (1, 1), 1, True),
 )
 
 
+def varied(rng, options, used: Counter, key=lambda o: o, weight=lambda o: 1):
+    """One of ``options``; a kind already used is ever less likely to come again."""
+    pick = rng.choices(options, [weight(o) / (1 + 2 * used[key(o)]) ** 2 for o in options])[0]
+    used[key(pick)] += 1
+    return pick
+
+
 def animals(b, density: float) -> int:
     """Animals where they live: fowl and pigs on meadows, frogs and crocodiles
-    in swamps, fish, ducks and whales in the water."""
+    in swamps, fish, ducks and whales in the water.  In the bay of the sea
+    arena two small groups of different kinds."""
     if density <= 0:
         return 0
     w, occ, rng = b.world, b.occ, b.rng
@@ -1459,21 +1474,24 @@ def animals(b, density: float) -> int:
     land = [c for c in w.cells if w.is_open(0, c) and c not in occ.used[0]]
     sea = [c for c in w.cells if w.is_water(0, c) and c not in occ.used[0]]
     scale = min(2.0, density / 0.05)
-    for _ in range(round(len(land) / 500 * scale)):
+    bay, seen = b.rc.arena_water, Counter()
+    for _ in range(round(len(land) / 500 * scale) if not bay else 0):
         c = rng.choice(land)
         fit = [a for a in ANIMALS if w.terrain[0][c][0] in a[1]]
         if fit:
-            names, ground, many, _w = rng.choices(fit, [a[3] for a in fit])[0]
+            names, ground, many, _w = varied(rng, fit, seen, lambda a: a[0], lambda a: a[3])
             made += group(c, names, ground, many, False)
-    for _ in range(round(len(sea) / 130 * scale)):
+    if bay:
+        sea = [c for c in sea if c not in occ.blocked[0] and c not in occ.decor[0]]
+    for _ in range(2 if bay else round(len(sea) / 130 * scale)):
         c = rng.choice(sea)
         near, close = shore(c), shore(c, 2)
         fit = [a for a in SWIMMING
                if (not near or near & set(a[1])) and (not close if a[4] else True)
                and (a[4] or near or a[0][0].startswith(("fish", "salmon")))]
         if fit:
-            names, ground, many, _w, _deep = rng.choices(fit, [a[3] for a in fit])[0]
-            made += group(c, names, ground, many, True)
+            names, ground, many, _w, _deep = varied(rng, fit, seen, lambda a: a[0], lambda a: a[3])
+            made += group(c, names, ground, (1, min(3, many[1])) if bay else many, True)
     return made
 
 

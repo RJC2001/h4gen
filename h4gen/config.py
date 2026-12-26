@@ -23,6 +23,11 @@ SIZES = {
     "large": 228,
     "extra_large": 304,
 }
+# Smaller than any map of the editor, but the game plays it well: the whole
+# arena fits on the screen.  The sea arena is a bay among rocks and
+# smaller still, so that no ship can flee.
+ARENA_SIZE = 38
+ARENA_SEA_SIZE = 24
 SIZE_LABELS = {
     "small": ("Small", "Mała"),
     "medium": ("Medium", "Średnia"),
@@ -235,7 +240,8 @@ class GenerationConfig:
     town_count: Any = 1                 # towns per player (int or "random")
     hero_level: Any = 1                 # 1-20 or "random" (1-6), the same for all
     generator_mode: str = "balanced"    # balanced / fun / random
-    events: Any = "yes"                 # yes / no / random
+    quest_gates: Any = "yes"            # gates, guards and sphinxes with a task: yes / no / random
+    pandora: Any = "yes"                # Pandora's boxes and hidden finds: yes / no / random
     mission_huts: Any = "yes"           # yes / no / random
     hut_kinds: list = field(default_factory=lambda: list(HUT_KINDS))
     hut_rewards: list = field(default_factory=lambda: list(HUT_REWARDS))
@@ -259,7 +265,8 @@ class GenerationConfig:
             self.map_mode = "classic"
         self.single_hero = tri(self.single_hero, "no")
         self.mission_huts = tri(self.mission_huts, "yes")
-        self.events = tri(self.events, "yes")
+        self.quest_gates = tri(self.quest_gates, "yes")
+        self.pandora = tri(self.pandora, "yes")
         self.blacksmith = tri(self.blacksmith, "yes")
 
     def to_dict(self) -> dict:
@@ -275,6 +282,9 @@ class GenerationConfig:
             data["hero_level"] = "random"      # settings saved by older versions
         if data.get("biome_mode") == "one" and data.get("biome", "random") != "random":
             data.setdefault("biomes", [data["biome"]])
+        if "events" in data:                       # one switch for both, once
+            data.setdefault("quest_gates", data["events"])
+            data.setdefault("pandora", data["events"])
         known = {f.name for f in fields(cls)}
         cfg = cls(**{k: v for k, v in data.items() if k in known})
         cfg.players = [PlayerConfig.from_dict(p) for p in raw_players]
@@ -300,7 +310,7 @@ class GenerationConfig:
             chosen = getattr(self, key)
             if not isinstance(chosen, (list, tuple)) or not chosen or set(chosen) - set(known):
                 errors.append(f"{key} must list some of: {', '.join(known)}")
-        for key in ("single_hero", "events", "blacksmith", "mission_huts"):
+        for key in ("single_hero", "quest_gates", "pandora", "blacksmith", "mission_huts"):
             value = tri(getattr(self, key))
             setattr(self, key, value)
             if value not in TRI_STATES:
@@ -399,7 +409,7 @@ class GenerationConfig:
                 errors.append(f"invalid arena hero: {p.arena_hero!r}")
             for ranks in (p.arena_skills or {}).values():
                 level = MAX_HERO_LEVEL if self.hero_level == "random" else int(self.hero_level)
-                if set(ranks) - set(SKILL_ORDER) or not fits(ranks) or sum(ranks.values()) > points(level):
+                if set(ranks) - set(SKILL_ORDER) or not fits(ranks) or sum(ranks.values()) > points(level, p.faction == "might"):
                     errors.append(f"skills no hero can have: {ranks!r}")
             if p.hero_class not in HERO_CLASS_CHOICES:
                 errors.append(f"invalid hero class for player: {p.hero_class!r}")
@@ -426,7 +436,8 @@ class ResolvedConfig:
     town_count: int
     single_hero: bool
     hero_level: int
-    events: bool
+    quest_gates: bool
+    pandora: bool
     mission_huts: bool
     hut_kinds: tuple
     hut_rewards: tuple
@@ -462,7 +473,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     # them on or off does not change the rest of the map's settings.
     dice = random.Random(seed ^ 0x3D5A7E11)
     rolled = {key: _roll(tri(getattr(cfg, key)), dice)
-              for key in ("single_hero", "events", "blacksmith")}
+              for key in ("single_hero", "quest_gates", "pandora", "blacksmith")}
     # Left to chance, some maps are all of one biome; most mix many of them.
     one_biome, biome = dice.random() < 0.25, dice.choice(BIOMES)
     chosen = list(dict.fromkeys(cfg.biomes)) or ([biome] if one_biome else [])
@@ -504,7 +515,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
             terrain = "water" if rng.random() < 0.35 else "land"
         arena_water = terrain == "water"
         arena_extra = resolve_extras(cfg.arena_extra, rng)
-        size = SIZES["small"]
+        size = ARENA_SEA_SIZE if arena_water else ARENA_SIZE
         levels = 1
         template_forced = "corners"
         water = "none"
@@ -715,7 +726,8 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         town_count=town_count,
         single_hero=single_hero,
         hero_level=hero_level,
-        events=rolled["events"],
+        quest_gates=rolled["quest_gates"],
+        pandora=rolled["pandora"],
         mission_huts=mission_huts,
         hut_kinds=tuple(k for k in HUT_KINDS if k in cfg.hut_kinds),
         hut_rewards=tuple(k for k in HUT_REWARDS if k in cfg.hut_rewards),

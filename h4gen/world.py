@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 from . import h4map
 from .layout import storage_to_visual, visual_anchors, visual_to_storage
-from .transitions import NEIGHBOURS
+from .transitions import NEIGHBOURS, soften
 
 WATER = (0, 0)
 DEEP_WATER = (0, 1)
@@ -219,6 +219,7 @@ class World:
             ter = self.terrain[lv]
             rock = self.rock[lv]
             road = self.road[lv]
+            placed = {}
             for x, (s, e) in enumerate(self.rows):
                 for y in range(s, e):
                     c = (x, y)
@@ -241,6 +242,8 @@ class World:
                         # own tile; without it the road is a row of diamonds.
                         tile["road_transitions"] = knowledge.roads.predict(rd, nbr, rng)
                     out.append(tile)
+                    placed[c] = tile
+            soften(knowledge.terrain, ter, placed)
         return out
 
 

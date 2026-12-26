@@ -107,9 +107,10 @@ SPELLS = {
 }
 
 
-def points(level: int) -> int:
-    """Ranks a hero of this level has."""
-    return START_RANKS + max(1, level) - 1
+def points(level: int, barbarian: bool = False) -> int:
+    """Ranks a hero of this level has; a barbarian has one more than others.
+    With fewer the game lets the hero rise a level in the first fight."""
+    return START_RANKS + barbarian + max(1, level) - 1
 
 
 def needs(skill: str, rank: int) -> dict[str, int]:
@@ -157,9 +158,9 @@ def lowered(ranks: dict[str, int], skill: str) -> dict[str, int]:
     return {s: rank for s, rank in out.items() if rank}
 
 
-def trimmed(ranks: dict[str, int], level: int) -> dict[str, int]:
+def trimmed(ranks: dict[str, int], level: int, barbarian: bool = False) -> dict[str, int]:
     """As much of ``ranks`` as a hero of this level can have."""
-    while sum(ranks.values()) > points(level):
+    while sum(ranks.values()) > points(level, barbarian):
         ranks = lowered(ranks, max(ranks, key=lambda s: (ranks[s], ORDER.index(s))))
     return ranks
 
@@ -188,7 +189,7 @@ def grow(cls: str, faction: str, level: int, rng: random.Random, ranks: dict | N
         rest = [s for s in rest if s not in ("scouting", "nobility")] or rest
         side = "combat" if "combat" in rest and rng.random() < 0.6 else rng.choice(rest)
     share = {main: 1, side: 6} if not chosen and main in ("scouting", "nobility") else {main: 6, side: 2}
-    while sum(ranks.values()) < points(level):
+    while sum(ranks.values()) < points(level, cls == "barbarian"):
         can = choices(ranks, groups)
         if not can:
             break

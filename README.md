@@ -51,7 +51,7 @@ informacji*, a potem *Uruchom mimo to*.
   thumbnails in the style of the game minimap that follow the chosen player
   and town counts.
 - Almost every setting is a three-state choice: off, on or random (heroes,
-  arsenals, biomes, quests and events, mission huts, factions, hero levels, teams,
+  arsenals, biomes, quest gates, Pandora's boxes, mission huts, factions, hero levels, teams,
   generator mode, decoration).
 - Biomes: left to chance (one or many), or any number of them picked by hand
   from all 23 land grounds of the map editor: both kinds of grass,
@@ -105,8 +105,9 @@ informacji*, a potem *Uruchom mimo to*.
   or walls and face along it, so nobody can walk round them.
 - Map modes: Classic (with an optional Single hero rule) and Arena. Arena is
   a 1v1 duel with nothing to explore, on land (a small island) or at sea
-  (open water from edge to edge, both heroes start on ships and there is no
-  shore to land on). The two heroes start close to each other, separated by
+  (a small bay closed in by rocks or ice, both heroes start on ships and there
+  is no shore to land on). The map is tiny, a few steps from hero to hero, and fits
+  on the screen. The two heroes start close to each other, separated by
   a barrier that is blown up on day 2, and the game is won as soon as the
   other player is eliminated.
   - Army: the hero and one creature of each level 1-4 take 5 of the 7 slots.
@@ -122,7 +123,8 @@ informacji*, a potem *Uruchom mimo to*.
     stack is equally strong whatever its creature and level.
   - Hero: of might or of magic, at any level. The game asks nothing about the
     skills of a hero created above level 1, so the app does: any of the nine
-    trees, whatever the faction. What is left the generator gives out. A spellcaster knows every spell of each school up to
+    trees, whatever the faction. A barbarian has one rank more than the others, as
+    in the game. What is left the generator gives out. A spellcaster knows every spell of each school up to
     the level of that school.
 - Mission huts near every player (one, or up to three on larger maps) and at
   most one at sea. Huts of one player never repeat a mission or a reward. What
@@ -140,7 +142,7 @@ informacji*, a potem *Uruchom mimo to*.
   battle, Pandora's boxes, map events, signs and obelisks. Linked objects
   (magi huts and eyes, ferries, whirlpools, teleporters, keymaster tents with
   their gates and guards) are placed together or not at all.
-- At sea: keyed border guards on chains, whirlpools, ferries, bridges where
+- At sea: keyed border guards on chains, a pair of whirlpools on every wide sea, sea life and plants of varied kinds, ferries, bridges where
   the way round is long, wrecks with the bow on the shore, lighthouses,
   cartographers, ports, sea treasure and armies on ships.
 - Zone-based layout: every player has a home zone, neutral zones in between

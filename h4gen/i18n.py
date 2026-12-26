@@ -96,8 +96,9 @@ STRINGS = {
         "player_count": "Liczba graczy",
         "human_count": "Liczba ludzi",
         "faction_mode": "Wybór frakcji w grze",
-        "faction_mode_hint": "Dotyczy graczy z losową frakcją. Tak: wybierasz ją lub losujesz przed startem gry. "
-                             "Nie: losuje ją generator i zapisuje w mapie.",
+        "faction_mode_hint": "Dotyczy graczy, którym zostawiasz losową frakcję.\n"
+                             "Tak: gra pyta o frakcję przed startem, możesz ją wybrać albo zostawić los.\n"
+                             "Nie: generator losuje od razu i w grze już jej nie zmienisz.",
         "towns_per_player": "Miast na gracza",
         "hero_level": "Poziom startowy bohaterów",
         "team_mode": "Tryb gry",
@@ -128,7 +129,8 @@ STRINGS = {
         "deco_sparse": "Mało",
         "deco_normal": "Normalnie",
         "deco_dense": "Dużo",
-        "events": "Bramy misji, puszki Pandory",
+        "quest_gates": "Bramy misji",
+        "pandora": "Puszki Pandory",
         "missions_section": "Misje",
         "worker_gone": "Generowanie zostało przerwane. Spróbuj jeszcze raz.",
         "mission_huts": "Chaty misji",
@@ -300,8 +302,9 @@ STRINGS = {
         "player_count": "Player count",
         "human_count": "Human players",
         "faction_mode": "Pick faction in game",
-        "faction_mode_hint": "For players with a random faction. Yes: you pick or roll it before the game starts. "
-                             "No: the generator rolls it and the map keeps it.",
+        "faction_mode_hint": "For players whose faction you leave to chance.\n"
+                             "Yes: the game asks before the start; pick one or leave it random.\n"
+                             "No: the generator rolls it now and the game cannot change it.",
         "towns_per_player": "Towns per player",
         "hero_level": "Starting hero level",
         "team_mode": "Game mode",
@@ -332,7 +335,8 @@ STRINGS = {
         "deco_sparse": "Sparse",
         "deco_normal": "Normal",
         "deco_dense": "Dense",
-        "events": "Quest gates, Pandora boxes",
+        "quest_gates": "Quest gates",
+        "pandora": "Pandora's boxes",
         "missions_section": "Missions",
         "worker_gone": "Map making was interrupted. Please try again.",
         "mission_huts": "Mission huts",

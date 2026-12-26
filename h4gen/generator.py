@@ -599,7 +599,7 @@ class Builder:
             if p:
                 exclude.add(p.model)
                 self.guard(p, 1 if zone.richness <= 1 else 2)
-        if self.rc.events:
+        if self.rc.quest_gates:
             for _ in range(recipe.get("events", 0)):
                 if self.rng.random() < 0.5:
                     p = self.place(self.pick(EVENT_TYPES), zone, guarded=True)
@@ -838,7 +838,9 @@ class Builder:
                 pools.setdefault(key, []).append((t, shape, (n * len(shape.blocked)) ** 0.5))
         return pools
 
-    def decorate(self, density: float, water_border: bool = False) -> None:
+    def decorate(self, density: float, reef: set | None = None) -> None:
+        """Scenery.  With ``reef``, the cells round the sea arena, rocks or ice
+        fill it and make the barrier too."""
         w = self.world
         occ = self.occ
         rng = self.rng
@@ -848,11 +850,16 @@ class Builder:
         soft_water = [(t, self.k.shape(t.model), 1.0) for t in self.cat.of_type("decorative")
                       if is_water_model(t) and not self.k.shape(t.model).blocked]
 
+        icy = bool(reef) and rng.random() < 0.4
+
         def sea_pool(c, pool):
             """Ice drifts in cold seas, lilies grow in warm, still water."""
             zi = w.zone_of[0].get(c)
             biome = w.zones[zi].biome if zi is not None else ""
             cold, warm = biome == "snow", biome in ("grass", "swamp", "dirt")
+            if reef:
+                return [p for p in pool if ("rocks." in p[0].model.lower()) != icy
+                        and "lily pad" not in p[0].model.lower()]
             return [p for p in pool
                     if (cold or ".ice" not in p[0].model.lower())
                     and (warm or "lily pad" not in p[0].model.lower())]
@@ -912,16 +919,20 @@ class Builder:
             rng.shuffle(band)
             for c in band:
                 if c not in occ.blocked[lv]:
-                    if water_border and w.is_water(lv, c):
-                        try_at(lv, c, water_pool, water=True)
+                    if reef and w.is_water(lv, c):
+                        try_at(lv, c, sea_pool(c, water_pool), water=True)
                     else:
                         try_at(lv, c, pools.get(key_of(lv, c), []))
             for c in band:
                 if c not in occ.blocked[lv]:
-                    if water_border and w.is_water(lv, c):
-                        try_at(lv, c, water_pool, water=True, small=True)
+                    if reef and w.is_water(lv, c):
+                        try_at(lv, c, sea_pool(c, water_pool), water=True, small=True)
                     else:
                         try_at(lv, c, pools.get(key_of(lv, c), []), small=True)
+            for small in (False, True) if reef else ():
+                for c in rng.sample(sorted(reef), len(reef)):
+                    if c not in occ.blocked[0] and c not in occ.keep[0]:
+                        try_at(0, c, sea_pool(c, water_pool), water=True, small=small)
             free = [c for c in w.cells if w.is_open(lv, c) and c not in occ.used[lv]
                     and c not in occ.keep[lv] and c not in occ.blocked[lv]
                     and c not in w.border[lv]]
@@ -949,15 +960,31 @@ class Builder:
                                 break
                             placed += 1
             _drop_lonely(occ, w, lv)
-            if lv == 0 and water_pool:
+            seen = Counter()
+
+            def adrift(c, pool):
+                """Plants, rocks or ice of a kind the sea has little of so far."""
+                pool = sea_pool(c, pool) if not reef else [
+                    p for p in pool if not icy or "lily pad" not in p[0].model.lower()]
+                if not pool:
+                    return False
+                kind = extras.varied(rng, sorted({_family(p[0].model) for p in pool}), seen)
+                return try_at(0, c, [p for p in pool if _family(p[0].model) == kind], water=True)
+
+            if lv == 0 and reef:
+                bay = [c for c in w.cells if c not in reef and c not in w.border[0] and c not in occ.keep[0]
+                       and c not in occ.used[0] and c not in occ.blocked[0]]
+                for c in rng.sample(bay, min(len(bay), 1 if icy else 2)):
+                    adrift(c, soft_water)
+            elif lv == 0 and water_pool:
                 sea = [c for c in w.cells if w.is_water(0, c) and c not in occ.used[0]
                        and c not in occ.keep[0]]
                 for _ in range(len(sea) // 150):
                     c = rng.choice(sea)
-                    try_at(0, c, sea_pool(c, water_pool), water=True)
+                    adrift(c, water_pool)
                 for _ in range(len(sea) // 120 if density else 0):
                     c = rng.choice(sea)
-                    try_at(0, c, sea_pool(c, soft_water), water=True)
+                    adrift(c, soft_water)
 
 
 CHAIN_ONLY = ("walls.", "farms.")
@@ -1146,7 +1173,7 @@ def _generate(
         extras.magi(b, zones)
         extras.victory_flags(b, player_zone)
         extras.neutral_hero(b, zones)
-        if rc.events:
+        if rc.pandora:
             extras.finds(b, zones)
         if rc.water in ("normal", "islands") and rc.water_percent > 0:
             extras.fill_sea(b, zones)
@@ -1181,10 +1208,15 @@ def _generate(
         extras.fields(b, zones, density)
         if density:
             extras.columns(b, passages)
-    b.decorate(0.04 if rc.arena else density, water_border=rc.arena and rc.arena_water)
+    reef = _reef(w, rng) if rc.arena_water else None
+    if reef:
+        w.border[0] -= reef            # the barrier only crosses the bay
+    b.decorate(0.04 if rc.arena else density, reef=reef)
     _seal_diagonals(b, warnings)
     if not rc.arena:
         extras.animals(b, density)
+    elif rc.arena_water:
+        extras.animals(b, 0.05)       # none of the swimmers bars the way
     extras.ground_cover(b, 0.04 if rc.arena else density)
     if rc.arena:
         if rc.arena_water and not _heroes_apart(b):
@@ -1367,7 +1399,7 @@ def _border_guard(b: Builder, ps, zones) -> bool:
     # A guard opens only to its front and back, so it must face along the path.
     along_y = ps.along_x
     evil = w.terrain[0][(x, y)][0] in extras.EVIL_GROUND
-    if b.rc.events and rng.random() < 0.45:
+    if b.rc.quest_gates and rng.random() < 0.6:
         greys = extras.by_model(b, "quest_guard")
         name = ("miscellaneous.evil_quest_guard" + ("" if along_y else "_r") if evil
                 else "miscellaneous.quest guard" + ("" if along_y else " r"))
@@ -1522,7 +1554,7 @@ def _fortify(b: Builder, passages, zones) -> None:
         free = extras.free_colours(b)
         quest = False
         roll = rng.random()
-        if roll > 0.75 and b.rc.events and _tent_zone(b, ps, zones) is not None:
+        if roll > 0.6 and b.rc.quest_gates and _tent_zone(b, ps, zones) is not None:
             # A grey gate with a task instead of an army or a password.
             name = ("miscellaneous.evil_toll_gate" + ("" if along_y else "_r") if evil
                     else "miscellaneous.toll gate" + ("" if along_y else " r"))
@@ -2329,6 +2361,10 @@ def _obelisks(b: Builder, zones) -> None:
                       blocking=False, keep=True)
 
 
+# Radius of the sea arena's bay, as a share of the map.
+ARENA_BAY = 0.29
+
+
 def _arena_border(w: World, water: bool = False) -> None:
     """Arena: a single wall between the two home zones.
 
@@ -2346,6 +2382,18 @@ def _arena_border(w: World, water: bool = False) -> None:
             if n in w.cell_set and zo.get(n) != a and wall(c):
                 w.border[0].add(c)
                 w.border[0].add(n)
+
+
+def _reef(w: World, rng: random.Random) -> set:
+    """Sea arena: everything outside a small, uneven bay in the middle."""
+    turn = rng.uniform(0, 2 * math.pi)
+    out = set()
+    for c in w.cells:
+        u, v = w.visual[c][0] - 0.5, w.visual[c][1] - 0.5
+        a = math.atan2(v, u)
+        if math.hypot(u, v) > ARENA_BAY + 0.025 * math.sin(3 * a + turn) + 0.015 * math.sin(5 * a - turn):
+            out.add(c)
+    return out
 
 
 def _arena_start(w: World, zone) -> tuple[int, int] | None:

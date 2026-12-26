@@ -87,8 +87,8 @@ def _build_config(args) -> GenerationConfig:
     if args.decoration:
         cfg.decoration = args.decoration
     if args.no_events:
-        cfg.events = "no"
-    for key in ("events", "blacksmith", "single_hero", "biomes",
+        cfg.quest_gates = cfg.pandora = "no"
+    for key in ("quest_gates", "pandora", "blacksmith", "single_hero", "biomes",
                 "mission_huts", "hut_kinds", "hut_rewards"):
         value = getattr(args, key)
         if value:
@@ -246,15 +246,17 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--mode", choices=list(GENERATOR_MODES))
     g.add_argument("--monsters", type=float)
     g.add_argument("--decoration", choices=list(DECORATION_LEVELS))
-    g.add_argument("--events", choices=list(TRI_STATES),
-                   help="Pandora's boxes, quest gates and map events")
+    g.add_argument("--quest-gates", choices=list(TRI_STATES),
+                   help="gates, guards and sphinxes that ask for a task")
+    g.add_argument("--pandora", choices=list(TRI_STATES),
+                   help="Pandora's boxes and hidden finds")
     g.add_argument("--mission-huts", choices=list(TRI_STATES),
                    help="huts near every player with a mission or a service")
     g.add_argument("--hut-kinds", nargs="+", choices=list(HUT_KINDS), metavar="KIND",
                    help="what the huts may hold: " + ", ".join(HUT_KINDS))
     g.add_argument("--hut-rewards", nargs="+", choices=list(HUT_REWARDS), metavar="REWARD",
                    help="what missions may give: " + ", ".join(HUT_REWARDS))
-    g.add_argument("--no-events", action="store_true")
+    g.add_argument("--no-events", action="store_true", help="neither quest gates nor Pandora's boxes")
     g.add_argument("--no-remember", action="store_true")
     g.add_argument("--quiet", action="store_true")
     g.set_defaults(func=cmd_generate)

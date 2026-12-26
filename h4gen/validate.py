@@ -105,7 +105,7 @@ def validate_map(path: str) -> list[str]:
                     water_share >= 0.3
                     or (largest >= land_total * 0.15 and len(comps[1]) >= largest * 0.4)
                 )
-                if not archipelago and largest < max(50, land_total * 0.7):
+                if len(comps) > 1 and not archipelago and largest < max(50, land_total * 0.7):
                     issues.append("surface land is highly fragmented")
 
     # Objects on water.  Water decorations and treasures such as sea chests

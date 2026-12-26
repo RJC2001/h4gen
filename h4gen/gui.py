@@ -583,9 +583,9 @@ class SkillPicker(ttk.Frame):
 
     ICON = 44
 
-    def __init__(self, master, app: "App", ranks: dict[str, int]):
+    def __init__(self, master, app: "App", ranks: dict[str, int], barbarian: bool = False):
         super().__init__(master)
-        self.app, self.ranks = app, ranks
+        self.app, self.ranks, self.barbarian = app, ranks, barbarian
         head = ttk.Frame(self)
         head.pack(anchor="w", pady=(0, 3))
         frame, self.die = _new_button(head, tr(app.language, "random_f"), _die_image(), font=_font(8),
@@ -634,7 +634,7 @@ class SkillPicker(ttk.Frame):
     def _change(self, new: dict[str, int]):
         level = self.app._arena_level() or 1
         total = sum(new.values())
-        if total <= max(skills.points(level), sum(self.ranks.values()) - 1):
+        if total <= max(skills.points(level, self.barbarian), sum(self.ranks.values()) - 1):
             self.ranks.clear()
             self.ranks.update(new)
             self.refresh()
@@ -643,7 +643,7 @@ class SkillPicker(ttk.Frame):
 
     def refresh(self):
         level = self.app._arena_level()
-        left = skills.points(level or 1) - sum(self.ranks.values())
+        left = skills.points(level or 1, self.barbarian) - sum(self.ranks.values())
         words = "skills_over" if left < 0 else "skills_left" if self.ranks else "skills_all"
         self.left.configure(text=tr(self.app.language, words).format(n=abs(left)))
         _paint_button(self.die, not self.ranks)
@@ -915,7 +915,8 @@ class App(tk.Tk):
         self.generator_mode = tk.StringVar(value="balanced")
         self.monster_strength = tk.StringVar(value="normal")
         self.decoration = tk.StringVar(value="normal")
-        self.events = tk.StringVar(value="yes")
+        self.quest_gates = tk.StringVar(value="yes")
+        self.pandora = tk.StringVar(value="yes")
         self.mission_huts = tk.StringVar(value="yes")
         self.hut_kinds = {k: tk.BooleanVar(value=True) for k in HUT_KINDS}
         self.hut_rewards = {k: tk.BooleanVar(value=True) for k in HUT_REWARDS}
@@ -1223,7 +1224,6 @@ class App(tk.Tk):
         self._entry_field(box, tr(self.language, "description"), self.description)
         self._entry_field(box, tr(self.language, "notes"), self.notes)
         self._build_arena_armies(s)
-        self._build_content(s)
 
     def _faction_options(self):
         """Factions by the signs the game shows them with."""
@@ -1328,7 +1328,7 @@ class App(tk.Tk):
         for kind in kinds:
             ranks = state["skills"].setdefault(kind, {})
             label = h4map.HERO_CLASS_NAMES[pair[kind == "magic"]][_idx(lang)] if both else tr(lang, "skills")
-            SkillPicker(field(label), self, ranks).pack(side="left", anchor="w")
+            SkillPicker(field(label), self, ranks, faction == "might").pack(side="left", anchor="w")
 
         for level in (1, 2, 3, 4):
             stacks = 1 + extras.count(str(level))
@@ -1367,8 +1367,6 @@ class App(tk.Tk):
             ("normal", tr(self.language, "deco_normal")),
             ("dense", tr(self.language, "deco_dense")),
         ], wrap=5)
-        if self.map_mode.get() == "arena":
-            return                 # no towns and nothing to visit there
         switch = [("random", tr(self.language, "random_adv")), *self._yes_no()]
         self._seg_field(box, tr(self.language, "blacksmith"), self.blacksmith, switch)
 
@@ -1376,7 +1374,8 @@ class App(tk.Tk):
         from .guide import SIGNS
         box = Section(s, tr(self.language, "missions_section"))
         box.pack(fill="x", pady=(0, 10))
-        self._seg_field(box, tr(self.language, "events"), self.events, switch)
+        self._seg_field(box, tr(self.language, "quest_gates"), self.quest_gates, switch)
+        self._seg_field(box, tr(self.language, "pandora"), self.pandora, switch)
         self._seg_field(box, tr(self.language, "mission_huts"), self.mission_huts, switch,
                         command=self._sync_huts)
         self.hut_rows = []
@@ -1416,6 +1415,15 @@ class App(tk.Tk):
             data = getattr(source, kind)(*args)
             self._images[kind, args] = tk.PhotoImage(data=data, format="png") if data else None
         return self._images[kind, args]
+
+    def _swatch(self, colour: str, width: int) -> tk.PhotoImage:
+        """A plain field of a player's colour."""
+        key = ("swatch", (colour, width))
+        if key not in self._images:
+            image = tk.PhotoImage(width=width, height=SIGN)
+            image.put(colour, to=(0, 0, width, SIGN))
+            self._images[key] = image
+        return self._images[key]
 
     def _sync_huts(self):
         """What the huts hold is only asked about when there may be any."""
@@ -1548,42 +1556,18 @@ class App(tk.Tk):
         color_row.pack(fill="x", pady=2)
         ttk.Label(color_row, text=tr(self.language, "color"),
                   width=CARD_LABEL_WIDTH).pack(side="left")
-        picker = ttk.Frame(color_row)
-        picker.pack(side="left")
         color_var = tk.StringVar(value=str(state.get("color", "random")))
-        frames: dict[str, tk.Frame] = {}
 
-        def paint():
-            raw = color_var.get()
-            for key, frame in frames.items():
-                frame.configure(bg=GOLD if key == raw else BG)
+        def set_color():
+            self._set_player(slot, "color", color_var.get())
             self._update_team_swatch(slot)
 
-        def choose(key: str):
-            color_var.set(key)
-            self._set_player(slot, "color", key)
-            paint()
-
-        def add_option(key: str, text: str = "", *, bg: str | None = None,
-                       fg: str = BG, font=None):
-            wrap = tk.Frame(picker, bg=BG, padx=2, pady=2)
-            wrap.pack(side="left", padx=(0, 2), fill="y")
-            button = tk.Button(wrap, text=text if key == "random" else "", width=3, height=1, bd=0, relief="flat",
-                               bg=bg or PANEL_LIGHT, fg=fg,
-                               activebackground=GOLD, activeforeground=BG,
-                               highlightthickness=0, cursor="hand2",
-                               font=font or _font(9),
-                               command=lambda k=key: choose(k))
-            button.pack(fill="both", expand=True)
-            if key == "random" and _die_image() is not None:
-                button.configure(image=_die_image(), text="", width=SIGN + 2, height=SIGN)
-            Tip(button, text)
-            frames[key] = wrap
-
-        add_option("random", tr(self.language, "random_m"), fg=GOLD, font=_font(9, True))
-        for c in range(6):
-            add_option(str(c), self._color_label(c), bg=PLAYER_COLORS[c])
-        paint()
+        # As wide as the signs of the factions below, so the two rows end together.
+        signs = [option[2] for option in self._faction_options()[1:]]
+        Segmented(color_row, color_var, [("random", tr(self.language, "random_m"))] + [
+            (str(c), self._color_label(c),
+             self._swatch(PLAYER_COLORS[c], signs[c].width() if signs[c] else SIGN))
+            for c in range(6)], small=True, command=set_color).pack(side="left")
 
         faction_row = ttk.Frame(card)
         faction_row.pack(fill="x", pady=2)
@@ -1940,7 +1924,8 @@ class App(tk.Tk):
                     faction=state.get("faction", "random"),
                     arena_units={k: list(v) for k, v in state.get("units", {}).items()},
                     arena_hero=state.get("hero", "random"),
-                    arena_skills={kind: skills.trimmed(dict(r), self._arena_level() or 1)
+                    arena_skills={kind: skills.trimmed(dict(r), self._arena_level() or 1,
+                                                       state.get("faction") == "might")
                                   for kind, r in state.get("skills", {}).items()
                                   if r and kind in state.get("kinds", ())},
                 ))
@@ -2016,7 +2001,8 @@ class App(tk.Tk):
             biomes=[k for k, v in self.biomes.items() if v.get()],
             hero_level=int(self.hero_level.get()) if self.hero_level.get().strip() else "random",
             generator_mode=self.generator_mode.get(),
-            events=self.events.get(),
+            quest_gates=self.quest_gates.get(),
+            pandora=self.pandora.get(),
             mission_huts=self.mission_huts.get(),
             hut_kinds=[k for k, v in self.hut_kinds.items() if v.get()],
             hut_rewards=[k for k, v in self.hut_rewards.items() if v.get()],
