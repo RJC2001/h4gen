@@ -260,7 +260,7 @@ def make_town(tmpl: Template, x: int, y: int, level: int, owner: int,
 def make_army_object(x: int, y: int, level: int, owner: int,
                      stacks: list[tuple[int, int]],
                      hero_raw: bytes | list[bytes] | None = None,
-                     boat: int | None = None) -> bytes:
+                     boat: int | None = None, default: bool = False) -> bytes:
     """Build a ``__army__`` object.
 
     ``stacks`` is a list of ``(creature_kind, count)``.  ``hero_raw`` is a
@@ -273,6 +273,9 @@ def make_army_object(x: int, y: int, level: int, owner: int,
     Such an army is written as version 9, the way the original maps do.
     So is a neutral hero: in the short version 3 he leaves his place after a
     few days and hunts the players.
+
+    ``default`` is the editor's "default army", the last byte of version 9:
+    at every start the game itself draws troops of the player's faction.
     """
     slots: list[bytes] = []
     heroes = [] if hero_raw is None else (list(hero_raw) if isinstance(hero_raw, (list, tuple)) else [hero_raw])
@@ -284,7 +287,7 @@ def make_army_object(x: int, y: int, level: int, owner: int,
         slots.append(p8(0) + p16(0) + pi16(kind) + pi16(count))
     while len(slots) < 7:
         slots.append(p8(0xFF))
-    full = boat is not None or (bool(heroes) and owner == 6)    # 6: nobody's
+    full = default or boat is not None or (bool(heroes) and owner == 6)    # 6: nobody's
     body = bytearray()
     body += pi32(x) + pi32(y) + pi32(level) + p8(1)
     body += p16(9 if full else 3)   # map army version
@@ -297,7 +300,7 @@ def make_army_object(x: int, y: int, level: int, owner: int,
         for _ in range(3):                     # built-in events, empty
             body += _builtin_event(ps16("seq") + p16(0))
         body += p16(0) * 3                     # timed / triggerable / continuous
-        body += p8(0xFF if boat is None else boat & 0xFF) + p8(0) + p8(0)  # v7 boat, v8, v9
+        body += p8(0xFF if boat is None else boat & 0xFF) + p8(0) + p8(default)  # v7 boat, v8, v9
     return bytes(body)
 
 

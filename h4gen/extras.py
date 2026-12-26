@@ -169,7 +169,8 @@ def quest_task(b, tent_zone, *, guard: bool, tier: int = 2):
 
 def _hunt(b, zone, times: float = 1.0) -> tuple[str, int, int] | None:
     """A band of creatures to beat somewhere in ``zone``, ``times`` the usual
-    size: ``(variable it sets, creature, count)``."""
+    size: ``(variable it sets, creature, count)``.  The level chosen at the
+    start changes the count, so no text may name it."""
     spot = open_spot(b, zone, guarded=True)
     if spot is None:
         return None
@@ -178,7 +179,8 @@ def _hunt(b, zone, times: float = 1.0) -> tuple[str, int, int] | None:
     level = b.rng.choice((2, 3))
     kind = b.rng.choice(creatures_of_level(level))
     count = max(2, even_count(b, kind, {2: 28, 3: 13}[level] * times * max(0.5, b.rc.monster_strength)))
-    raw = make_mission_guard(spot[0], spot[1], zone.level, [(kind, count)], var,
+    stacks = [(kind, 0)] * (3 if times > 1 else 2) if b.rc.game_counts else [(kind, count)]
+    raw = make_mission_guard(spot[0], spot[1], zone.level, stacks, var,
                              won_text=names.find_texts(b.rc.language)["band"])
     b.occ.put_raw(raw, "__army__", "quest band", spot[0], spot[1], zone.level,
                   blocking=False, keep=True)
@@ -553,7 +555,7 @@ def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
         if band is None:
             return None
         var, creature, count = band
-        condition, what = has_won(var), f"{creature_label(creature, lang)} ({count})"
+        condition, what = has_won(var), creature_label(creature, lang)
         value = 2.5 * count * creature_stats(b)[CREATURE_NAMES[creature]]["exp"]
     elif kind == "creatures":
         recruits = [] if b.rc.single_hero else _recruits(b)

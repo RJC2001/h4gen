@@ -85,7 +85,13 @@ informacji*, a potem *Uruchom mimo to*.
 - Difficulty, which is also the strength of the monsters: by the game (the default,
   as on the original maps: the game draws the size of every guard when the map is
   started, by the level the players choose), one of the five helmets (x0.7, 1, 1.3,
-  1.6 and 2, written into the map) or a random one of them.
+  1.6 and 2 times what the game itself would put there, written into the map) or a
+  random one of them. The level chosen at the start still counts on top of a helmet:
+  the game takes two thirds of the written strength at the lowest level and three
+  times as much at the highest.
+- Starting heroes have the editor's "default army": at every start the game gives them
+  troops of the player's faction. Only the larger army of a smaller team is written
+  into the map (when its faction is known).
 - Balanced or object-heavy "fun" mode, decoration density, mines,
   resource piles, treasures, artifacts, creature banks/dwellings and one-time
   events. Mines always start neutral and guarded: players capture them. Everybody has a

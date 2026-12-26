@@ -109,10 +109,12 @@ ARTIFACT_GUARD = {"item": 1, "treasure": 2, "minor": 2, "major": 3, "relic": 4}
 # several majors, so its guard is several times bigger, not one level up.
 ARTIFACT_VALUE = {"item": 0.6, "treasure": 1.0, "minor": 1.3, "major": 1.8, "relic": 3.5}
 # Approximate weekly growth of a creature of each level (HoMM IV dwellings)
-# and how many weeks of it an ordinary guard of that level holds.
 CREATURE_GROWTH = {1: 12, 2: 6, 3: 3, 4: 1.2}
-# (measured against the guards of the maps that come with the game)
-GUARD_WEEKS = {1: 4.0, 2: 4.0, 3: 3.5, 4: 4.2}
+# The number in a random monster is no head count: the game buys creatures for
+# four times as much experience (two thirds of that for a start at the lowest
+# level, three times that at the highest).  These are the numbers of guards as
+# strong as the game makes them itself, read from its saved games.
+GUARD_FORCE = {1: 83, 2: 185, 3: 460, 4: 1300}
 # The largest guard is twice the smallest, as for most creatures of Heroes III.
 GUARD_SPREAD = (0.67, 1.33)
 DWELLING_NAME_FIX = {"saytr": "satyr", "devil": "archdevil", "angel": "archangel"}
@@ -506,7 +508,6 @@ class Builder:
             x, y = min(spots, key=lambda c: (w.tile_distance(c, (x, y)), c))
         # The original maps leave the number to the game nearly always (0).
         blank = self.rc.game_counts
-        weeks = GUARD_WEEKS[lvl] * value * self.rc.monster_strength
         if blank and value >= 1.8:
             # Then only more stacks can stand for a better thing to guard.
             faction = self.rng.choice(list(CREATURES_BY_FACTION_LEVEL.values()))
@@ -514,15 +515,13 @@ class Builder:
             stacks = [(kinds[i % len(kinds)], 0) for i in range(min(3, round(value)))]
             self.occ.put_raw(make_army_object(x, y, lv, 6, stacks), "__army__", "monster",
                              x, y, lv, blocking=False, keep=True)
-        elif self.rng.random() < 0.14:
-            # Now and then a certain creature instead of a random one.
-            kinds = extras.creatures_of_level(lvl)
-            if value < 2.0:
-                kinds = [k for k in kinds if CREATURE_NAMES[k] != "mega dragon"]
-            kind = self.rng.choice(kinds)
-            count = 0 if blank else extras.even_count(
-                self, kind, CREATURE_GROWTH[lvl] * weeks * self.rng.uniform(*GUARD_SPREAD))
-            self.occ.put_raw(make_army_object(x, y, lv, 6, [(kind, count)]), "__army__", "monster",
+        elif blank and self.rng.random() < 0.14:
+            # Now and then a certain creature instead of a random one.  Only
+            # with a blank number: a written one grows ninefold, not
+            # threefold, when the game starts at the highest level.
+            kind = self.rng.choice([k for k in extras.creatures_of_level(lvl)
+                                    if CREATURE_NAMES[k] != "mega dragon"])
+            self.occ.put_raw(make_army_object(x, y, lv, 6, [(kind, 0)]), "__army__", "monster",
                              x, y, lv, blocking=False, keep=True)
         elif blank and lvl <= 2 and value <= 1.0 and self.any_monster and self.rng.random() < 0.15:
             # Now and then a plain "Random Monster" of any level, with the
@@ -532,8 +531,10 @@ class Builder:
             self.occ.put_raw(raw, "random_random_monster", self.any_monster.model, x, y, lv,
                              blocking=False, keep=True)
         else:
-            lo, hi = (0, 0) if blank else (
-                max(1, round(CREATURE_GROWTH[lvl] * weeks * part)) for part in GUARD_SPREAD)
+            # The force is that of the level asked for: guard_level already
+            # turned the strength into other creatures, not into more of them.
+            force = GUARD_FORCE[max(1, min(4, level))] * value * self.rc.monster_strength
+            lo, hi = (0, 0) if blank else (max(1, round(force * part)) for part in GUARD_SPREAD)
             raw = struct.pack("<iii", x, y, lv) + random_monster_raw(tmpl, count=(lo, hi))[12:]
             self.occ.put_raw(raw, "random_monster", tmpl.model, x, y, lv,
                              blocking=False, keep=True)
@@ -804,12 +805,15 @@ class Builder:
                 name = who["name"] if who else names.leader_name(spec["color"], self.rc.language)
             self.leaders[spec["color"]] = name
         hero = hero_record(tmpl, cls, self.rc.hero_level, self.rng, name, who)
-        if spec.get("random_town"):
-            stacks = []        # the game gives the rolled faction's own troops
-        else:
-            stacks = even_army(starting_army(faction, 1, self.rng), extras.creature_stats(self),
-                               CREATURE_NAMES, ARMY * spec.get("share", 1))
-        raw = make_army_object(cell[0], cell[1], level, spec["color"], stacks, hero_raw=hero)
+        # As on the original maps the game draws the troops at every start.  Only
+        # the larger army of a smaller team has to be written down, and that
+        # takes a known faction.
+        more = spec.get("share", 1)
+        own = more > 1 and not spec.get("random_town")
+        stacks = even_army(starting_army(faction, 1, self.rng), extras.creature_stats(self),
+                           CREATURE_NAMES, ARMY * more) if own else []
+        raw = make_army_object(cell[0], cell[1], level, spec["color"], stacks, hero_raw=hero,
+                               default=not own)
         self.occ.put_raw(raw, "__army__", "hero", cell[0], cell[1], level,
                          blocking=False, keep=True)
         self.heroes.setdefault(spec["color"], []).append((cell[0], cell[1], level))
