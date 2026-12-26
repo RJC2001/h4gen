@@ -35,6 +35,46 @@ def seas(water: set) -> list[set]:
     return sorted(out, key=len, reverse=True)
 
 
+def open_seas(b) -> int:
+    """Take away the rocks and lilies that cut one sea in two.
+
+    A few of them side by side leave no channel wide enough for a ship, and an
+    island behind them could not be reached.  Returns how many went.
+    """
+    water = {c for c in b.world.cells if b.world.is_water(0, c)}
+    scenery = [p for p in b.occ.objects if p.decor and p.level == 0 and any(c in water for c in p.blocked)]
+    ours = {id(p) for p in scenery}
+    for p in b.occ.objects:
+        if p.level == 0 and id(p) not in ours:
+            water.difference_update(p.blocked)
+    gone = 0
+    for _ in range(10):
+        bodies = [s for s in seas(water - {c for p in scenery for c in p.blocked}) if len(s) > 9]
+        joined = list(range(len(bodies)))
+
+        def root(i):
+            while joined[i] != i:
+                i = joined[i]
+            return i
+
+        left = []
+        for p in scenery:
+            near = {(x + dx, y + dy) for x, y in p.blocked for dx in range(-2, 3) for dy in range(-2, 3)}
+            sides = {root(i) for i, s in enumerate(bodies) if not near.isdisjoint(s)}
+            if len(sides) < 2:
+                left.append(p)
+                continue
+            first, *others = sides
+            for i in others:
+                joined[i] = first
+            b.remove(p)
+        gone += len(scenery) - len(left)
+        if len(left) == len(scenery):
+            break
+        scenery = left
+    return gone
+
+
 def closed_shipyards(m: dict) -> list[tuple[int, int]]:
     """Shipyards of a parsed map with no open sea beside them."""
     from . import h4map

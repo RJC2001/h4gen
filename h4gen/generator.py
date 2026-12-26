@@ -39,7 +39,7 @@ from .mines import level_mines, uneven_mines
 from .passages import clear_passages
 from .ranges import vary_ranges
 from .reach import cut_off
-from .sailing import seas
+from .sailing import open_seas, seas
 from .scenery import settle
 from .startsafety import clear_starts
 from .starts import ARMY, even_army, level_gems, level_loot
@@ -1370,6 +1370,8 @@ def _generate(
     elif rc.arena_water:
         extras.animals(b, 0.05)       # none of the swimmers bars the way
     extras.ground_cover(b, 0.04 if rc.arena else density)
+    if not rc.arena:
+        open_seas(b)
     if rc.arena:
         if rc.arena_water and not _heroes_apart(b):
             raise _Retry("the barrier in the water arena has a gap")

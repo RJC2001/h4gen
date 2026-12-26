@@ -835,7 +835,8 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 # like the elementals and the genies.  Guards may keep several
 # kinds, but every captive has one kind of guards on all huts together.  Nobody
 # is a guard and a captive in the same hut.  Some huts suit many guards and some
-# few: nobody is there to make up the number.
+# few: nobody is there to make up the number.  Two guards are stronger than their
+# captives: bandits (peasants) and mummies (bandits).
 # The guards can also be hired where they live, while captives have to be won.
 MISSION_HUTS = {
     "igloo": dict(fights=(
@@ -855,7 +856,7 @@ MISSION_HUTS = {
         ("fire elemental", "water elemental"),      # fire and water
         ("imp", "sprite"))),                        # small and winged, evil and good
     "farmhouse": dict(fights=(
-        ("bandit", "peasant"),                      # a raid on the farm, the one stronger guard
+        ("bandit", "peasant"),                      # a raid on the farm
         ("halfling", "titan"))),                    # giant slayers and a giant
     "normalhouse": dict(fights=(
         ("elf", "troll"),                           # elves and trolls of the forest
@@ -873,19 +874,19 @@ MISSION_HUTS = {
         ("dwarf", "dragon golem"),                  # smiths and the golem they forged
         ("ballista", "catapult"))),                 # siege engines of two sides
     "cave": dict(fights=(
-        ("wolf", "satyr"),                          # a wolf in its den and a goat
+        ("wolf", "frenzied gnasher"),               # a pack and the great beast it brought down
         ("cyclops", "gargantuan"),                  # two giants
         ("black dragon", "mega dragon"))),          # rivals among the dragons
     "earthy": dict(fights=(
         ("orc", "cyclops"),                         # a tribe and the giant it caught
         ("ogre mage", "faerie dragon"))),           # a shaman and a dragon full of magic
     "bone": dict(fights=(
-        ("bone dragon", "frenzied gnasher"),        # great beasts, a dead and a living one
-        ("venom spawn", "hydra"))),                 # venom and many jaws
+        ("bone dragon", "hydra"),                   # great reptiles, a dead and a living one
+        ("skeleton", "squire"))),                   # the bones of old warriors and a young one
     "evil temple": dict(fights=(
         ("goblin knight", "champion"),              # knights, black and shining
         ("medusa", "naga"),                         # rival snake women
-        ("mummy", "minotaur"))),                    # the dead of the tombs and the beast of the maze
+        ("mummy", "bandit"))),                      # the dead of the tombs and their robbers
     "sun_temple": dict(fights=(
         ("monk", "archdevil"),                      # heaven and hell
         ("crusader", "dark champion"),              # knights, of light and of darkness

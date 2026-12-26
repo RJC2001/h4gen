@@ -34,10 +34,10 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 | Rudera | trawa, trudny teren, ziemia | Zombie, Duch | Pikinier, Mnich |
 | Dwór | trawa, ziemia | Wampir, Gargulec | Anioł, Krzyżowiec |
 | Warsztat | trawa, trudny teren, ziemia | Krasnolud, Balista | Smoczy golem, Katapulta |
-| Jaskinia | trudny teren, ziemia, wulkany, podziemia | Wilk, Cyklop, Czarny smok | Satyr, Gargantuan, Demosmok |
+| Jaskinia | trudny teren, ziemia, wulkany, podziemia | Wilk, Cyklop, Czarny smok | Dziki zębacz, Gargantuan, Demosmok |
 | Lepianka | ziemia, trawa, pustynia | Ork, Ogrzy mag | Cyklop, Czarodziejski smok |
-| Kościane leże | wulkany, ziemia, podziemia | Kościany smok, Jadowity pomiot | Dziki zębacz, Hydra |
-| Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Gobliński rycerz, Meduza, Mumia | Czempion, Naga, Minotaur |
+| Kościane leże | wulkany, ziemia, podziemia | Kościany smok, Szkielet | Hydra, Giermek |
+| Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Gobliński rycerz, Meduza, Mumia | Czempion, Naga, Bandyta |
 | Świątynia słońca | pustynia, trudny teren | Mnich, Krzyżowiec, Tytan | Diabeł, Mroczny czempion, Czarny smok |
 | Wieża maga | każdy teren | Mag, Dżinn, Żywiołak powietrza | Zła czarownica, Ifrit, Żywiołak ziemi |
 | Dom na wodzie | morze | Pirat, Żywiołak wody | Syrena, Potwór morski |
@@ -135,8 +135,8 @@ specjalne, takie jak podwójny cios, nie są wliczone.
   żywiołaki ognia i potwory morskie. Każda para jest tylko w jednej chacie.
 - Nikt nie pilnuje swoich. Więzień jest wrogiem, rywalem albo przeciwieństwem strażnika (ogień i woda, piekło i niebo,
   orkowie i elfy) albo jego zdobyczą. Na Domu na wodzie są mieszkańcy morza.
-- Słabszy pilnuje silniejszego, najwyżej o trzy poziomy, i wtedy strażników jest dużo więcej. Jedyny wyjątek to
-  bandyci pilnujący chłopów. Tej pary nie ma, gdy na mapie stoi siedlisko chłopów. Równi pilnują się
+- Słabszy pilnuje silniejszego, najwyżej o trzy poziomy, i wtedy strażników jest dużo więcej. Wyjątki to
+  mumie pilnujące bandytów i bandyci pilnujący chłopów. Tej drugiej pary nie ma, gdy na mapie stoi siedlisko chłopów. Równi pilnują się
   tylko tam, gdzie to para przeciwieństw albo rywali, jak żywiołaki, dżinny i ifryty.
 - Nikt nie jest w tej samej chacie raz strażnikiem, a raz więźniem.
 - Strażnicy są razem do 2,4 raza silniejsi od nagrody, a przy różnicy jednego poziomu do 2,3 raza,
@@ -232,7 +232,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Wilk | **Satyr** | wilk w legowisku i półkozioł | 74 → 8, 111 → 12, 147 → 16, 221 → 24 | 2000–6000 | 5000–15000 |
+| Wilk | **Dziki zębacz** | wataha i wielka bestia, którą powaliła | 146 → 1, 291 → 2, 436 → 3, 582 → 4 | 2000–6400 | 5000–16000 |
 | Cyklop | **Gargantuan** | dwaj olbrzymi | 15 → 2, 23 → 3, 30 → 4, 45 → 6 | 3000–9100 | 7500–23000 |
 | Czarny smok | **Demosmok** | rywale wśród smoków | 4 → 1, 8 → 2, 11 → 3, 15 → 4 | 4900–18500 | 12500–40000 |
 
@@ -247,8 +247,8 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Kościany smok | **Dziki zębacz** | wielkie bestie: martwa i żywa | 7 → 2, 10 → 3, 13 → 4, 19 → 6 | 4300–11800 | 11000–29500 |
-| Jadowity pomiot | Hydra | jad i wiele paszcz | 10 → 2, 15 → 3, 20 → 4, 29 → 6 | 2000–6000 | 5000–15000 |
+| Kościany smok | Hydra | wielkie gady: martwy i żywy | 4 → 2, 6 → 3, 8 → 4, 12 → 6 | 2500–7500 | 6000–18500 |
+| Szkielet | Giermek | kości dawnych wojowników i młody wojownik | 120 → 42, 179 → 63, 239 → 84, 358 → 126 | 2000–6000 | 5000–15000 |
 
 #### Mroczna świątynia
 
@@ -256,7 +256,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 |---|---|---|---|---|---|
 | Gobliński rycerz | Czempion | rycerze: czarny i lśniący | 13 → 4, 20 → 6, 26 → 8, 39 → 12 | 2000–6100 | 5000–15500 |
 | Meduza | Naga | rywalki: kobiety-węże | 30 → 4, 45 → 6, 60 → 8, 90 → 12 | 2000–6000 | 5000–15000 |
-| Mumia | Minotaur | umarli z grobowców i bestia z labiryntu | 18 → 6, 27 → 9, 36 → 12, 53 → 18 | 2000–6000 | 5000–15000 |
+| Mumia | Bandyta | umarli z grobowców i rabusie | 22 → 52, 32 → 78, 43 → 104, 64 → 156 | 2000–6000 | 5000–15000 |
 
 #### Świątynia słońca
 
@@ -302,7 +302,6 @@ Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Dżinn | 6 | 3625–4300 sztuk złota | 7 dni | Wieża maga |
 | Gobliński rycerz | 4 | 4400–5200 sztuk złota | 7 dni | Mroczna świątynia |
 | Ifrit | 4 | 3750–4425 sztuk złota | 7 dni | Obsydianowa skała |
-| Jadowity pomiot | 3 | 3625–4300 sztuk złota | 7 dni | Kościane leże |
 | Krzyżowiec | 5 | 3575–4225 sztuk złota | 7 dni | Świątynia słońca |
 | Lodowy demon | 4 | 3750–4425 sztuk złota | 7 dni | Igloo |
 | Mnich | 6 | 3625–4300 sztuk złota | 7 dni | Świątynia słońca |
@@ -331,6 +330,7 @@ Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Niziołek | 23 | 550–650 sztuk złota | 7 dni | Gospodarstwo |
 | Ork | 16 | 600–700 sztuk złota | 7 dni | Lepianka |
 | Pirat | 24 | 575–675 sztuk złota | 7 dni | Dom na wodzie |
+| Szkielet | 25 | 600–725 sztuk złota | 7 dni | Kościane leże |
 | Troglodyta | 19 | 575–700 sztuk złota | 7 dni | Wielki grzyb |
 | Wilk | 15 | 600–700 sztuk złota | 7 dni | Jaskinia |
 | Zombie | 15 | 575–675 sztuk złota | 7 dni | Rudera |
