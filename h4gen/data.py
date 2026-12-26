@@ -60,6 +60,21 @@ EXPANSION_LEVELS = {
     "goblin knight": 3, "evil sorceress": 4, "gargantuan": 4, "dark champion": 4,
     "catapult": 4, "frenzied gnasher": 4, "mega dragon": 4,
 }
+# The faction each belongs to there.
+EXPANSION_FACTIONS = {
+    "goblin knight": "chaos", "evil sorceress": "order", "gargantuan": "nature",
+    "dark champion": "death", "catapult": "life", "frenzied gnasher": "might", "mega dragon": "chaos",
+}
+# Creatures a town of its own can recruit, level 1 to 4, in the two rows of
+# the town hall: a fighter's way and a caster's or shooter's way.
+TOWN_ROWS = {
+    "life": (("squire", "pikeman", "crusader", "champion"), ("crossbowman", "ballista", "monk", "archangel")),
+    "order": (("dwarf", "gold golem", "naga", "dragon golem"), ("halfling", "mage", "genie", "titan")),
+    "death": (("skeleton", "ghost", "vampire", "bone dragon"), ("imp", "cerberus", "venom spawn", "archdevil")),
+    "chaos": (("bandit", "medusa", "nightmare", "hydra"), ("orc", "minotaur", "efreet", "black dragon")),
+    "nature": (("wolf", "white tiger", "griffin", "phoenix"), ("sprite", "elf", "unicorn", "faerie dragon")),
+    "might": (("berserker", "nomad", "ogre mage", "thunderbird"), ("centaur", "harpy", "cyclops", "behemoth")),
+}
 
 _FACTION_LEVEL_NAMES = {
     "chaos": [["bandit", "orc", "pirate", "troglodyte"],

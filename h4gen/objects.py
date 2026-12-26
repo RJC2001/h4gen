@@ -207,6 +207,11 @@ def set_town_buildings(raw: bytes, banned=(), *, coast: bool = False) -> bytes:
             + raw[at + length:])
 
 
+def player_link(colour: int) -> bytes:
+    """Makes a random object suit the faction of this player."""
+    return p8(0) + p8(0) + ps16("player") + p8(colour)
+
+
 def with_random_link(raw: bytes, link: bytes) -> bytes | None:
     """``raw`` with its trailing random-kind link replaced by ``link``."""
     r = h4map.R(raw)
@@ -242,11 +247,12 @@ def start_buildings(raw: bytes, stronghold: bool) -> bytes:
             + raw[at + length:])
 
 
-def make_town(tmpl: Template, x: int, y: int, level: int, owner: int, name: str,
+def make_town(tmpl: Template, x: int, y: int, level: int, owner: int,
               *, banned=(), coast: bool = False) -> bytes:
+    """A town without a name: the game draws one at every start."""
     raw = patch_position(tmpl.raw, x, y, level)
     raw = patch_owner(raw, tmpl.owner_off, owner)
-    raw = replace_string(raw, tmpl.name_off, name)
+    raw = replace_string(raw, tmpl.name_off, "")
     raw = set_town_buildings(raw, banned, coast=coast)
     return raw if owner == 6 else start_buildings(raw, "stronghold" in tmpl.model.lower())
 
@@ -448,20 +454,6 @@ def make_pandora_box(x: int, y: int, level: int, name: str) -> bytes:
     out += p16(0) + ps16("") + p16(0) + ps16("")
     out += p16(1) + ps16(name)
     return out
-
-
-def pandora_levels_event(name: str, levels: int, players_mask: int, text: str) -> bytes:
-    """Placed event of a Pandora's box: the opening heroes gain ``levels``.
-
-    The levels come in play, so each level-up lets the player choose the
-    hero's skills (a hero created at a higher level gets them at random).
-    Target 4 is the army that opened the box, as in the original maps.
-    """
-    script = (p16(2) + ps16("seq") + p16(2)
-              + ps16("inc_level") + p8(4) + p8(levels)
-              + ps16("rem_this"))
-    return (p16(1) + script + ps16(text) + pi32(0) * 7
-            + p8(players_mask & 0x3F) + p8(3) + ps16(name))
 
 
 def reward_event(name: str, actions: list[bytes], text: str) -> bytes:

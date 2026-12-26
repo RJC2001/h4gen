@@ -11,7 +11,6 @@ from pathlib import Path
 from . import h4map
 from .config import (
     BIOME_CHOICES,
-    BIOME_MODES,
     DECORATION_LEVELS,
     GENERATOR_MODES,
     GenerationConfig,
@@ -89,13 +88,11 @@ def _build_config(args) -> GenerationConfig:
         cfg.decoration = args.decoration
     if args.no_events:
         cfg.events = "no"
-    for key in ("events", "blacksmith", "single_hero", "biome_mode", "biome",
+    for key in ("events", "blacksmith", "single_hero", "biomes",
                 "mission_huts", "hut_kinds", "hut_rewards"):
         value = getattr(args, key)
         if value:
             setattr(cfg, key, value)
-    if args.biome and args.biome != "random" and not args.biome_mode:
-        cfg.biome_mode = "one"
     if args.random_teams:
         cfg.ffa = "random"
     if args.team:
@@ -234,9 +231,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="one hero per player, no way to get another; losing it loses the game")
     g.add_argument("--blacksmith", choices=list(TRI_STATES),
                    help="arsenals (potion sellers) in towns and on the map")
-    g.add_argument("--biome-mode", choices=list(BIOME_MODES),
-                   help="one biome for the whole surface or a different one per zone")
-    g.add_argument("--biome", choices=list(BIOME_CHOICES), help="the biome of a one-biome map")
+    g.add_argument("--biomes", nargs="+", choices=list(BIOME_CHOICES), metavar="BIOME",
+                   help="what the surface is made of, left to chance by default: " + ", ".join(BIOME_CHOICES))
     g.add_argument("--arena-terrain", choices=["random", "land", "water"],
                    help="arena: duel on land or on boats on a lake")
     g.add_argument("--arena-extra", nargs=2, metavar=("SLOT", "SLOT"),

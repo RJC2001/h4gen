@@ -134,6 +134,7 @@ class Zone:
     owner: int | None = None       # player colour for player zones
     faction: str | None = None
     biome: str = "grass"
+    ground: tuple | None = None    # the one ground of the biome it is made of
     island: bool = False
     richness: int = 1              # 0 home, 1 normal, 2 rich, 3 treasure
     cells: list = field(default_factory=list)
@@ -263,8 +264,7 @@ class LayoutPlan:
     neutral_towns: int
     arena: bool = False
     arena_water: bool = False       # a lake duel: the heroes start on boats
-    biome: str | None = None        # one biome for the whole surface
-    ground: tuple | None = None     # one ground of it, with spots of its kin
+    biomes: tuple = ()              # (ground or None, biome) to choose from; none = any
 
 
 def _relax(points: list, fixed: int, rng: random.Random, min_gap: float) -> list:
@@ -326,10 +326,18 @@ def plan_surface_zones(plan: LayoutPlan, rng: random.Random) -> list[Zone]:
 
 
 def _set_biomes(zones: list[Zone], plan: LayoutPlan, rng: random.Random) -> list[Zone]:
-    """One biome everywhere, or at least two when the map should mix them."""
-    if plan.biome:
-        for z in zones:
-            z.biome = plan.biome
+    """The chosen biomes, each used while there are zones left for it, or at
+    least two of any kind when the map should mix them."""
+    if plan.biomes:
+        # Players first: a town gets a ground its faction likes, if there is one.
+        left = []
+        for z in sorted(zones, key=lambda z: z.kind != "player"):
+            if not left:
+                left = rng.sample(plan.biomes, len(plan.biomes))
+            fits = [b for b in left if z.kind == "player" and b[1] in FACTION_BIOMES.get(z.faction, ())]
+            pick = (fits or left)[0]
+            left.remove(pick)
+            z.ground, z.biome = pick
     elif len(zones) > 2 and len({z.biome for z in zones}) == 1:
         zones[-1].biome = rng.choice([b for b in BIOME_NAMES if b != zones[-1].biome])
     return zones
@@ -648,6 +656,12 @@ def _paint_zone_terrain(world: World, level: int, zones: list[Zone], rng: random
     for z in zones:
         if z.level != level:
             continue
+        if z.ground:
+            kin = [k for k, _ in biomes[z.biome] if k != z.ground]
+            if z.ground[0] == 8:
+                kin = [(8, 1 - z.ground[1]), *kin]
+            zone_keys[z.index] = (z.ground, [], kin)
+            continue
         opts = biomes.get(z.biome) or next(iter(biomes.values()))
         keys = [k for k, _ in opts]
         weights = [w for _, w in opts]
@@ -776,15 +790,9 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
         if plan.water != "islands":
             _bridge_land(world, rng)
     world.zones.extend(zones)
-    if plan.ground:
-        kin = [k for k, _ in SURFACE_BIOMES[plan.biome] if k != plan.ground]
-        if plan.ground[0] == 8:
-            kin = [(8, 1 - plan.ground[1]), *kin]
-        _paint_zone_terrain(world, 0, zones, rng, {plan.biome: [(plan.ground, 1)]}, {plan.biome: kin})
-    else:
-        _paint_zone_terrain(world, 0, zones, rng, SURFACE_BIOMES,
-                            ONE_BIOME_PATCHES if plan.biome else BIOME_PATCHES)
-    if not plan.biome:
+    _paint_zone_terrain(world, 0, zones, rng, SURFACE_BIOMES,
+                        ONE_BIOME_PATCHES if plan.biomes else BIOME_PATCHES)
+    if not plan.biomes:
         _beaches(world, rng)
     _smooth_terrain(world, 0)
     _deep_water(world)

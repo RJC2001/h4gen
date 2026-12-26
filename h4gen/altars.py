@@ -15,9 +15,8 @@ import random
 
 from . import h4map
 from .doors import _write
-from .h4map import p8, ps16
 from .mines import _Field
-from .objects import FACTION_WORDS, patch_position, with_random_link
+from .objects import FACTION_WORDS, patch_position, player_link, with_random_link
 
 NEAR = 30           # steps from a town within which things count as a player's
 SKILLS = ("tactics", "combat", "scouting", "nobility", "life", "order", "death", "chaos", "nature")
@@ -49,15 +48,15 @@ TRIES = 12          # places tried for one altar
 MOST = 6            # altars one player may get
 
 
-def _homes(field: _Field) -> dict[int, tuple[str | None, str]]:
-    """Colour -> faction (``None`` when the game rolls it) and name of the town."""
+def _homes(field: _Field) -> dict[int, str | None]:
+    """Colour -> faction (``None`` when the game rolls it)."""
     out = {}
     for o in field.objs:
         if o["type"] in ("town", "random_town") and o["owner"] in field.colours:
             word = (o.get("model") or "").lower()
             faction = None if o["type"] == "random_town" else next(
                 (f for f, words in FACTION_WORDS.items() if words[0].lower() in word), None)
-            out.setdefault(o["owner"], (faction, o["town_name"]))
+            out.setdefault(o["owner"], faction)
     return out
 
 
@@ -77,9 +76,9 @@ class _Swap:
         self.field, self.cat, self.rng, self.homes = field, catalog, rng, _homes(field)
         self.used: dict[int, list] = {c: [] for c in field.colours}      # altars by a home
 
-    def linked(self, type_: str, major: str | None, town: str):
-        """A random altar or shrine that suits whatever the town turns out to be."""
-        link = p8(0) + p8(0) + ps16("town") + ps16(town)
+    def linked(self, type_: str, major: str | None, colour: int):
+        """A random altar or shrine that suits whatever faction the player gets."""
+        link = player_link(colour)
         for t in self.cat.of_type(type_):
             if major is None or t.major == major:
                 raw = with_random_link(t.raw, link)
@@ -89,9 +88,9 @@ class _Swap:
 
     def altar(self, colour: int, only=SKILLS):
         """An altar of a skill the home knows, preferably one not there yet."""
-        faction, town = self.homes[colour]
+        faction = self.homes[colour]
         if faction is None:
-            return self.linked("random_teacher", None, town)
+            return self.linked("random_teacher", None, colour)
         used = self.used[colour]
         fits = [t for t in self.cat.of_type("teacher")
                 if TEACHERS.get(t.major) in KNOWN[faction] and TEACHERS[t.major] in only]
@@ -110,19 +109,19 @@ class _Swap:
 
     def like(self, o: dict, colour: int):
         """What stands in the place of ``o``; ``None`` leaves it."""
-        faction, town = self.homes[colour]
+        faction = self.homes[colour]
         kind = o["type"]
         if kind == "teacher":
             skill = TEACHERS.get(o["major"])
             if faction is None:
-                return self.linked("random_teacher", None, town)
+                return self.linked("random_teacher", None, colour)
             if skill is None or skill in KNOWN[faction]:
                 self.used[colour].append(skill)
                 return None
             return self.altar(colour, MIGHT if skill in MIGHT else SKILLS[4:]) \
                 or self.altar(colour)
         if kind == "random_teacher":
-            return None if o["random_link"] != ("none",) else self.linked(kind, None, town)
+            return None if o["random_link"] != ("none",) else self.linked(kind, None, colour)
         if kind in ("shrine", "random_shrine"):
             if faction == "might":
                 if len(self.used[colour]) < MIGHT_ALTARS and o["major"] in ("level_1", "level_2"):
@@ -134,7 +133,7 @@ class _Swap:
             if faction is None or kind == "random_shrine":
                 if kind == "random_shrine" and o["random_link"] != ("none",):
                     return None
-                return self.linked("random_shrine", o["major"], town)
+                return self.linked("random_shrine", o["major"], colour)
             return None if o["minor"] in KNOWN[faction] else self.shrine(faction, o["major"])
         if kind == "temple" and faction not in (None, "might"):
             return None if o["major"] in KNOWN[faction] else self.shrine(faction, "", "temple")
@@ -275,7 +274,7 @@ def unsuited(path: str, knowledge) -> list[str]:
         if skill is None:
             continue
         steps, c = _nearest(field, o)
-        faction = homes.get(c, (None,))[0]
+        faction = homes.get(c)
         if steps <= NEAR and faction and skill not in KNOWN[faction]:
             out.append(f"{skill} {steps} steps from {faction}")
     return out

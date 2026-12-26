@@ -82,6 +82,12 @@ def even_count(b, kind: int, count: float) -> int:
     return max(1, round(count * middle / one["power"]))
 
 
+def strong_count(b, kind: int, power: float) -> int:
+    """How many of ``kind`` make a group of this strength."""
+    one = creature_stats(b).get(CREATURE_NAMES[kind])
+    return max(1, round(power / one["power"])) if one else 1
+
+
 def artifact_raw(tmpl) -> bytes | None:
     """A scroll needs a spell on it; other artifacts are used as they are."""
     return None if tmpl.artifact_id not in SCROLL_ARTIFACTS else tmpl.raw[:_head(tmpl.raw)]
@@ -1052,11 +1058,11 @@ def neutral_hero(b, zones) -> bool:
 def signs(b, zones) -> None:
     """Signposts by the towns' roads and skulls where the danger starts."""
     rng, lang = b.rng, b.rc.language
-    towns = [p for p in b.occ.objects if id(p) in b.town_names and p.level == 0 and p.access]
+    towns = [p for p in b.occ.objects if id(p) in b.town_owners and p.level == 0 and p.access]
     rng.shuffle(towns)
     for town in towns[:rng.choice((0, 1, 2, 3))]:
         near = [c for c in b.world.cells if 3 <= b.world.tile_distance(c, town.access) <= 7]
-        _sign(b, near, names.sign_text(lang, b.town_names[id(town)], rng), "miscellaneous.Sign")
+        _sign(b, near, names.sign_text(lang, rng), "miscellaneous.Sign")
     wild = [z for z in zones if z.cells and z.kind == "neutral" and z.richness >= 2]
     if wild and rng.random() < 0.6:
         _sign(b, b.zone_cells(rng.choice(wild)), names.danger_text(lang, rng),

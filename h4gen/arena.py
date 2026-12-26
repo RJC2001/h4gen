@@ -11,15 +11,16 @@ different creatures, which the battle would otherwise merge into one.
 Creatures come from the faction's own town and from the neutral creatures of
 the same alignment (levels and alignments as in the game's creature table):
 an Asylum army may bring pirates or troglodytes at level 1, a Stronghold one
-mermaids at level 2.  Stack sizes are left at 0, which the game reads as
-"default amount", as in the scenario maps.
+mermaids at level 2.  Every stack is equally strong, whatever the
+creature and its level: two mega dragons are a match for hundreds of peasants.
 """
 
 from __future__ import annotations
 
 import random
 
-from .data import CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL
+from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_FACTIONS, EXPANSION_LEVELS,
+                   TOWN_ROWS)
 
 EXTRA_OPTIONS = ("hero", "1", "2", "3", "4")
 ARENA_TERRAINS = ("random", "land", "water")
@@ -38,7 +39,10 @@ CLASS_PAIRS = {
     "might": ("barbarian", "barbarian"),
 }
 
-DEFAULT_COUNT = 0
+# Strength of every stack, in the units of ``data.load_creature_stats``: two
+# mega dragons, the strongest creature there is.
+STACK_POWER = 27400
+ELEMENTALS = tuple(CREATURE_NAMES.index(f"{e} elemental") for e in ("air", "earth", "fire", "water"))
 
 # Creature names as the Polish game shows them, in creature-id order.
 CREATURE_NAMES_PL = {
@@ -81,9 +85,13 @@ def creature_label(kind: int, language: str) -> str:
 
 
 def creature_pool(faction: str, level: int, water: bool) -> list[int]:
-    """Creatures of one level (1-4) open to a faction's arena army."""
-    levels = CREATURES_BY_FACTION_LEVEL.get(faction, CREATURES_BY_FACTION_LEVEL["life"])
-    pool = list(levels[level - 1])
+    """Creatures of one level (1-4) open to a faction's arena army: the two of
+    its town first, one from each row of the town hall."""
+    faction = faction if faction in TOWN_ROWS else "life"
+    pool = [CREATURE_NAMES.index(row[level - 1]) for row in TOWN_ROWS[faction]]
+    pool += [k for k in CREATURES_BY_FACTION_LEVEL[faction][level - 1] if k not in pool]
+    pool += [CREATURE_NAMES.index(n) for n, f in EXPANSION_FACTIONS.items()
+             if f == faction and EXPANSION_LEVELS[n] == level]
     if not water:
         pool = [k for k in pool if k not in SEA_CREATURES]
     return pool
@@ -111,12 +119,12 @@ def army_slots(extras: list[str]) -> list[int]:
 
 
 def arena_army(faction: str, extras: list[str], chosen: dict | None,
-               rng: random.Random, *, water: bool = False) -> list[tuple[int, int]]:
+               rng: random.Random, *, water: bool = False, count_of=None) -> list[tuple[int, int]]:
     """Creature stacks for one arena hero.
 
     ``chosen`` maps a level ("1".."4") to a list of creature ids or
     ``"random"``: the first entry is the level's first stack, the second the
-    extra stack of that level.
+    extra stack of that level.  ``count_of(kind, power)`` sizes a stack.
     """
     chosen = chosen or {}
     stacks: list[tuple[int, int]] = []
@@ -139,17 +147,17 @@ def arena_army(faction: str, extras: list[str], chosen: dict | None,
                 free = [k for k in pool if k not in taken] or pool
                 kind = rng.choice(free)
             taken.append(kind)
-            stacks.append((kind, DEFAULT_COUNT))
+            stacks.append((kind, count_of(kind, STACK_POWER) if count_of else 0))
     return stacks
 
 
 def hero_classes(faction: str, extras: list[str], wanted: str | None,
-                 rng: random.Random) -> list[str | None]:
+                 rng: random.Random) -> list[str]:
     """Classes of the arena heroes: one, or a might and a magic hero."""
     if "hero" in extras:
         pair = CLASS_PAIRS.get(faction, ("knight", "priest"))
         return [pair[0], pair[1]]
-    if wanted in (None, "", "random"):
-        pair = CLASS_PAIRS.get(faction)
-        return [rng.choice(pair) if pair else None]
-    return [wanted]
+    pair = CLASS_PAIRS.get(faction, ("knight", "priest"))
+    if wanted in ("might", "magic"):
+        return [pair[wanted == "magic"]]
+    return [rng.choice(pair)]

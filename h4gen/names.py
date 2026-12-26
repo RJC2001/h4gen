@@ -4,26 +4,6 @@ from __future__ import annotations
 
 import random
 
-FACTION_SYLLABLES = {
-    "life": (["Haven", "Bright", "Golden", "White", "Sun", "Dawn", "Grace", "Aure"],
-             ["ford", "shire", "vale", "keep", "hall", "reach", "crest", "haven"]),
-    "order": (["Academy", "Silver", "Azure", "Star", "Lore", "Mystic", "Arcane", "Crystal"],
-              ["spire", "tower", "hold", "gate", "arch", "haven", "realm", "keep"]),
-    "death": (["Necro", "Shadow", "Bone", "Grave", "Dark", "Raven", "Grim", "Dusk"],
-              ["moor", "fell", "crypt", "reach", "vale", "hollow", "keep", "barrow"]),
-    "chaos": (["Ashen", "Flame", "Cinder", "Blood", "Wild", "Ember", "Storm", "Rift"],
-              ["fire", "forge", "peak", "waste", "spire", "hold", "burn", "gate"]),
-    "nature": (["Green", "Elder", "Moss", "Thorn", "Wild", "Fern", "Briar", "Oak"],
-               ["wood", "grove", "glen", "hollow", "leaf", "brook", "dell", "copse"]),
-    "might": (["Iron", "Stone", "War", "Grim", "Red", "Boulder", "Battle", "Storm"],
-              ["hold", "keep", "fort", "crag", "peak", "march", "gate", "watch"]),
-    # A random town may become any faction, so its name must fit them all.
-    "random": (["River", "High", "North", "Old", "Fair", "Cold", "Long", "West",
-                "East", "South", "Hill", "Lake"],
-               ["ford", "stead", "bridge", "wick", "ton", "mere", "holm", "field",
-                "port", "dale", "by", "cross"]),
-}
-
 TITLE_A = [
     "Lost", "Hidden", "Broken", "Silent", "Burning", "Frozen", "Forgotten",
     "Crimson", "Emerald", "Shattered", "Distant", "Ancient",
@@ -41,14 +21,6 @@ TITLE_B_PL = [
     "Korona", "Dolina", "Wyspy", "Domena", "Kraina", "Bastion", "Granica",
     "Spuścizna", "Horyzont", "Przestrzeń", "Królestwo", "Marchia",
 ]
-
-
-def town_name(rng: random.Random, faction: str) -> str:
-    first, second = FACTION_SYLLABLES.get(faction, FACTION_SYLLABLES["life"])
-    name = rng.choice(first) + rng.choice(second)
-    if rng.random() < 0.25:
-        name += rng.choice(["", " Keep", " Reach", " Rest", " Gate"])
-    return name
 
 
 def seed_title(seed: int, language: str = "pl") -> str:
@@ -207,12 +179,10 @@ def find_texts(language: str) -> dict:
     }
 
 
-def sign_text(language: str, town: str, rng) -> str:
+def sign_text(language: str, rng) -> str:
     if language == "pl":
-        return rng.choice((f"Droga do miasta {town}.", f"Do miasta {town} już niedaleko.",
-                           f"Ziemie miasta {town}. Szanuj prawo."))
-    return rng.choice((f"The road to {town}.", f"{town} is not far now.",
-                       f"Lands of {town}. Respect the law."))
+        return rng.choice(("Droga do miasta.", "Do miasta już niedaleko.", "Ziemie miasta. Szanuj prawo."))
+    return rng.choice(("The road to town.", "The town is not far now.", "Town lands. Respect the law."))
 
 
 def danger_text(language: str, rng) -> str:

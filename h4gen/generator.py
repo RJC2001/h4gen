@@ -19,7 +19,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 
-from . import extras, h4map, names
+from . import extras, h4map, names, skills
 from .biomes import scenery_suits, suits
 from .pockets import open_pockets
 from .config import HUT_MISSIONS, HUT_SERVICES, GenerationConfig, resolve
@@ -28,7 +28,7 @@ from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, 
 from .heroes import load_heroes
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
 from .knowledge import Knowledge, load_knowledge
-from .altars import level_perks, suit_altars
+from .altars import MIGHT, level_perks, suit_altars
 from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
 from .doors import open_doors
@@ -46,7 +46,6 @@ from .objects import (
     _hero_string_offsets,
     _set_hero_string,
     choose_mission_hut,
-    PANDORA_MODEL,
     TOWN_BLACKSMITH,
     TOWN_TAVERN,
     hero_loss_event,
@@ -54,10 +53,9 @@ from .objects import (
     set_town_buildings,
     arena_victory_event,
     make_army_object,
-    make_pandora_box,
-    pandora_levels_event,
     make_town,
     starting_army,
+    player_link,
     with_random_link,
 )
 from .placement import (Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours,
@@ -173,7 +171,7 @@ def _hero_template(catalog: Catalog, rng: random.Random) -> Template | None:
 
 def hero_record(tmpl: Template, cls: str | None, level: int = 1,
                 rng: random.Random | None = None, hero_name: str = "",
-                who: dict | None = None) -> bytes:
+                who: dict | None = None, ranks: dict | None = None) -> bytes:
     """A hero with a random portrait and the given class (``None`` = any), or
     ``who`` from the game's own list.
 
@@ -196,6 +194,16 @@ def hero_record(tmpl: Template, cls: str | None, level: int = 1,
     _set_hero_string(hb, bio, who["biography"] if who else "")
     _, name = _hero_string_offsets(bytes(hb))
     _set_hero_string(hb, name, hero_name)
+    if ranks:
+        # Own skills and spells in place of those the game would draw.
+        r = h4map.R(bytes(hb))
+        r.pos = _hero_string_offsets(bytes(hb))[1]
+        r.text()
+        at = r.pos
+        if r.u8():
+            r.take(36)
+        h4map.read_spell_set(r)
+        hb[at:r.pos] = p8(1) + skills.skill_bytes(ranks) + p8(2) + skills.spell_bytes(skills.spells(ranks))
     return bytes(hb)
 
 
@@ -212,11 +220,6 @@ def timed_detonation(day: int, name: str, text: str) -> bytes:
     script = p16(2) + ps16("seq") + p16(1) + ps16("detonate") + ps16(name)
     return (p16(0) + script + ps16(text) + pi32(0) * 7 + ps16(name)
             + p16(day) + p16(0) + p8(0x3F) + p8(3))
-
-
-# Levels each arena hero gains from the Pandora's box next to the start
-# (level 1 + 7 = level 8).  Gained in play, so the player picks the skills.
-ARENA_LEVELS = 7
 
 
 def _towns_mask(faction: str, random_town: bool) -> int:
@@ -254,7 +257,7 @@ class Builder:
         self._zone_sets: dict[int, set] = {}
         self.sealed: set = set()       # beside a border or quest guard: never a way
         self.starts: list[tuple[int, int, int]] = []
-        self.town_names: dict[int, str] = {}
+        self.town_owners: dict[int, int] = {}
         self.guard_spots: list[tuple[int, int, int]] = []
         self.wall_ends: list = []
         self.prison_used = False
@@ -653,14 +656,6 @@ class Builder:
             pool.sort(key=lambda t: "village" not in t.model.lower())
         return pool
 
-    def new_town_name(self, faction: str) -> str:
-        used = set(self.town_names.values())
-        for _ in range(40):
-            name = names.town_name(self.rng, faction or "life")
-            if name not in used:
-                return name
-        return f"{name} {len(used) + 1}"
-
     def fair(self, p: Placed, near: int = 35) -> bool:
         """Whether ``p`` is far from all players' starts, or about as near to each."""
         far = [min(self.world.tile_distance(p.access or (p.x, p.y), h[:2]) for h in own)
@@ -669,14 +664,14 @@ class Builder:
 
     def by_town(self, p: Placed, radius: int = 20) -> bool:
         return p.access is not None and any(
-            t.level == p.level and t.access and id(t) in self.town_names
+            t.level == p.level and t.access and id(t) in self.town_owners
             and self.world.tile_distance(t.access, p.access) <= radius for t in self.occ.objects)
 
     def link_dwellings(self, radius: int = 20) -> None:
         """A random dwelling near a town, or anywhere in a player's home, takes
-        that town's faction, like the dwellings around towns in the original
-        maps; far ones stay random."""
-        towns = [p for p in self.occ.objects if id(p) in self.town_names]
+        the faction of the town's owner; far ones and those by a neutral town
+        stay random."""
+        towns = [p for p in self.occ.objects if id(p) in self.town_owners]
         for p in self.occ.objects:
             if p.type != "random_creature_dwelling" or p.access is None:
                 continue
@@ -689,8 +684,8 @@ class Builder:
             if not near:
                 continue
             town = min(near, key=lambda t: self.world.tile_distance(t.access, p.access))
-            raw = with_random_link(p.raw, p8(0) + p8(0) + ps16("town")
-                                    + ps16(self.town_names[id(town)]))
+            owner = self.town_owners[id(town)]
+            raw = None if owner == 6 else with_random_link(p.raw, player_link(owner))
             if raw is not None:
                 p.raw = raw
 
@@ -707,8 +702,7 @@ class Builder:
                            key=lambda c: w.tile_distance(c, zone.core) + self.rng.random() * 2)
         for tmpl in self.town_templates(spec["faction"], spec.get("random_town", False),
                                         spec.get("any_size", False)):
-            name = self.new_town_name("random" if spec.get("random_town") else spec["faction"])
-            raw = make_town(tmpl, 0, 0, zone.level, owner, name, banned=self.banned)
+            raw = make_town(tmpl, 0, 0, zone.level, owner, banned=self.banned)
             for c in cells[:800]:
                 x, y = c[0] - 3, c[1] - 3
                 acc = self.occ.fits(tmpl, x, y, zone.level, spacing=2)
@@ -718,7 +712,7 @@ class Builder:
                        for dx in range(-2, 3) for dy in range(-2, 3)):
                     continue
                 town = self.occ.put(tmpl, x, y, zone.level, acc, raw=raw, zone=zone.index)
-                self.town_names[id(town)] = name
+                self.town_owners[id(town)] = owner
                 if _town_on_coast(self, town):
                     # Only a town by the water may build a shipyard.
                     town.raw = set_town_buildings(town.raw, self.banned, coast=True)
@@ -735,29 +729,6 @@ class Builder:
                 return town
         return None
 
-    def _arena_box(self, start, level: int, color: int) -> None:
-        """A Pandora's box beside an arena hero: one step away, the hero's
-        only.  Opening it gives the levels whose skills the player chooses."""
-        w = self.world
-        water = w.is_water(level, start)
-        zone = w.zone_of[level].get(start)
-        free = [n for n in w.neighbours8(start)
-                if (w.is_water(level, n) if water else w.is_open(level, n))
-                and w.zone_of[level].get(n) == zone and n not in w.border[level]
-                and n not in self.occ.used[level] and n not in self.occ.blocked[level]]
-        if not free:
-            raise _Retry("no room for the arena Pandora's box")
-        # Away from the middle of the map, so the box sits behind the hero.
-        c = max(free, key=lambda n: math.hypot(w.visual[n][0] - 0.5, w.visual[n][1] - 0.5))
-        name = f"Arena box {color}"
-        raw = make_pandora_box(c[0], c[1], level, name)
-        self.occ.put_raw(raw, "pandoras_box", PANDORA_MODEL, c[0], c[1], level, keep=True)
-        lang = self.rc.language
-        text = ("Puszka daje twoim bohaterom doświadczenie przed pojedynkiem: "
-                "wybierz ich umiejętności." if lang == "pl" else
-                "The box gives your heroes experience before the duel: choose their skills.")
-        self.placed_events.append(pandora_levels_event(name, ARENA_LEVELS, 1 << color, text))
-
     def place_hero(self, spec: dict, cell, level: int = 0, *, arena: bool = False) -> bool:
         tmpl = _hero_template(self.cat, self.rng)
         if tmpl is None:
@@ -767,10 +738,18 @@ class Builder:
         cls = spec.get("hero_class")
         if arena:
             more = self.rc.arena_extra
-            classes = hero_classes(faction, more, cls, self.rng)
-            hero = [hero_record(tmpl, c, 1, self.rng) for c in classes]
+            classes = hero_classes(faction, more, spec.get("arena_hero"), self.rng)
+            hero = []
+            for c in classes:
+                kind = "might" if skills.CLASS_SKILL[c] in MIGHT else "magic"
+                wish = (spec.get("arena_skills") or {}).get(kind)
+                if len(hero) and classes[0] == c:
+                    wish = (spec.get("arena_skills") or {}).get("magic")     # the second barbarian
+                ranks = skills.grow(c, faction, self.rc.hero_level, self.rng, wish)
+                hero.append(hero_record(tmpl, c, self.rc.hero_level, self.rng, ranks=ranks))
             stacks = arena_army(faction, more, spec.get("arena_units"), self.rng,
-                                water=self.rc.arena_water)
+                                water=self.rc.arena_water,
+                                count_of=lambda kind, power: extras.strong_count(self, kind, power))
             boat = None
             if self.world.is_water(level, cell):
                 boat = BOAT_BY_FACTION.get(faction, 0)
@@ -781,7 +760,6 @@ class Builder:
                              blocking=False, keep=True)
             self.heroes.setdefault(spec["color"], []).append((cell[0], cell[1], level))
             self.starts.append((cell[0], cell[1], level))
-            self._arena_box(cell, level, spec["color"])
             return True
         if cls in (None, "", "random"):
             cls = None if spec.get("random_town") else self.rng.choice(
@@ -1092,7 +1070,7 @@ def _generate(
         water_percent=0 if rc.arena else rc.water_percent,
         towns_per_player=1 if rc.arena else rc.town_count,
         neutral_towns=0, arena=rc.arena, arena_water=rc.arena_water,
-        biome=rc.biome, ground=rc.ground,
+        biomes=rc.biomes,
     )
     zones = build_surface(w, plan, rng)
     if rc.arena:

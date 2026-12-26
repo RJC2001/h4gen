@@ -53,8 +53,8 @@ informacji*, a potem *Uruchom mimo to*.
 - Almost every setting is a three-state choice: off, on or random (heroes,
   arsenals, biomes, quests and events, mission huts, factions, hero levels, teams,
   generator mode, decoration).
-- Biomes: one for the whole surface, many, or random. The one can be rolled or
-  chosen from all 23 land grounds of the map editor: both kinds of grass,
+- Biomes: left to chance (one or many), or any number of them picked by hand
+  from all 23 land grounds of the map editor: both kinds of grass,
   rough, swamp, volcanic, snow, sand, dirt and cave floor, and the seven magic
   grounds, shown with the game's own textures. Creature banks, dwellings,
   huts and movement modifiers appear only on ground they belong to, so a swamp
@@ -118,11 +118,12 @@ informacji*, a potem *Uruchom mimo to*.
     and centaur), so they never merge in battle.
   - Creatures: random or picked per level, from the town's own creatures and
     the faction's creatures from outside towns (Asylum level 1: bandit, orc,
-    pirate, troglodyte; Stronghold level 2: harpy, mermaid, nomad). Stack
-    sizes are left to the game.
-  - Skills: a Pandora's box next to each hero gives seven levels, so the
-    player chooses the hero's skills before the duel (a hero created at a
-    higher level would get random skills).
+    pirate, troglodyte; Stronghold level 2: harpy, mermaid, nomad). Every
+    stack is equally strong whatever its creature and level.
+  - Hero: of might or of magic, at any level. The game asks nothing about the
+    skills of a hero created above level 1, so the app does; what is left the
+    generator gives out. A spellcaster knows every spell of each school up to
+    the level of that school.
 - Mission huts near every player (one, or up to three on larger maps) and at
   most one at sea. Huts of one player never repeat a mission or a reward. What
   they may hold and give can be chosen, or the huts switched off. A window in

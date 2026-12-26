@@ -15,6 +15,7 @@ from typing import Any
 
 from .arena import ARENA_TERRAINS, EXTRA_OPTIONS, resolve_extras
 from .layout import storage_to_visual
+from .skills import ORDER as SKILL_ORDER, fits, points
 
 SIZES = {
     "small": 76,
@@ -80,8 +81,6 @@ HUT_REWARDS = ("units", "artifact", "gold", "resources", "experience", "level", 
 
 TRI_STATES = ("no", "yes", "random")
 DECORATION_LEVELS = ("none", "sparse", "normal", "dense", "random")
-# One biome for the whole surface, a different one per zone, or left to chance.
-BIOME_MODES = ("one", "many", "random")
 BIOMES = ("grass", "rough", "swamp", "volcanic", "snow", "sand", "dirt")
 # Every single ground of the map editor: its key and the biome whose creatures,
 # huts and scenery go with it.
@@ -99,7 +98,7 @@ GROUNDS = {
     "magic_chaos": ((16, 0), "volcanic"), "magic_nature": ((17, 0), "grass"),
     "magic_might": ((18, 0), "rough"),
 }
-BIOME_CHOICES = ("random", *BIOMES, *GROUNDS)
+BIOME_CHOICES = (*BIOMES, *GROUNDS)
 FACTION_CHOICES = ("random", "life", "order", "death", "chaos", "nature", "might")
 WINDOWS_FORBIDDEN = '\\/:*?"<>|'
 WINDOWS_RESERVED = {
@@ -111,8 +110,9 @@ HERO_CLASS_CHOICES = (
     "random",
     # The 11 starting classes.  Advanced classes are earned in game by
     # combining skills, so they cannot be assigned to a map hero.
-    "knight", "priest", "death_knight", "necromancer", "thief", "sorcerer",
-    "archer", "druid", "lord", "mage", "barbarian",
+    # In the order of the factions.
+    "knight", "priest", "lord", "mage", "death_knight", "necromancer",
+    "thief", "sorcerer", "archer", "druid", "barbarian",
 )
 
 
@@ -175,6 +175,10 @@ class PlayerConfig:
     # Arena only: creatures by level ("1".."4"), each a list of creature ids
     # or "random" (first stack, then the extra stack of that level).
     arena_units: dict = field(default_factory=dict)
+    arena_hero: str = "random"      # arena only: "might", "magic" or "random"
+    # Arena only: {"might" / "magic": {skill: rank 1-5}}, what the hero of that
+    # kind knows; ranks left over are given out by the generator.
+    arena_skills: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -210,8 +214,8 @@ class GenerationConfig:
     difficulty: Any = "auto"            # "auto" or 0..4
     water: str = "random"               # random/none/normal/islands/percent
     water_percent: Any = None           # optional 0..100, overrides water mode
-    biome_mode: str = "random"          # one / many / random
-    biome: str = "random"               # the one biome, or "random"
+    # Biomes and grounds the surface is made of; none chosen = left to chance.
+    biomes: list = field(default_factory=list)
 
     # players / teams
     player_count: Any = None            # 2-6, None = random
@@ -269,6 +273,8 @@ class GenerationConfig:
         raw_players = data.pop("players", []) or []
         if "hero_level" not in data and data.get("hero_level_mode") in ("veteran", "random"):
             data["hero_level"] = "random"      # settings saved by older versions
+        if data.get("biome_mode") == "one" and data.get("biome", "random") != "random":
+            data.setdefault("biomes", [data["biome"]])
         known = {f.name for f in fields(cls)}
         cfg = cls(**{k: v for k, v in data.items() if k in known})
         cfg.players = [PlayerConfig.from_dict(p) for p in raw_players]
@@ -299,10 +305,9 @@ class GenerationConfig:
             setattr(self, key, value)
             if value not in TRI_STATES:
                 errors.append(f"{key} must be yes, no or random, not {value!r}")
-        if self.biome_mode not in BIOME_MODES:
-            errors.append(f"unknown biome mode: {self.biome_mode!r}")
-        if self.biome not in BIOME_CHOICES:
-            errors.append(f"unknown biome: {self.biome!r}")
+        for biome in self.biomes:
+            if biome not in BIOME_CHOICES:
+                errors.append(f"unknown biome: {biome!r}")
         if self.single_hero == "yes" and self.map_mode == "arena":
             errors.append("single-hero cannot be combined with an arena map")
         if self.arena_terrain not in ARENA_TERRAINS:
@@ -390,6 +395,12 @@ class GenerationConfig:
                     errors.append(f"invalid player colour: {p.color!r}")
             if p.faction not in FACTION_CHOICES:
                 errors.append(f"invalid faction for player: {p.faction!r}")
+            if p.arena_hero not in ("random", "might", "magic"):
+                errors.append(f"invalid arena hero: {p.arena_hero!r}")
+            for ranks in (p.arena_skills or {}).values():
+                level = MAX_HERO_LEVEL if self.hero_level == "random" else int(self.hero_level)
+                if set(ranks) - set(SKILL_ORDER) or not fits(ranks) or sum(ranks.values()) > points(level):
+                    errors.append(f"skills no hero can have: {ranks!r}")
             if p.hero_class not in HERO_CLASS_CHOICES:
                 errors.append(f"invalid hero class for player: {p.hero_class!r}")
         return errors
@@ -420,8 +431,7 @@ class ResolvedConfig:
     hut_kinds: tuple
     hut_rewards: tuple
     blacksmith: bool
-    biome: str | None               # the one biome of the surface, None = many
-    ground: tuple | None            # the one ground of it, None = as it comes
+    biomes: tuple                   # chosen (ground or None, biome) pairs, none = any
     protect_events: bool
     monster_strength: float
     mixed_monsters: bool
@@ -453,9 +463,9 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     dice = random.Random(seed ^ 0x3D5A7E11)
     rolled = {key: _roll(tri(getattr(cfg, key)), dice)
               for key in ("single_hero", "events", "blacksmith")}
-    one_biome = cfg.biome_mode == "one" or (cfg.biome_mode == "random" and dice.random() < 0.5)
-    biome = cfg.biome if cfg.biome != "random" else dice.choice(BIOMES)
-    ground, biome = GROUNDS.get(biome, (None, biome))
+    # Left to chance, some maps are all of one biome; most mix many of them.
+    one_biome, biome = dice.random() < 0.25, dice.choice(BIOMES)
+    chosen = list(dict.fromkeys(cfg.biomes)) or ([biome] if one_biome else [])
     random_teams = cfg.ffa == "random" and dice.random() < 0.5
     generator_mode = cfg.generator_mode
     if generator_mode == "random":
@@ -483,7 +493,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     single_hero = rolled["single_hero"] and not arena_mode
 
     hero_level = 1
-    if not arena_mode:
+    if cfg.hero_level != 1:
         hero_level = rng.randint(1, 6) if cfg.hero_level == "random" else int(cfg.hero_level)
 
     arena_water = False
@@ -611,6 +621,8 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
             hero_class=hero_class,
             hero_name=override.hero_name if override else "",
             arena_units=dict(override.arena_units or {}) if override else {},
+            arena_hero=override.arena_hero if override else "random",
+            arena_skills=dict(override.arena_skills or {}) if override else {},
         ))
 
     # Somebody has to play: one of those left to chance, before anybody else.
@@ -708,8 +720,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         hut_kinds=tuple(k for k in HUT_KINDS if k in cfg.hut_kinds),
         hut_rewards=tuple(k for k in HUT_REWARDS if k in cfg.hut_rewards),
         blacksmith=rolled["blacksmith"],
-        biome=biome if one_biome else None,
-        ground=ground if one_biome else None,
+        biomes=tuple(GROUNDS.get(key, (None, key)) for key in chosen),
         protect_events=cfg.protect_events,
         monster_strength=monster_strength,
         mixed_monsters=bool(cfg.mixed_monsters),

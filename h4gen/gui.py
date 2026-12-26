@@ -22,8 +22,8 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-from . import h4map, preview, sounds
-from .arena import EXTRA_OPTIONS, creature_label, creature_pool
+from . import h4map, preview, skills, sounds
+from .arena import CLASS_PAIRS, ELEMENTALS, creature_label, creature_pool
 from .config import (
     DIFFICULTY_LABELS,
     FACTION_CHOICES,
@@ -330,26 +330,13 @@ class Section(ttk.LabelFrame):
         self.configure(padding=10)
 
 
-def _arrange(buttons: list, wrap: int, first_alone: bool, keep: bool = False) -> None:
+def _arrange(buttons: list, wrap: int, first_alone: bool) -> None:
     """Rows of buttons without a gap at the end of the last one.
 
     What does not divide evenly gets either the first button (the random
     choice) as high as all rows, or rows of nearly as many buttons, each row
-    as wide as the others.  ``keep`` fills the rows in order after the first
-    button, for choices whose rows mean something.
+    as wide as the others.
     """
-    if keep and first_alone:
-        rest = [buttons[i:i + wrap] for i in range(1, len(buttons), wrap)]
-        buttons[0].grid(row=0, column=0, rowspan=len(rest), sticky="nsew", padx=(0, 1), pady=(0, 1))
-        columns = math.lcm(*map(len, rest))
-        for c in range(columns):
-            buttons[0].master.columnconfigure(1 + c, weight=1, uniform="cell")
-        for r, row in enumerate(rest):
-            span = columns // len(row)
-            for c, btn in enumerate(row):
-                btn.grid(row=r, column=1 + c * span, columnspan=span, sticky="nsew",
-                         padx=(0, 1), pady=(0, 1))
-        return
     n = len(buttons)
     rows = math.ceil(n / wrap) if wrap else 1
     master = buttons[0].master
@@ -404,7 +391,7 @@ class Segmented(ttk.Frame):
     """
 
     def __init__(self, master, variable, options, *, command=None,
-                 small: bool = False, wrap: int = 0, both: bool = False, rows: bool = False):
+                 small: bool = False, wrap: int = 0, both: bool = False):
         super().__init__(master)
         self.variable = variable
         self.command = command
@@ -423,9 +410,9 @@ class Segmented(ttk.Frame):
                 btn.configure(image=image, compound="left", text=" " + text)
             self._buttons[key] = btn
             cells.append(frame)
-        if not rows and all(btn.pictured for btn in self._buttons.values()):
+        if all(btn.pictured for btn in self._buttons.values()):
             wrap = 0                       # pictures are small enough for one row
-        _arrange(cells, wrap, options[0][0] in ("random", "auto"), rows)
+        _arrange(cells, wrap, options[0][0] in ("random", "auto"))
         self.refresh()
 
     def _select(self, key: str):
@@ -448,30 +435,46 @@ class Segmented(ttk.Frame):
 
 
 class Toggles(ttk.Frame):
-    """Buttons switched on and off one by one; the last one on stays on."""
+    """Buttons switched on and off one by one; the last one on stays on.
 
-    def __init__(self, master, variables: dict, options, *, wrap: int):
+    With ``die``, the word for a random choice, there is a die in front: it is
+    on while nothing else is.
+    """
+
+    def __init__(self, master, variables: dict, options, *, wrap: int, die: str = ""):
         super().__init__(master)
         self.variables = variables
         self._buttons: dict[str, tk.Button] = {}
         cells = []
+        self.die = None
+        if die:
+            frame, self.die = _new_button(self, die, _die_image(), font=_font(8), padx=7, pady=2,
+                                          command=self._clear)
+            cells.append(frame)
         for key, text, image in options:
             frame, btn = _new_button(self, text, image, font=_label_font(text, 8), padx=7, pady=2,
                                      command=lambda k=key: self._toggle(k))
             self._buttons[key] = btn
             cells.append(frame)
-        _arrange(cells, 0 if image is not None else wrap, False)
+        _arrange(cells, wrap if die or image is None else 0, False)
+        self.refresh()
+
+    def _clear(self):
+        for v in self.variables.values():
+            v.set(False)
         self.refresh()
 
     def _toggle(self, key: str):
         on = [k for k, v in self.variables.items() if v.get()]
-        if on != [key]:
+        if on != [key] or self.die is not None:
             self.variables[key].set(key not in on)
         self.refresh()
 
     def refresh(self):
         for key, btn in self._buttons.items():
             _paint_button(btn, self.variables[key].get())
+        if self.die is not None:
+            _paint_button(self.die, not any(v.get() for v in self.variables.values()))
 
 
 class NumberField(ttk.Frame):
@@ -510,7 +513,9 @@ class CreaturePicker(ttk.Frame):
     """Creatures of one level by their faces; the die leaves the choice open.
 
     ``picks`` is changed in place: as many entries as the army has places for
-    this level, each a creature's number as text or ``"random"``.
+    this level, each a creature's number as text or ``"random"``.  The two
+    creatures of the town stand first, under those of the other levels, and
+    the four elementals make a row of their own.
     """
 
     def __init__(self, master, app: "App", pool: list[int], picks: list[str]):
@@ -518,12 +523,18 @@ class CreaturePicker(ttk.Frame):
         self.picks = picks
         self.tiles: dict[str, tuple] = {}
         die = _die_image()
-        for i, key in enumerate(["random"] + [str(k) for k in pool]):
+        # The elementals fill a row of their own.
+        first = ["random"] + [str(k) for k in pool if k not in ELEMENTALS]
+        second = [str(k) for k in pool if k in ELEMENTALS]
+        place = {key: (r, c) for r, line in enumerate((first, second)) for c, key in enumerate(line)}
+        for c in range(6):
+            self.columnconfigure(c, minsize=91)
+        for key, (row, column) in place.items():
             name = tr(app.language, "random_f") if key == "random" else creature_label(int(key), app.language)
             image = (_dice_image() or die) if key == "random" else app.picture(
                 "creature", CREATURE_NAMES[int(key)], 52)
             tile = tk.Frame(self, bg=BG, highlightthickness=2, highlightbackground=BG, cursor="hand2")
-            tile.grid(row=i // 6, column=i % 6, padx=(0, 3), pady=(0, 3), sticky="nsew")
+            tile.grid(row=row, column=column, padx=(0, 3), pady=(0, 3), sticky="nsew")
             parts = [tile]
             if image is not None:
                 face = tk.Canvas(tile, width=84, height=60, bg=BG, highlightthickness=0, bd=0, cursor="hand2")
@@ -560,6 +571,86 @@ class CreaturePicker(ttk.Frame):
             parts[0].configure(highlightbackground=GOLD if on else BG)
             for part in parts:
                 part.configure(bg=PANEL_LIGHT if on else BG)
+
+
+class SkillPicker(ttk.Frame):
+    """The skills of an arena hero: a column for each primary skill.
+
+    A click teaches a rank, together with what it asks for, and a right click
+    takes one back.  ``ranks`` is changed in place.
+    """
+
+    ICON = 44
+
+    def __init__(self, master, app: "App", faction: str, ranks: dict[str, int]):
+        super().__init__(master)
+        self.app, self.ranks = app, ranks
+        head = ttk.Frame(self)
+        head.pack(anchor="w", pady=(0, 3))
+        frame, self.die = _new_button(head, tr(app.language, "random_f"), _die_image(), font=_font(8),
+                                      padx=7, pady=2, command=self._clear)
+        frame.pack(side="left", padx=(0, 8))
+        self.left = ttk.Label(head, style="Sub.TLabel")
+        self.left.pack(side="left")
+        grid = ttk.Frame(self)
+        grid.pack(anchor="w")
+        self.cells: dict[str, tk.Canvas] = {}
+        for column, primary in enumerate(s for s in skills.SKILLS if skills.known(faction, s)):
+            for row, skill in enumerate((primary, *skills.SECONDARY[primary])):
+                cell = tk.Canvas(grid, width=self.ICON + 36, height=self.ICON + 14, bg=BG, bd=0,
+                                 highlightthickness=2, highlightbackground=BG, cursor="hand2")
+                cell.grid(row=row, column=column, padx=(0, 3), pady=(0, 6 if row == 0 else 2))
+                middle = self.ICON // 2 + 19
+                # The game's files call combat "toughness" and melee "combat".
+                layer = {"combat": "toughness", "toughness": "combat"}.get(skill, skill)
+                image = app.picture("png", f"layers.icons.skills.{primary}.52.h4d", layer, self.ICON)
+                name = skills.NAMES[skill][_idx(app.language)]
+                if image is not None:
+                    cell.create_image(middle, self.ICON // 2 + 3, image=image)
+                else:
+                    cell.create_text(middle, self.ICON // 2 + 3, text=name, fill=PARCHMENT,
+                                     font=_font(8), width=self.ICON + 34, justify="center")
+                for n in range(skills.MAX_RANK):
+                    x = middle + (n - 2) * 9
+                    cell.create_oval(x - 3, self.ICON + 7, x + 3, self.ICON + 13, tags=f"rank{n}",
+                                     outline=GOLD_DARK)
+                cell.bind("<Button-1>", lambda e, s=skill: self._change(skills.raised(self.ranks, s)))
+                cell.bind("<Button-3>", lambda e, s=skill: self._change(skills.lowered(self.ranks, s)))
+                Tip(cell, name + "\n" + tr(app.language, "skills_hint"))
+                self.cells[skill] = cell
+        self._trace = app.hero_level.trace_add("write", lambda *a: self.refresh())
+        self.bind("<Destroy>", self._on_destroy)
+        self.refresh()
+
+    def _on_destroy(self, event):
+        if event.widget is self:
+            self.app.hero_level.trace_remove("write", self._trace)
+
+    def _clear(self):
+        self.ranks.clear()
+        self.refresh()
+
+    def _change(self, new: dict[str, int]):
+        level = self.app._arena_level() or 1
+        total = sum(new.values())
+        if total <= max(skills.points(level), sum(self.ranks.values()) - 1):
+            self.ranks.clear()
+            self.ranks.update(new)
+            self.refresh()
+        else:
+            self.bell()
+
+    def refresh(self):
+        level = self.app._arena_level()
+        left = skills.points(level or 1) - sum(self.ranks.values())
+        words = "skills_over" if left < 0 else "skills_left" if self.ranks else "skills_all"
+        self.left.configure(text=tr(self.app.language, words).format(n=abs(left)))
+        _paint_button(self.die, not self.ranks)
+        for skill, cell in self.cells.items():
+            rank = self.ranks.get(skill, 0)
+            cell.configure(bg=PANEL_LIGHT if rank else BG, highlightbackground=GOLD if rank else BG)
+            for n in range(skills.MAX_RANK):
+                cell.itemconfigure(f"rank{n}", fill=GOLD if n < rank else BG)
 
 
 class TemplateGallery(ttk.Frame):
@@ -798,10 +889,10 @@ class App(tk.Tk):
         # Arena: terrain, the two free army slots and each side's army.
         self.arena_terrain = tk.StringVar(value="random")
         self.arena_extra = [tk.StringVar(value="random"), tk.StringVar(value="random")]
-        self.arena_state = {slot: {"faction": "random", "units": {}} for slot in (0, 1)}
+        self.arena_state = {slot: {"faction": "random", "units": {}, "hero": "random", "skills": {}}
+                            for slot in (0, 1)}
         self.single_hero = tk.StringVar(value="no")
-        self.biome_mode = tk.StringVar(value="random")
-        self.biome = tk.StringVar(value="random")
+        self.biomes = {k: tk.BooleanVar(value=False) for k in GROUNDS}
         self.blacksmith = tk.StringVar(value="yes")
         self.size = tk.StringVar(value="random")
         self.underground = tk.StringVar(value="random")
@@ -1054,21 +1145,18 @@ class App(tk.Tk):
         self.water_spin = NumberField(holder, self, self.water_percent, 0, 100, 5, "%")
         self.water_spin.pack(side="left")
 
-        self._seg_field(box, tr(self.language, "biome_mode"), self.biome_mode, [
-            ("random", tr(self.language, "random_adv")),
-            ("one", tr(self.language, "biome_one")),
-            ("many", tr(self.language, "biome_many"))], command=self._sync_biome)
-        self.biome_row = self._seg_field(box, tr(self.language, "biome"), self.biome, [
-            ("random", tr(self.language, "random_m"))] + [
+        _, holder = self._row(box, tr(self.language, "biomes"))
+        Toggles(holder, self.biomes, [
             (k, tr(self.language, f"ground_{k}"), self.picture("ground", *key, 40, 22))
-            for k, (key, _) in GROUNDS.items()], wrap=8, rows=True)
-        self.difficulty_row = self._seg_field(box, tr(self.language, "difficulty"),
+            for k, (key, _) in sorted(GROUNDS.items(), key=lambda g: not g[0].startswith("magic"))],
+            wrap=8, die=tr(self.language, "random_f")).pack(
+                side="left", anchor="w")
+        self._seg_field(box, tr(self.language, "difficulty"),
                                               self.difficulty, [
             ("auto", tr(self.language, "random_m"))] + [
             (str(k), self._difficulty_label(k),
              self.picture("png", "layers.icons.difficulty_60.h4d", HELMETS[k], SIGN))
             for k in sorted(DIFFICULTY_LABELS)], wrap=6)
-        self._sync_biome()
         self._sync_water_state()
         self._entry_field(box, tr(self.language, "title"), self.title_var)
         self._entry_field(box, tr(self.language, "description"), self.description)
@@ -1093,25 +1181,31 @@ class App(tk.Tk):
             ("no", tr(self.language, "heroes_many")),
             ("yes", tr(self.language, "heroes_one"))], command=self._on_heroes_change)
         Tip(row.winfo_children()[0], tr(self.language, "single_hero_hint"))
-        self._seg_field(box, tr(self.language, "faction_mode"), self.faction_mode, [
-            ("random", tr(self.language, "faction_mode_random")),
-            ("random_town", tr(self.language, "faction_random_town")),
-            ("concrete", tr(self.language, "faction_concrete")),
-        ], wrap=3)
-        if self.single_hero.get() != "yes":
-            self._seg_field(box, tr(self.language, "towns_per_player"),
-                            self.town_count, [
-                                ("random", tr(self.language, "random_f"))]
-                            + [(str(n), str(n)) for n in range(1, 5)],
-                            wrap=5, command=self._sync_gallery)
-        _, holder = self._row(box, tr(self.language, "hero_level"))
+        # The game asks for the factions left to chance, or the map has them.
+        no, yes = self._yes_no()
+        row = self._seg_field(box, tr(self.language, "faction_mode"), self.faction_mode, [
+            ("random", tr(self.language, "random_adv")),
+            ("concrete", *no[1:]), ("random_town", *yes[1:])])
+        Tip(row.winfo_children()[0], tr(self.language, "faction_mode_hint"))
+        self.towns_row = self._seg_field(
+            box, tr(self.language, "towns_per_player"), self.town_count,
+            [("random", tr(self.language, "random_f"))] + [(str(n), str(n)) for n in range(1, 5)],
+            wrap=5, command=self._sync_gallery)
+        self.level_row, holder = self._row(box, tr(self.language, "hero_level"))
         NumberField(holder, self, self.hero_level, 1, MAX_HERO_LEVEL).pack(side="left")
         self._seg_field(box, tr(self.language, "player_count"), self.player_count, [
             ("random", tr(self.language, "random_f"))] + [(str(n), str(n)) for n in range(2, 7)],
             wrap=7, command=self._on_player_change)
         self.players_container = ttk.Frame(box)
         self.players_container.pack(fill="x", pady=(6, 0))
+        self.team_box = ttk.Frame(self.players_container)
+        self.team_box.pack(fill="x")
+        self.cards_box = ttk.Frame(self.players_container)
+        self.cards_box.pack(fill="x")
+        self.player_cards = {}
         self._refresh_players()
+        if self.single_hero.get() == "yes":
+            self._on_heroes_change()
 
         # ---- content -----------------------------------------------------
         self._build_content(s)
@@ -1154,8 +1248,11 @@ class App(tk.Tk):
             self._seg_field(box, tr(self.language, "arena_extra").format(n=n + 1),
                             self.arena_extra[n], self._extra_options(), wrap=6,
                             command=lambda n=n: self._on_arena_extra(n))
+        _, holder = self._row(box, tr(self.language, "hero_level"))
+        NumberField(holder, self, self.hero_level, 1, MAX_HERO_LEVEL).pack(side="left")
         self.arena_players = ttk.Frame(box)
         self.arena_players.pack(fill="x", pady=(8, 0))
+        self.arena_cards = {}
         self._refresh_arena_players()
 
     def _on_arena_extra(self, n: int):
@@ -1169,48 +1266,86 @@ class App(tk.Tk):
         frame = getattr(self, "arena_players", None)
         if frame is None or not frame.winfo_exists():
             return
-        for child in frame.winfo_children():
+        for slot in (0, 1):
+            if slot not in self.arena_cards:
+                card = Section(frame, tr(self.language, "arena_player").format(n=slot + 1))
+                card.pack(fill="x", pady=(0, 6))
+                self.arena_cards[slot] = card
+            self._fill_arena_card(slot)
+
+    def _arena_level(self) -> int | None:
+        text = self.hero_level.get().strip()
+        return max(1, int(text)) if text else None
+
+    def _fill_arena_card(self, slot: int):
+        """The army of one side; the other side is not touched."""
+        card = self.arena_cards[slot]
+        for child in card.winfo_children():
             child.destroy()
         lang = self.language
         water = self.arena_terrain.get() == "water"
         extras = [v.get() for v in self.arena_extra]
-        for slot in (0, 1):
-            state = self.arena_state.setdefault(slot, {"faction": "random", "units": {}})
-            card = ttk.LabelFrame(frame, text=tr(lang, "arena_player").format(n=slot + 1),
-                                  padding=8)
-            card.pack(fill="x", pady=(0, 6))
+        state = self.arena_state[slot]
+
+        def field(label: str) -> ttk.Frame:
             row = ttk.Frame(card)
             row.pack(fill="x", pady=2)
-            ttk.Label(row, text=tr(lang, "faction"), width=CARD_LABEL_WIDTH).pack(
-                side="left", anchor="n")
-            fvar = tk.StringVar(value=state.get("faction", "random"))
+            ttk.Label(row, text=label, width=CARD_LABEL_WIDTH).pack(side="left", anchor="n", pady=(3, 0))
+            return row
 
-            def set_faction(s=slot, v=fvar):
-                self.arena_state[s]["faction"] = v.get()
-                self.arena_state[s]["units"] = {}
-                self._refresh_arena_players()
+        fvar = tk.StringVar(value=state["faction"])
 
-            Segmented(row, fvar, self._faction_options(), small=True, wrap=4, command=set_faction).pack(side="left")
-            faction = state.get("faction", "random")
-            if faction == "random":
-                continue
-            for level in (1, 2, 3, 4):
-                stacks = 1 + extras.count(str(level))
-                pool = creature_pool(faction, level, water)
-                lrow = ttk.Frame(card)
-                lrow.pack(fill="x", pady=2)
-                head = ttk.Frame(lrow)
-                head.pack(side="left", anchor="n", pady=(4, 0))
-                ttk.Label(head, text=tr(lang, "arena_level").format(level=level),
-                          width=CARD_LABEL_WIDTH).pack(anchor="w")
-                if stacks > 1:
-                    ttk.Label(head, text=tr(lang, "arena_two"), style="Sub.TLabel").pack(anchor="w")
-                picks = state["units"].setdefault(str(level), [])
-                # Only what this kind of arena offers can stay chosen.
-                picks[:] = [k for k in picks if k == "random" or int(k) in pool]
-                picks.sort(key=lambda k: k == "random")
-                picks[:] = (picks + ["random"] * stacks)[:stacks]
-                CreaturePicker(lrow, self, pool, picks).pack(side="left", anchor="w")
+        def set_faction():
+            state.update(faction=fvar.get(), units={}, skills={})
+            self._fill_arena_card(slot)
+
+        Segmented(field(tr(lang, "faction")), fvar, self._faction_options(), small=True, wrap=4,
+                  command=set_faction).pack(side="left")
+        faction = state["faction"]
+
+        # One hero of might or of magic, or one of each.
+        both = "hero" in extras
+        pair = CLASS_PAIRS.get(faction)
+        kinds = ("might", "magic") if both else ()
+        if not both and faction != "might":
+            hvar = tk.StringVar(value=state["hero"])
+
+            def set_hero():
+                state["hero"] = hvar.get()
+                self._fill_arena_card(slot)
+
+            Segmented(field(tr(lang, "arena_hero")), hvar, [("random", tr(lang, "random_m"))] + [
+                (kind, tr(lang, f"arena_{kind}") + (
+                    f": {h4map.HERO_CLASS_NAMES[pair[n]][_idx(lang)]}" if pair else ""))
+                for n, kind in enumerate(("might", "magic"))], small=True, wrap=3,
+                command=set_hero).pack(side="left")
+            kinds = (state["hero"],) if state["hero"] != "random" else ()
+        elif not both:
+            kinds = ("might",)
+        if faction == "random":
+            return
+        for kind in kinds:
+            ranks = state["skills"].setdefault(kind, {})
+            label = h4map.HERO_CLASS_NAMES[pair[kind == "magic"]][_idx(lang)] if both else tr(lang, "skills")
+            SkillPicker(field(label), self, faction, ranks).pack(side="left", anchor="w")
+
+        for level in (1, 2, 3, 4):
+            stacks = 1 + extras.count(str(level))
+            pool = creature_pool(faction, level, water)
+            lrow = ttk.Frame(card)
+            lrow.pack(fill="x", pady=2)
+            head = ttk.Frame(lrow)
+            head.pack(side="left", anchor="n", pady=(4, 0))
+            ttk.Label(head, text=tr(lang, "arena_level").format(level=level),
+                      width=CARD_LABEL_WIDTH).pack(anchor="w")
+            if stacks > 1:
+                ttk.Label(head, text=tr(lang, "arena_two"), style="Sub.TLabel").pack(anchor="w")
+            picks = state["units"].setdefault(str(level), [])
+            # Only what this kind of arena offers can stay chosen.
+            picks[:] = [k for k in picks if k == "random" or int(k) in pool]
+            picks.sort(key=lambda k: k == "random")
+            picks[:] = (picks + ["random"] * stacks)[:stacks]
+            CreaturePicker(lrow, self, pool, picks).pack(side="left", anchor="w")
 
     def _build_content(self, s):
         box = Section(s, tr(self.language, "content_section"))
@@ -1314,9 +1449,9 @@ class App(tk.Tk):
         holder.pack(side="left", fill="x", expand=True, anchor="w")
         return row, holder
 
-    def _seg_field(self, parent, label, variable, options, *, wrap=0, command=None, rows=False):
+    def _seg_field(self, parent, label, variable, options, *, wrap=0, command=None):
         row, holder = self._row(parent, label)
-        Segmented(holder, variable, options, wrap=wrap, command=command, rows=rows,
+        Segmented(holder, variable, options, wrap=wrap, command=command,
                   small=True).pack(side="left", anchor="w")
         return row
 
@@ -1345,18 +1480,17 @@ class App(tk.Tk):
         return None
 
     def _refresh_players(self):
+        """Teams for the chosen number of players; cards that stay are left alone."""
         if not getattr(self, "players_container", None):
             return
-        for child in self.players_container.winfo_children():
+        box = self.team_box
+        for child in box.winfo_children():
             child.destroy()
         self.team_swatches = {}
         slots = self._active_slots()
-        if not slots:
-            return
-
         # Game mode: FFA or teams (teams need at least two players).
         if len(slots) >= 2:
-            self._seg_field(self.players_container, tr(self.language, "team_mode"),
+            self._seg_field(box, tr(self.language, "team_mode"),
                             self.team_mode, [
                                 ("random", tr(self.language, "random_adv")),
                                 ("ffa", tr(self.language, "ffa")),
@@ -1364,16 +1498,20 @@ class App(tk.Tk):
                             ], wrap=3, command=self._refresh_players)
         else:
             self.team_mode.set("ffa")
+            box.configure(height=1)        # an empty frame would keep its height
         if len(slots) >= 2 and self.team_mode.get() == "teams":
-            max_teams = len(slots)
-            self._seg_field(self.players_container, tr(self.language, "team_count"),
+            self._seg_field(box, tr(self.language, "team_count"),
                             self.team_count, [
-                                (str(n), str(n)) for n in range(2, max_teams + 1)
+                                (str(n), str(n)) for n in range(2, len(slots) + 1)
                             ], wrap=5, command=self._refresh_players)
-            self._build_team_table(self.players_container, slots)
-
+            self._build_team_table(box, slots)
+        for slot in [s for s in self.player_cards if s not in slots]:
+            self.player_cards.pop(slot).destroy()
+        if not slots:
+            self.cards_box.configure(height=1)
         for slot in slots:
-            self._build_player_card(self.players_container, slot)
+            if slot not in self.player_cards:
+                self.player_cards[slot] = self._build_player_card(self.cards_box, slot)
 
     def _build_player_card(self, parent, slot: int):
         state = self.player_state.setdefault(
@@ -1392,17 +1530,18 @@ class App(tk.Tk):
                   command=lambda s=slot, v=human: self._set_player(
                       s, "human", {"yes": True, "no": False}.get(v.get(), "random"))
                   ).pack(side="left")
+        towns_row = ttk.Frame(card)
+        card.top_row, card.towns_row = top, towns_row
         if self.single_hero.get() != "yes":
-            towns_row = ttk.Frame(card)
             towns_row.pack(fill="x", pady=2)
-            ttk.Label(towns_row, text=tr(self.language, "towns"),
-                      width=CARD_LABEL_WIDTH).pack(side="left")
-            towns_var = tk.StringVar(value=str(state.get("towns", "random")))
-            Segmented(towns_row, towns_var, [("random", tr(self.language, "random_f"))] +
-                      [(str(n), str(n)) for n in range(1, 5)],
-                      small=True,
-                      command=lambda s=slot, v=towns_var: self._set_player(s, "towns", v.get())
-                      ).pack(side="left")
+        ttk.Label(towns_row, text=tr(self.language, "towns"),
+                  width=CARD_LABEL_WIDTH).pack(side="left")
+        towns_var = tk.StringVar(value=str(state.get("towns", "random")))
+        Segmented(towns_row, towns_var, [("random", tr(self.language, "random_f"))] +
+                  [(str(n), str(n)) for n in range(1, 5)],
+                  small=True,
+                  command=lambda s=slot, v=towns_var: self._set_player(s, "towns", v.get())
+                  ).pack(side="left")
 
         color_row = ttk.Frame(card)
         color_row.pack(fill="x", pady=2)
@@ -1465,6 +1604,7 @@ class App(tk.Tk):
         ], small=True, wrap=4,
             command=lambda s=slot, v=class_var: self._set_player(s, "hero_class", v.get())
         ).pack(side="left")
+        return card
 
     def _set_player(self, slot: int, key: str, value):
         state = self.player_state.setdefault(slot, {})
@@ -1603,25 +1743,22 @@ class App(tk.Tk):
             self._refresh_gallery()
 
     def _on_heroes_change(self):
-        # The number of towns applies only to players with many heroes, so
-        # the form changes; it stays scrolled where it was.
-        self._rebuild_in_place()
+        """The number of towns applies only to players with many heroes."""
+        many = self.single_hero.get() != "yes"
+        rows = [(self.towns_row, dict(pady=3, before=self.level_row))]
+        rows += [(card.towns_row, dict(pady=2, after=card.top_row)) for card in self.player_cards.values()]
+        for row, where in rows:
+            if many:
+                row.pack(fill="x", **where)
+            else:
+                row.pack_forget()
+        self._sync_gallery()
 
     def _rebuild_in_place(self):
         at = self._settings_scroll.canvas.yview()[0]
         self._rebuild_ui()
         self.update_idletasks()
         self._settings_scroll.canvas.yview_moveto(at)
-
-    def _sync_biome(self):
-        """The biome can be chosen unless the map mixes several."""
-        row = getattr(self, "biome_row", None)
-        if row is None or not row.winfo_exists():
-            return
-        if self.biome_mode.get() == "one":
-            row.pack(fill="x", pady=3, before=self.difficulty_row)
-        else:
-            row.pack_forget()
 
     def _on_player_change(self):
         self._refresh_players()
@@ -1801,6 +1938,9 @@ class App(tk.Tk):
                     slot=slot, human=slot == 0,
                     faction=state.get("faction", "random"),
                     arena_units={k: list(v) for k, v in state.get("units", {}).items()},
+                    arena_hero=state.get("hero", "random"),
+                    arena_skills={kind: skills.trimmed(dict(r), self._arena_level() or 1)
+                                  for kind, r in state.get("skills", {}).items() if r},
                 ))
         teams = None
         ffa = True
@@ -1871,8 +2011,7 @@ class App(tk.Tk):
             arena_extra=[v.get() for v in self.arena_extra],
             single_hero=self.single_hero.get() if playable else "no",
             blacksmith=self.blacksmith.get(),
-            biome_mode=self.biome_mode.get(),
-            biome=self.biome.get() if self.biome_mode.get() == "one" else "random",
+            biomes=[k for k, v in self.biomes.items() if v.get()],
             hero_level=int(self.hero_level.get()) if self.hero_level.get().strip() else "random",
             generator_mode=self.generator_mode.get(),
             events=self.events.get(),
