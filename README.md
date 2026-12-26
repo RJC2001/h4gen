@@ -258,7 +258,7 @@ every enemy hero.
 | File | Title | Players | Size | Story |
 |---|---|---|---|---|
 | Last Bastion | Ostatni Bastion | 1 human vs 2 allied AI | medium | A Life lord with one village against two necromancers; the bone wall in the north falls on day 28 |
-| Exile | Wygnaniec | 1 human + AI ally vs 2 AI | medium | Landing on a hostile coast with no town; barbarian clans fight on your side; a glacier melts on day 35 |
+| Exile | Wygnaniec | 1 human + AI ally vs 2 AI | medium | Landing on a hostile coast with only a tiny settlement for a refuge; barbarian clans fight on your side; a glacier melts on day 35 |
 | Two Crowns | Przymierze Dwóch Koron | 2 allied humans vs 3 AI | medium | Co-op against two chaos warlords and a demon lord whose crater seal breaks on day 21 |
 
 The installer copies them to `maps\Claude` in the program folder; copy them
