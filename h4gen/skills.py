@@ -112,11 +112,6 @@ def points(level: int) -> int:
     return START_RANKS + max(1, level) - 1
 
 
-def known(faction: str, skill: str) -> bool:
-    """Whether heroes of the faction learn it in the game."""
-    return PARENT.get(skill, skill) in KNOWN.get(faction, SKILLS)
-
-
 def needs(skill: str, rank: int) -> dict[str, int]:
     """Ranks of other skills that this rank asks for."""
     if rank <= 0:
@@ -169,9 +164,9 @@ def trimmed(ranks: dict[str, int], level: int) -> dict[str, int]:
     return ranks
 
 
-def choices(ranks: dict[str, int], faction: str) -> list[str]:
-    """Skills the hero could learn next."""
-    return [s for s in ORDER if known(faction, s) and ranks.get(s, 0) < MAX_RANK
+def choices(ranks: dict[str, int], groups) -> list[str]:
+    """Skills of these groups the hero could learn next."""
+    return [s for s in ORDER if PARENT.get(s, s) in groups and ranks.get(s, 0) < MAX_RANK
             and fits({**ranks, s: ranks.get(s, 0) + 1})]
 
 
@@ -180,18 +175,21 @@ def grow(cls: str, faction: str, level: int, rng: random.Random, ranks: dict | N
 
     A hero gets good at the skill of the class first, and picks up a second
     one on the way: might heroes and mages alike like to know combat.  Where
-    the first is of little use in a duel, the second matters more.
+    the first is of little use in a duel, the second matters more.  Skills
+    chosen beforehand, which may be of any faction, set the way instead.
     """
     ranks = dict(ranks or {})
-    main = CLASS_SKILL.get(cls, "combat")
+    chosen = sorted((s for s in SKILLS if ranks.get(s)), key=lambda s: -ranks[s])
+    groups = {*KNOWN.get(faction, SKILLS), *chosen}
+    main = chosen[0] if chosen else CLASS_SKILL.get(cls, "combat")
     rest = [s for s in KNOWN.get(faction, SKILLS) if s != main]
-    side = next((s for s in ranks if s in rest), None)
+    side = chosen[1] if len(chosen) > 1 else None
     if side is None:
         rest = [s for s in rest if s not in ("scouting", "nobility")] or rest
         side = "combat" if "combat" in rest and rng.random() < 0.6 else rng.choice(rest)
-    share = {main: 1, side: 6} if main in ("scouting", "nobility") else {main: 6, side: 2}
+    share = {main: 1, side: 6} if not chosen and main in ("scouting", "nobility") else {main: 6, side: 2}
     while sum(ranks.values()) < points(level):
-        can = choices(ranks, faction)
+        can = choices(ranks, groups)
         if not can:
             break
         if not ranks and main in can:

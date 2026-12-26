@@ -515,7 +515,8 @@ class CreaturePicker(ttk.Frame):
     ``picks`` is changed in place: as many entries as the army has places for
     this level, each a creature's number as text or ``"random"``.  The two
     creatures of the town stand first, under those of the other levels, and
-    the four elementals make a row of their own.
+    the four elementals make a row of their own.  Every column is as wide as
+    the others, on every level.
     """
 
     def __init__(self, master, app: "App", pool: list[int], picks: list[str]):
@@ -523,12 +524,11 @@ class CreaturePicker(ttk.Frame):
         self.picks = picks
         self.tiles: dict[str, tuple] = {}
         die = _die_image()
-        # The elementals fill a row of their own.
         first = ["random"] + [str(k) for k in pool if k not in ELEMENTALS]
         second = [str(k) for k in pool if k in ELEMENTALS]
-        place = {key: (r, c) for r, line in enumerate((first, second)) for c, key in enumerate(line)}
+        place = {key: (r, r + c) for r, line in enumerate((first, second)) for c, key in enumerate(line)}
         for c in range(6):
-            self.columnconfigure(c, minsize=91)
+            self.columnconfigure(c, minsize=91, uniform="tile")
         for key, (row, column) in place.items():
             name = tr(app.language, "random_f") if key == "random" else creature_label(int(key), app.language)
             image = (_dice_image() or die) if key == "random" else app.picture(
@@ -542,8 +542,8 @@ class CreaturePicker(ttk.Frame):
                 face.pack()
                 parts.append(face)
             if key != "random" or image is None:
-                label = tk.Label(tile, text=name, bg=BG, fg=PARCHMENT, font=_font(8), wraplength=82,
-                                 cursor="hand2")
+                label = tk.Label(tile, text=name, bg=BG, fg=PARCHMENT, font=_font(8), wraplength=72, anchor="n",
+                                 bd=0, padx=0, cursor="hand2")
                 label.pack(fill="both", expand=True, padx=2)
                 parts.append(label)
             else:
@@ -574,7 +574,8 @@ class CreaturePicker(ttk.Frame):
 
 
 class SkillPicker(ttk.Frame):
-    """The skills of an arena hero: a column for each primary skill.
+    """The skills of an arena hero, a row for each primary skill with its three
+    secondary ones: might on the left, magic on the right.
 
     A click teaches a rank, together with what it asks for, and a right click
     takes one back.  ``ranks`` is changed in place.
@@ -582,7 +583,7 @@ class SkillPicker(ttk.Frame):
 
     ICON = 44
 
-    def __init__(self, master, app: "App", faction: str, ranks: dict[str, int]):
+    def __init__(self, master, app: "App", ranks: dict[str, int]):
         super().__init__(master)
         self.app, self.ranks = app, ranks
         head = ttk.Frame(self)
@@ -595,12 +596,14 @@ class SkillPicker(ttk.Frame):
         grid = ttk.Frame(self)
         grid.pack(anchor="w")
         self.cells: dict[str, tk.Canvas] = {}
-        for column, primary in enumerate(s for s in skills.SKILLS if skills.known(faction, s)):
-            for row, skill in enumerate((primary, *skills.SECONDARY[primary])):
-                cell = tk.Canvas(grid, width=self.ICON + 36, height=self.ICON + 14, bg=BG, bd=0,
+        might = len(skills.MIGHT)
+        for i, primary in enumerate(skills.SKILLS):
+            row, half = (i - might, 4) if i >= might else (i, 0)
+            for n, skill in enumerate((primary, *skills.SECONDARY[primary])):
+                cell = tk.Canvas(grid, width=self.ICON + 22, height=self.ICON + 14, bg=BG, bd=0,
                                  highlightthickness=2, highlightbackground=BG, cursor="hand2")
-                cell.grid(row=row, column=column, padx=(0, 3), pady=(0, 6 if row == 0 else 2))
-                middle = self.ICON // 2 + 19
+                cell.grid(row=row, column=half + n, padx=(12 if half and n == 0 else 0, 2), pady=(0, 2))
+                middle = self.ICON // 2 + 13
                 # The game's files call combat "toughness" and melee "combat".
                 layer = {"combat": "toughness", "toughness": "combat"}.get(skill, skill)
                 image = app.picture("png", f"layers.icons.skills.{primary}.52.h4d", layer, self.ICON)
@@ -609,7 +612,7 @@ class SkillPicker(ttk.Frame):
                     cell.create_image(middle, self.ICON // 2 + 3, image=image)
                 else:
                     cell.create_text(middle, self.ICON // 2 + 3, text=name, fill=PARCHMENT,
-                                     font=_font(8), width=self.ICON + 34, justify="center")
+                                     font=_font(8), width=self.ICON + 22, justify="center")
                 for n in range(skills.MAX_RANK):
                     x = middle + (n - 2) * 9
                     cell.create_oval(x - 3, self.ICON + 7, x + 3, self.ICON + 13, tags=f"rank{n}",
@@ -1315,19 +1318,19 @@ class App(tk.Tk):
                 self._fill_arena_card(slot)
 
             Segmented(field(tr(lang, "arena_hero")), hvar, [("random", tr(lang, "random_m"))] + [
-                (kind, tr(lang, f"arena_{kind}") + (
-                    f": {h4map.HERO_CLASS_NAMES[pair[n]][_idx(lang)]}" if pair else ""))
+                (kind, h4map.HERO_CLASS_NAMES[pair[n]][_idx(lang)] if pair else tr(lang, f"arena_{kind}"))
                 for n, kind in enumerate(("might", "magic"))], small=True, wrap=3,
                 command=set_hero).pack(side="left")
             kinds = (state["hero"],) if state["hero"] != "random" else ()
         elif not both:
             kinds = ("might",)
+        state["kinds"] = kinds if faction != "random" else ()      # those with skills to choose
         if faction == "random":
             return
         for kind in kinds:
             ranks = state["skills"].setdefault(kind, {})
             label = h4map.HERO_CLASS_NAMES[pair[kind == "magic"]][_idx(lang)] if both else tr(lang, "skills")
-            SkillPicker(field(label), self, faction, ranks).pack(side="left", anchor="w")
+            SkillPicker(field(label), self, ranks).pack(side="left", anchor="w")
 
         for level in (1, 2, 3, 4):
             stacks = 1 + extras.count(str(level))
@@ -1940,7 +1943,8 @@ class App(tk.Tk):
                     arena_units={k: list(v) for k, v in state.get("units", {}).items()},
                     arena_hero=state.get("hero", "random"),
                     arena_skills={kind: skills.trimmed(dict(r), self._arena_level() or 1)
-                                  for kind, r in state.get("skills", {}).items() if r},
+                                  for kind, r in state.get("skills", {}).items()
+                                  if r and kind in state.get("kinds", ())},
                 ))
         teams = None
         ffa = True

@@ -121,8 +121,8 @@ informacji*, a potem *Uruchom mimo to*.
     pirate, troglodyte; Stronghold level 2: harpy, mermaid, nomad). Every
     stack is equally strong whatever its creature and level.
   - Hero: of might or of magic, at any level. The game asks nothing about the
-    skills of a hero created above level 1, so the app does; what is left the
-    generator gives out. A spellcaster knows every spell of each school up to
+    skills of a hero created above level 1, so the app does: any of the nine
+    trees, whatever the faction. What is left the generator gives out. A spellcaster knows every spell of each school up to
     the level of that school.
 - Mission huts near every player (one, or up to three on larger maps) and at
   most one at sea. Huts of one player never repeat a mission or a reward. What

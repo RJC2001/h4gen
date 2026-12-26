@@ -71,7 +71,7 @@ class Layer:
         self.left, self.top = left, top
         self.width, self.height = right - left, bottom - top
         if not (0 < length < 64 and 0 < self.width <= 2048 and 0 < self.height <= 2048
-                and self.kind in (1, 4)):
+                and self.kind in (0, 1, 4)):
             raise ValueError("not a layer")
         pos += 17
         self._data, self._palette = data, start + 4
