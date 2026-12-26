@@ -583,6 +583,15 @@ def dwelling_visit(var: str, kind: int, count: int, price: dict[int, int], texts
                [_action_text(texts["empty"])])
 
 
+def training_visit(var: str, price: int, experience: int, texts: dict, days: int = 7) -> bytes:
+    """Experience for gold, for one hero every ``days`` days."""
+    ready = ps16(">=") + ps16("day") + _var(var)
+    after = [_set_num(var, ps16("+") + ps16("day") + _lit(days))]
+    sale = _sale(texts["offer"], {0: price}, [_action_inc_exp(4, experience)], after, texts["poor"])
+    return _if(ready, [_if(has_hero(), [sale], [_action_text(texts["nobody"])])],
+               [_action_text(texts["empty"])])
+
+
 def shop_visit(var: str, wares: list[tuple[int, int, str]], texts: dict) -> bytes:
     """Artifacts for sale one after another: ``(artifact id, price, offer)``.
 
@@ -737,6 +746,18 @@ def give_hero_bonus(bonus: tuple[str, int]) -> bytes:
     return ps16(kind) + p8(1) + p16(amount) + p8(1)
 
 
+# Gold a unit of each material is worth to the one who asks for it.
+GOODS_VALUE = {0: 1.25, 1: 300, 2: 300, 3: 450, 4: 450, 5: 450, 6: 450}
+
+
+def some_goods(value: float, rng: random.Random) -> list[int]:
+    """Amounts of all materials: one of them, not gold, worth ``value`` gold."""
+    goods = [0] * 7
+    kind = rng.randint(1, 6)
+    goods[kind] = max(10, round(value / GOODS_VALUE[kind] / 5) * 5)
+    return goods
+
+
 def mission_reward(category: str, worth: int, reward: tuple[int, int],
                    artifact_ids: list[int], rng: random.Random) -> list[bytes]:
     """One kind of reward for beating guards worth ``worth`` experience."""
@@ -744,11 +765,9 @@ def mission_reward(category: str, worth: int, reward: tuple[int, int],
         return [_action_give_artifact(1, [rng.choice(artifact_ids)])]
     if category == "experience":
         return [_action_inc_exp(4, max(2000, min(25000, round(worth / 100) * 100)))]
-    if category == "resources":
+    if category in ("gold", "resources"):
         gold = max(5000, min(30000, round(worth * 2.5 / 500) * 500))
-        goods = [gold] + [0] * 6
-        goods[rng.randint(3, 6)] = max(3, gold // 1000)
-        return [_action_give_material(1, goods)]
+        return [_action_give_material(1, [gold] if category == "gold" else some_goods(gold, rng))]
     return [_action_give_creature(0, *reward)]
 
 
@@ -765,56 +784,72 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 
 # Who lives in each kind of mission hut: ``fights`` are the pairs of guards and
 # the creatures they keep.  The look of the hut suits the guards, who are at
-# home there; their captives may come from anywhere.  The two are close kin
-# (beast and beast, archer and archer), whatever their factions.  A creature is
-# in one pair only, as a guard or as a captive, and a pair in one hut only.  Some
-# huts suit many guards and some just one: nobody is there to make up the number.
+# home there, and every pair has a story: hunters and their catch, robbers and
+# their victims, makers and what they made.  Guards are of the level of their
+# captives or lower, up to three levels, and then come in great numbers.  A
+# creature is in one pair only, as a guard or as a captive.  Some huts suit many
+# guards and some just one: nobody is there to make up the number.
 # The guards can also be hired where they live, while captives have to be won.
-# ``loners`` have no match: they are only for hire.
 MISSION_HUTS = {
-    "igloo": dict(                                  # the frozen north
-        fights=(("white tiger", "frenzied gnasher"),), loners=("berserker",)),
-    "mushroom": dict(                               # the enchanted wood
-        fights=(("leprechaun", "satyr"), ("sprite", "air elemental"),
-                ("waspwort", "mantis"), ("unicorn", "faerie dragon"))),
-    "desolate": dict(                               # rocks: living stone, nests, miners
-        fights=(("gargoyle", "earth elemental"), ("griffin", "thunderbird")),
-        loners=("dwarf", "harpy")),
-    "obsidian": dict(                               # hell
-        fights=(("imp", "ice demon"), ("cerberus", "archdevil")), loners=("efreet",)),
-    "farmhouse": dict(                              # small folk who till the land
-        fights=(("halfling", "peasant"),)),
-    "normalhouse": dict(                            # hunters
-        fights=(("crossbowman", "elf"),), loners=("wolf",)),
-    "house": dict(                                  # simple soldiers
-        fights=(("squire", "pikeman"),)),
-    "dillapidated house": dict(                     # robbers and the restless dead
-        fights=(("skeleton", "ghost"), ("zombie", "mummy")), loners=("bandit",)),
-    "mansion": dict(                                # lords
-        fights=(("crusader", "champion"), ("vampire", "bone dragon"))),
-    "shop": dict(                                   # an inn: riders and a siege crew
-        fights=(("nomad", "nightmare"), ("ballista", "catapult"))),
-    "cave": dict(                                   # dragons and what shuns the light
-        fights=(("black dragon", "mega dragon"), ("troglodyte", "beholder"),
-                ("venom spawn", "hydra"))),
-    "earthy": dict(                                 # tribes
-        fights=(("centaur", "minotaur"), ("orc", "troll"))),
-    "bone": dict(                                   # man-eating giants
-        fights=(("ogre mage", "behemoth"), ("cyclops", "gargantuan"))),
-    "evil temple": dict(                            # snake women and dark knights
-        fights=(("medusa", "naga"), ("goblin knight", "dark champion"))),
-    "sun_temple": dict(                             # holy men and the fire of the sun
-        fights=(("monk", "archangel"), ("fire elemental", "phoenix"))),
-    "point of power": dict(                         # a mage's tower and what mages make
-        fights=(("mage", "evil sorceress"), ("genie", "titan"), ("gold golem", "dragon golem"))),
-    "houseboat": dict(                              # the hut at sea
-        fights=(("pirate", "mermaid"), ("water elemental", "sea monster"))),
+    "igloo": dict(fights=(
+        ("berserker", "white tiger"),               # northern hunters and their catch
+        ("ice demon", "fire elemental"))),          # ice holds fire
+    "mushroom": dict(fights=(
+        ("leprechaun", "gold golem"),               # they never leave their gold
+        ("sprite", "unicorn"),                      # fairies and their steeds
+        ("satyr", "faerie dragon"),                 # lured with music
+        ("waspwort", "mantis"))),                   # a plant that catches insects
+    "desolate": dict(fights=(
+        ("dwarf", "earth elemental"),               # dug out of the rock
+        ("harpy", "air elemental"),                 # storm winds
+        ("griffin", "thunderbird"))),               # rivals for the nests
+    "obsidian": dict(fights=(
+        ("imp", "cerberus"),                        # keepers of the hounds
+        ("efreet", "phoenix"))),                    # the fire bird among fires
+    "farmhouse": dict(fights=(
+        ("bandit", "peasant"),                      # a raid on the farm
+        ("halfling", "titan"))),                    # giant slayers
+    "normalhouse": dict(fights=(
+        ("crossbowman", "wolf"),                    # hunters
+        ("elf", "troll"))),                         # foresters and what harms the wood
+    "house": dict(fights=(
+        ("pikeman", "nightmare"),)),                # pikes stop horses
+    "dillapidated house": dict(fights=(
+        ("skeleton", "ghost"), ("zombie", "mummy"))),       # the restless dead
+    "mansion": dict(fights=(
+        ("squire", "champion"),                     # squires watch over their lord
+        ("crusader", "bone dragon"),                # knights and a dragon
+        ("vampire", "archangel"))),                 # night over light
+    "shop": dict(fights=(                           # an inn on the road
+        ("nomad", "genie"),                         # found in a lamp in the desert
+        ("ballista", "catapult"))),                 # a siege crew
+    "cave": dict(fights=(
+        ("troglodyte", "beholder"),                 # the blind fear no gaze
+        ("venom spawn", "hydra"),                   # vipers
+        ("black dragon", "mega dragon"))),          # dragons
+    "earthy": dict(fights=(
+        ("centaur", "minotaur"),                    # half men, half beasts
+        ("orc", "behemoth"))),                      # a beast tamed by the tribe
+    "bone": dict(fights=(
+        ("ogre mage", "frenzied gnasher"),          # tamers of beasts
+        ("cyclops", "gargantuan"))),                # giants
+    "evil temple": dict(fights=(
+        ("medusa", "naga"),                         # snake women
+        ("goblin knight", "dark champion"))),       # dark riders
+    "sun_temple": dict(fights=(
+        ("monk", "archdevil"),)),                   # evil locked up in holy light
+    "point of power": dict(fights=(
+        ("mage", "evil sorceress"),                 # mages and a renegade
+        ("gargoyle", "dragon golem"))),             # guardians of the tower
+    "houseboat": dict(fights=(
+        ("pirate", "mermaid"),                      # a catch at sea
+        ("water elemental", "sea monster"))),       # the deep
 }
 
 
 def hut_hires(hut: str) -> tuple[str, ...]:
-    """Who can be hired in a hut: its guards and the loners living there."""
-    return tuple(g for g, _ in MISSION_HUTS[hut]["fights"]) + MISSION_HUTS[hut].get("loners", ())
+    """Who can be hired in a hut: its guards."""
+    return tuple(g for g, _ in MISSION_HUTS[hut]["fights"])
 
 
 def pick_outsiders(rng: random.Random, names: list, key=lambda n: n):
@@ -843,8 +878,10 @@ MISSION_HUT_TERRAINS = {
 }
 
 
-# Guards of a mission are this many times as strong as what they keep.
-MISSION_EDGE = 4.0
+# Guards of a mission are this many times as strong as what they keep, by how
+# many levels lower they are: the weakest against the strongest would otherwise
+# need thousands.
+MISSION_EDGE = {0: 4.0, 1: 4.0, 2: 3.0, 3: 2.0}
 # One size of a reward, as a part of the week's growth of its level.
 MISSION_PART = {1: 1.0, 2: 0.5, 3: 0.6, 4: 0.5}
 
@@ -876,13 +913,14 @@ def fight_size(guard: str, prize: str, size: int, strength: float,
                stats: dict) -> tuple[int, int]:
     """``(guards, creatures given)`` for one of the four sizes."""
     g, r = stats[guard], stats[prize]
-    if prize != "mega dragon":
+    gap = max(0, r["level"] - g["level"])
+    if prize != "mega dragon" and gap < 3:
         size += 1                 # one creature alone is no reward
     hard = max(0.85, min(1.6, strength))
     # Two levels up it is a smaller part, or the guards run into hundreds.
-    part = MISSION_PART[r["level"]] if r["level"] - g["level"] < 2 else 0.4
+    part = MISSION_PART[r["level"]] if gap < 2 else 0.4
     unit = max(1, int(r["growth"] * part))
-    need = max(MISSION_EDGE * r["power"] / g["power"], r["exp"] / g["exp"] / 0.75) * hard
+    need = max(MISSION_EDGE[gap] * r["power"] / g["power"], r["exp"] / g["exp"] / 0.75) * hard
     count = size * unit
     total = max(6, math.ceil(count * need))
     return total, count

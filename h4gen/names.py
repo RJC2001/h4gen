@@ -163,6 +163,19 @@ def dwelling_texts(language: str, creature: str, count: int, price: dict[int, in
     }
 
 
+def training_texts(language: str, price: int, experience: int) -> dict:
+    cost = cost_text(language, {0: price})
+    if language == "pl":
+        return {"title": "Szkolenie",
+                "offer": f"Szkolenie bohatera: {experience} punktów doświadczenia za {cost}. Zapłacić?",
+                "poor": f"Nie stać cię. Cena: {cost}.", "nobody": "Szkolić można tylko bohatera.",
+                "empty": "Na razie nie ma tu szkoleń. Następne będzie 7 dni po poprzednim."}
+    return {"title": "Training",
+            "offer": f"Training for the hero: {experience} experience for {cost}. Pay?",
+            "poor": f"You cannot afford it. Price: {cost}.", "nobody": "Only a hero can be trained.",
+            "empty": "There is no training for now. The next comes 7 days after the last."}
+
+
 def shop_texts(language: str) -> dict:
     if language == "pl":
         return {"title": "Sklep z artefaktami", "poor": "Masz za mało złota.",
@@ -228,7 +241,8 @@ def arena_victory_text(language: str = "pl") -> str:
 def mission_texts(language: str, guard: str, count: int, category: str) -> dict:
     """Texts of a mission hut with its guards inside."""
     if language == "pl":
-        prize = {"resources": "Zabierasz ich zapasy.", "artifact": "Znajdujesz artefakt.",
+        prize = {"gold": "Zabierasz ich złoto.", "resources": "Zabierasz ich surowce.",
+                 "artifact": "Znajdujesz artefakt.",
                  "units": "Uwolnione istoty dołączają do twojej armii.",
                  "experience": "Zdobywasz doświadczenie.",
                  "level": "Bohater awansuje.", "bonus": "Bohater staje się silniejszy.",
@@ -237,7 +251,8 @@ def mission_texts(language: str, guard: str, count: int, category: str) -> dict:
                 "offer": f"Wnętrza strzegą: {guard} ({count}). Walczyć?",
                 "won": f"Strażnicy pokonani. {prize}",
                 "empty": "Wnętrze jest puste. Strażnicy zostali już pokonani."}
-    prize = {"resources": "You take their supplies.", "artifact": "You find an artifact.",
+    prize = {"gold": "You take their gold.", "resources": "You take their resources.",
+             "artifact": "You find an artifact.",
              "units": "The freed creatures join your army.",
              "experience": "You gain experience.",
              "level": "The hero advances.", "bonus": "The hero grows stronger.",

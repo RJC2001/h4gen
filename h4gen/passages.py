@@ -52,7 +52,7 @@ FIXED = {
     "border_guard", "quest_guard", "quest_gate", "garrison", "teleporter_entrance", "teleporter_exit",
     "shipyard", "subterranean_gate", "two_way_monolith",
     "one_way_monolith_entrance", "one_way_monolith_exit", "whirlpool", "ship",
-    "buoy",
+    "buoy", "lighthouse",
 }
 WATER_MODELS = ("water objects", "rocks.water", "boats.")
 # Ways run between these.
@@ -97,7 +97,7 @@ def movable(o: dict) -> bool:
     if _is_army(o) or o["type"] in PICKUPS or o["type"] in FIXED:
         return False
     model = (o.get("model") or "").lower()
-    return "bridge" not in model and not model.startswith(WATER_MODELS)
+    return "bridge" not in model and "water wheel" not in model and not model.startswith(WATER_MODELS)
 
 
 def _components(cells: set) -> tuple[dict, list[int]]:

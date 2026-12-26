@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font as tkfont, ttk
 
 from . import names
 from .arena import creature_label
@@ -26,6 +26,8 @@ HUT_NAMES = {
 }
 GROUNDS = {1: "biome_grass", 2: "biome_rough", 3: "biome_swamp", 4: "biome_volcanic",
            5: "biome_snow", 6: "biome_sand", 7: "biome_dirt", 8: "level_underground"}
+NAME = 122                          # pixels for the name of a creature
+CARD = 400                          # width of a guard and its prize
 # Picture of each kind of mission and reward, all from the game's skills so that
 # they look alike: (branch, skill).
 SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch, skill in (
@@ -35,9 +37,11 @@ SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch,
     ("hut_hunt", "combat", "archery"),
     ("hut_level", "nobility", "nobility"),
     ("hut_hire", "nobility", "diplomacy"),
-    ("hut_shop", "nobility", "estates"),
+    ("hut_shop", "order", "order"),
+    ("hut_training", "tactics", "offense"),
     ("reward_units", "tactics", "tactics"),
     ("reward_artifact", "chaos", "conjuration"),
+    ("reward_gold", "nobility", "estates"),
     ("reward_resources", "nobility", "mining"),
     ("reward_experience", "nature", "meditation"),
     ("reward_level", "life", "life"),
@@ -95,6 +99,7 @@ class HutGuide(tk.Toplevel):
         self.chosen = None                 # a hut, or None for the rules
         self.tiles: dict[str | None, tuple] = {}
         self._build_huts(ttk.Frame(self, padding=(14, 12, 4, 10)))
+        self._names = None
         self.holder = ttk.Frame(self, padding=(10, 12, 6, 10))
         self.holder.pack(side="left", fill="both", expand=True)
         self._show()
@@ -195,13 +200,17 @@ class HutGuide(tk.Toplevel):
         box = self._section(page, "guide_fights")
         grid = ttk.Frame(box)
         grid.pack(anchor="w")
+        grid.columnconfigure((0, 1), uniform="card")
         for i, (guard, guards, prize, given) in enumerate(fights(look, self.strength, self.stats)):
             card = tk.Frame(grid, bg=PANEL, padx=8, pady=6)
             card.grid(row=i // 2, column=i % 2, padx=(0, 8), pady=(0, 8), sticky="ew")
-            self._creature(card, guard, guards).pack(side="left")
-            tk.Label(card, text="\u27a4", bg=PANEL, fg=GOLD, font=("Segoe UI Symbol", 16)).pack(
-                side="left", padx=4)
-            self._creature(card, prize, given).pack(side="left")
+            card.pack_propagate(False)
+            card.configure(width=CARD, height=76)
+            # The arrow stands halfway between the words and the next picture.
+            self._creature(card, guard, guards, tight=True).pack(side="left")
+            self._creature(card, prize, given).pack(side="right")
+            tk.Label(card, text="\u27a4", bg=PANEL, fg=GOLD, font=("Segoe UI Symbol", 16), bd=0,
+                     padx=0).pack(expand=True)
 
         box = self._section(page, "guide_hires")
         grid = ttk.Frame(box)
@@ -227,15 +236,27 @@ class HutGuide(tk.Toplevel):
                 tk.Label(cost, text=tr(lang, "guide_days").format(days=days), bg=PANEL, fg=MUTED,
                          font=_font(9)).pack(anchor="w")
 
-    def _creature(self, parent, name: str, count: str):
-        """Icon, name and number of a creature, always as wide."""
-        box = tk.Frame(parent, bg=PANEL, width=176, height=64)
-        box.pack_propagate(False)
+    def _name_font(self) -> tuple:
+        """One size for all names: the largest that fits the longest in a line."""
+        if self._names is None:
+            words = [creature_label(CREATURE_NAMES.index(n), self.language)
+                     for hut in MISSION_HUTS.values() for pair in hut["fights"] for n in pair]
+            for size in (10, 9, 8):
+                font = tkfont.Font(self, font=_font(size))
+                if max(map(font.measure, words)) <= NAME:
+                    break
+            self._names = _font(size)
+        return self._names
+
+    def _creature(self, parent, name: str, count: str, tight: bool = False):
+        """Icon, name and number of a creature, always as wide unless ``tight``."""
+        box = tk.Frame(parent, bg=PANEL, width=64 + NAME, height=64)
+        box.pack_propagate(tight)
         self._image(box, self.app.picture("creature", name, 52), 56, PANEL).pack(side="left")
         words = tk.Frame(box, bg=PANEL)
-        words.pack(side="left", padx=(8, 0))
+        words.pack(side="left", padx=(6, 0))
         tk.Label(words, text=creature_label(CREATURE_NAMES.index(name), self.language), bg=PANEL,
-                 fg=PARCHMENT, font=_font(10), wraplength=108, justify="left").pack(anchor="w")
+                 fg=PARCHMENT, font=self._name_font()).pack(anchor="w")
         if count:
             tk.Label(words, text=count, bg=PANEL, fg=GOLD, font=_font(11, True)).pack(anchor="w")
         return box

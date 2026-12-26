@@ -74,9 +74,9 @@ MODE_LABELS = {
 # What a hut may hold (a fight or a task to do once, or a service on every
 # visit) and what a mission may give.
 HUT_MISSIONS = ("fight", "creatures", "goods", "hunt", "level")
-HUT_SERVICES = ("hire", "shop")
+HUT_SERVICES = ("hire", "shop", "training")
 HUT_KINDS = HUT_MISSIONS + HUT_SERVICES
-HUT_REWARDS = ("units", "artifact", "resources", "experience", "level", "bonus", "magic")
+HUT_REWARDS = ("units", "artifact", "gold", "resources", "experience", "level", "bonus", "magic")
 
 TRI_STATES = ("no", "yes", "random")
 DECORATION_LEVELS = ("none", "sparse", "normal", "dense", "random")
