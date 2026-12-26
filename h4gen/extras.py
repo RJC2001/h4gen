@@ -379,19 +379,52 @@ def _bay_treasure(b, bay: set) -> None:
         b.occ.place_in(rng.choice(pool), cells, 0, water=True, spacing=1)
 
 
+# Who sails besides pirates, by the faction whose boat it is: weak, middling
+# and strong crews.  All of them walk: nobody with wings needs a ship.
+CREWS = {
+    "life": (("squire", "crossbowman"), ("pikeman",), ("crusader",)),
+    "order": (("halfling", "dwarf"), ("mage",), ("naga",)),
+    "death": (("skeleton", "zombie"), ("mummy",), ("vampire",)),
+    "chaos": (("bandit", "orc"), ("medusa", "minotaur", "troll"), ("goblin knight",)),
+    "nature": (("leprechaun",), ("elf", "satyr"), ("water elemental",)),
+    "might": (("berserker", "centaur"), ("nomad",), ("cyclops", "ogre mage")),
+}
+
+
+def ship_crew(rng, level: int) -> list[str]:
+    """Pirates mostly, now and then somebody else, or both on one ship."""
+    others = rng.choice(CREWS[rng.choice(sorted(CREWS))][level - 1])
+    kind = rng.choices(("pirates", "others", "both"), (60, 25, 15 if level > 1 else 0))[0]
+    return {"pirates": ["pirate"], "others": [others], "both": ["pirate", others]}[kind]
+
+
 def sea_army(b, cell, level: int = 1) -> None:
     """Sailors and sea creatures lying in wait on the water."""
     rng = b.rng
-    pool = {1: ("pirate",), 2: ("mermaid", "pirate"), 3: ("mermaid", "pirate", "sea monster")}[level]
-    name = rng.choice(pool)
-    kind = CREATURE_NAMES.index(name)
-    # As strong as 8, 22 or 42 mermaids, whoever they are.
+    kind = rng.choice({1: ("ship",), 2: ("mermaid", "ship"), 3: ("mermaid", "ship", "sea monster")}[level])
+    crew = ship_crew(rng, level) if kind == "ship" else [kind]
+    # As strong as 8, 22 or 42 mermaids together, whoever they are.
     stats = creature_stats(b)
-    size = {1: 8, 2: 22, 3: 42}[level] * stats["mermaid"]["power"] / stats[name]["power"]
-    count = 0 if b.rc.game_counts else max(1, round(size * b.rc.monster_strength * rng.uniform(0.67, 1.33)))
-    raw = make_army_object(cell[0], cell[1], 0, NEUTRAL, [(kind, count)], boat=boat_for([kind]))
+    size = {1: 8, 2: 22, 3: 42}[level] * stats["mermaid"]["power"] * b.rc.monster_strength / len(crew)
+    stacks = [(CREATURE_NAMES.index(name), 0 if b.rc.game_counts else
+               max(1, round(size / stats[name]["power"] * rng.uniform(0.67, 1.33)))) for name in crew]
+    raw = make_army_object(cell[0], cell[1], 0, NEUTRAL, stacks, boat=boat_for([k for k, _ in stacks]))
     b.occ.put_raw(raw, "__army__", "sea monsters", cell[0], cell[1], 0, blocking=False, keep=True)
     b.guard_spots.append((cell[0], cell[1], 0))
+
+
+def patrols(b, sea: set) -> None:
+    """Ships and beasts out on the open sea, well apart and far from the starts."""
+    w, occ, rng = b.world, b.occ, b.rng
+    spots = [c for c in sorted(sea) if c not in occ.used[0] and c not in occ.blocked[0] and c not in occ.keep[0]
+             and not b.safe_area(c, 0) and all(n in sea for n in w.neighbours8(c))]
+    rng.shuffle(spots)
+    for _ in range(min(5, len(sea) // 700)):
+        spot = next((c for c in spots if all(lv or w.tile_distance(c, (x, y)) >= 9
+                                             for x, y, lv in b.guard_spots)), None)
+        if spot is None:
+            return
+        sea_army(b, spot, rng.choice((1, 2, 2, 3)))
 
 
 def fill_sea(b, zones) -> None:
@@ -441,13 +474,16 @@ def fill_sea(b, zones) -> None:
         spots = sorted(body - b.closed_water)
         for _ in range(max(1, len(spots) // 450)):
             p = occ.place_in(rng.choice(water[varied(rng, types, laid)]), spots, 0, water=True)
-            if (p and p.access and p.type in ("treasure", "shipwreck_survivor")
-                    and len(body) >= 150 and rng.random() < 0.4):
+            if (p and p.access and len(body) >= 150
+                    and rng.random() < SEA_GUARDED.get(p.type, 0)):
                 sea_army(b, p.access, rng.choice((1, 2, 2, 3)))
     if b.rc.mission_huts and size >= 300 and rng.random() < 0.6:
         _houseboat(b, cells)
+    patrols(b, sea)
 
 
+# How often somebody lies in wait beside each.
+SEA_GUARDED = {"treasure": 0.6, "shipwreck_survivor": 0.4, "flotsam": 0.3}
 SEA_TREASURE = ("flotsam", "ocean_bottle", "shipwreck_survivor", "buoy", "treasure",
                 "dolphin_school", "oyster")
 

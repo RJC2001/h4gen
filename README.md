@@ -178,7 +178,8 @@ informacji*, a potem *Uruchom mimo to*.
   their gates and guards) are placed together or not at all.
 - At sea: keyed border guards on chains, a pair of whirlpools on every wide sea, sea life and plants of varied kinds, ferries, bridges where
   the way round is long, wrecks with the bow on the shore, lighthouses,
-  cartographers, ports, sea treasure and armies on ships.
+  cartographers, ports, sea treasure and ships: pirates mostly, now and
+  then a crew of another faction or a mixed one, by the treasures and on the open sea.
 - Zone-based layout: every player has a home zone, neutral zones in between
   and guarded passages; some passages are held by a garrison (or a keyed
   border gate) with walls running to the mountains and ending in a tower,
