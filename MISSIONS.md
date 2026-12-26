@@ -25,16 +25,16 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 | Wygląd | Teren | Strażnicy | Kogo można wygrać |
 |---|---|---|---|
 | Igloo | śnieg | Berserker, Lodowy demon, Żywiołak wody | Biały tygrys, Behemot, Żywiołak ognia |
-| Wielki grzyb | trawa, bagno, ziemia, podziemia | Leprekaun, Osetnica, Troglodyta | Złoty golem, Modliszka, Obserwator |
+| Wielki grzyb | trawa, bagno, ziemia, podziemia | Leprekaun, Osetnica, Troglodyta, Elf | Złoty golem, Modliszka, Obserwator, Jadowity pomiot |
 | Skalna pustelnia | wulkany, pustynia, trudny teren, podziemia | Harpia, Ptak gromu, Żywiołak ziemi | Gryf, Feniks, Żywiołak powietrza |
 | Obsydianowa skała | wulkany, ziemia, trudny teren, podziemia | Ifrit, Żywiołak ognia, Chochlik | Dżinn, Żywiołak wody, Rusałka |
 | Gospodarstwo | trawa, ziemia | Chłop, Niziołek | Wampir, Tytan |
-| Leśniczówka | trawa, pustynia, ziemia | Elf, Berserker | Troll, Wilk, Jadowity pomiot |
+| Leśniczówka | trawa, pustynia, ziemia | Elf, Berserker | Troll, Wilk |
 | Chałupa | trawa, pustynia, ziemia | Bandyta, Kusznik, Nomad | Chłop, Jednorożec, Zmora |
 | Rudera | trawa, trudny teren, ziemia | Zombie, Duch | Pikinier, Mnich |
 | Dwór | trawa, ziemia | Wampir, Gargulec | Anioł, Krzyżowiec |
 | Warsztat | trawa, trudny teren, ziemia | Krasnolud, Balista | Smoczy golem, Katapulta |
-| Jaskinia | trudny teren, ziemia, wulkany, podziemia | Wilk, Cyklop, Czarny smok | Dziki zębacz, Cerber, Gargantuan, Demosmok |
+| Jaskinia | trudny teren, ziemia, wulkany, podziemia | Biały tygrys, Wilk, Cyklop, Czarny smok | Dziki zębacz, Cerber, Gargantuan, Demosmok |
 | Lepianka | ziemia, trawa, pustynia | Ork, Ogrzy mag, Centaur | Cyklop, Czarodziejski smok, Minotaur |
 | Kościane leże | wulkany, ziemia, podziemia | Kościany smok, Szkielet | Hydra, Giermek |
 | Mroczna świątynia | wulkany, ziemia, bagno, podziemia | Gobliński rycerz, Meduza, Mumia | Czempion, Naga, Satyr |
@@ -131,7 +131,7 @@ specjalne, takie jak podwójny cios, nie są wliczone.
 
 - Chata ma od dwóch do czterech par: tyle, ilu strażników do niej pasuje. Nagrody **pogrubione** w tabelach to
   istoty, których nie ma w żadnym zamku. Gdy w chacie są różne, para z istotą z zamku wypada trzy razy rzadziej.
-- Każdej istoty pilnuje tylko jeden rodzaj strażników, ale strażnik może pilnować kilku: żywiołak wody trzyma
+- Każdej istoty pilnuje tylko jeden rodzaj strażników, ale strażnik może pilnować kilku, każdej w innej chacie: żywiołak wody trzyma
   żywiołaki ognia i potwory morskie. Każda para jest tylko w jednej chacie.
 - Nikt nie pilnuje swoich. Więzień jest wrogiem, rywalem albo przeciwieństwem strażnika (ogień i woda, piekło i niebo,
   orkowie i elfy) albo jego zdobyczą. Na Domu na wodzie są mieszkańcy morza.
@@ -167,6 +167,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 | Leprekaun | Złoty golem | kochają złoto | 158 → 6, 236 → 9, 315 → 12, 472 → 18 | 2000–6000 | 5000–15000 |
 | Osetnica | **Modliszka** | roślina, która łapie owady | 28 → 2, 41 → 3, 55 → 4, 82 → 6 | 2900–8600 | 7500–21500 |
 | Troglodyta | **Obserwator** | mieszkańcy podziemi: ślepi i wszystkowidzący | 65 → 6, 98 → 9, 130 → 12, 195 → 18 | 2000–6000 | 5000–15000 |
+| Elf | Jadowity pomiot | leśni łucznicy i szkodnik, który zatruwa las | 55 → 2, 83 → 3, 110 → 4, 165 → 6 | 2400–7100 | 6000–17500 |
 
 #### Skalna pustelnia
 
@@ -197,7 +198,6 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 |---|---|---|---|---|---|
 | Elf | **Troll** | leśni wrogowie: elfy i trolle | 37 → 6, 56 → 9, 74 → 12, 111 → 18 | 2000–6000 | 5000–15000 |
 | Berserker | Wilk | łowcy i wilk | 68 → 30, 102 → 45, 136 → 60, 203 → 90 | 2000–6000 | 5000–15000 |
-| Elf | Jadowity pomiot | leśni łucznicy i szkodnik, który zatruwa las | 55 → 2, 83 → 3, 110 → 4, 165 → 6 | 2400–7100 | 6000–17500 |
 
 #### Chałupa
 
@@ -232,7 +232,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 | Strażnicy | Nagroda | Skąd ta para | Wielkości | Doświadczenie | Złoto |
 |---|---|---|---|---|---|
-| Wilk | **Dziki zębacz** | wataha i wielka bestia, którą powaliła | 291 → 1, 582 → 2, 872 → 3, 1163 → 4 | 3200–12800 | 8000–32000 |
+| Biały tygrys | **Dziki zębacz** | drapieżniki, które walczą o legowisko | 97 → 2, 145 → 3, 193 → 4, 290 → 6 | 5100–15400 | 13000–38500 |
 | Wilk | Cerber | wataha i trójgłowy pies | 64 → 6, 96 → 9, 128 → 12, 192 → 18 | 2000–6000 | 5000–15000 |
 | Cyklop | **Gargantuan** | dwaj olbrzymi | 20 → 2, 29 → 3, 39 → 4, 58 → 6 | 4100–11800 | 10000–29500 |
 | Czarny smok | **Demosmok** | rywale wśród smoków | 6 → 1, 12 → 2, 17 → 3, 23 → 4 | 7400–25000 | 18500–40000 |
@@ -315,8 +315,9 @@ Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Żywiołak wody | 6 | 2300–2725 sztuk złota | 7 dni | Igloo, Dom na wodzie |
 | Żywiołak ziemi | 6 | 2475–2925 sztuk złota | 7 dni | Skalna pustelnia |
 | Balista | 7 | 1475–1725 sztuk złota | 7 dni | Warsztat |
+| Biały tygrys | 6 | 1450–1725 sztuk złota | 7 dni | Jaskinia |
 | Duch | 9 | 1375–1650 sztuk złota | 7 dni | Rudera |
-| Elf | 7 | 1475–1725 sztuk złota | 7 dni | Leśniczówka |
+| Elf | 7 | 1475–1725 sztuk złota | 7 dni | Wielki grzyb, Leśniczówka |
 | Gargulec | 8 | 1400–1675 sztuk złota | 7 dni | Dwór |
 | Harpia | 8 | 975–1150 sztuk złota | 7 dni | Skalna pustelnia |
 | Mag | 8 | 1400–1675 sztuk złota | 7 dni | Wieża maga |

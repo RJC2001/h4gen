@@ -833,7 +833,7 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 # and that is seen at once.  The weaker keeps the stronger, up to three levels
 # above, and then comes in great numbers; equals only where they are a true pair,
 # like the elementals and the genies.  Guards may keep several
-# kinds, but every captive has one kind of guards on all huts together.  Nobody
+# kinds, each in another hut, but every captive has one kind of guards on all huts together.  Nobody
 # is a guard and a captive in the same hut.  Some huts suit many guards and some
 # few: nobody is there to make up the number.  One guard is stronger than its
 # captives in a hut: bandits, who took peasants.
@@ -846,7 +846,8 @@ MISSION_HUTS = {
     "mushroom": dict(fights=(
         ("leprechaun", "gold golem"),               # they love gold
         ("waspwort", "mantis"),                     # a plant that catches insects
-        ("troglodyte", "beholder"))),               # cave dwellers, blind and all-seeing
+        ("troglodyte", "beholder"),                 # cave dwellers, blind and all-seeing
+        ("elf", "venom spawn"))),                   # archers of the forest and the vermin that poisons it
     "desolate": dict(fights=(
         ("harpy", "griffin"),                       # rivals from nests on the rocks
         ("thunderbird", "phoenix"),                 # great birds, of storm and of fire
@@ -860,8 +861,7 @@ MISSION_HUTS = {
         ("halfling", "titan"))),                    # giant slayers and a giant
     "normalhouse": dict(fights=(
         ("elf", "troll"),                           # elves and trolls of the forest
-        ("berserker", "wolf"),                      # hunters and a wolf
-        ("elf", "venom spawn"))),                   # archers of the forest and the vermin that poisons it
+        ("berserker", "wolf"))),                    # hunters and a wolf
     "house": dict(fights=(
         ("bandit", "peasant"),                      # a hideout and the villagers held in it
         ("crossbowman", "unicorn"),                 # hunters and the beast of the tales
@@ -876,7 +876,7 @@ MISSION_HUTS = {
         ("dwarf", "dragon golem"),                  # smiths and the golem they forged
         ("ballista", "catapult"))),                 # siege engines of two sides
     "cave": dict(fights=(
-        ("wolf", "frenzied gnasher"),               # a pack and the great beast it brought down
+        ("white tiger", "frenzied gnasher"),        # beasts of prey, rivals for the lair
         ("wolf", "cerberus"),                       # a pack and the three-headed hound
         ("cyclops", "gargantuan"),                  # two giants
         ("black dragon", "mega dragon"))),          # rivals among the dragons
