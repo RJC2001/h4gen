@@ -1167,15 +1167,7 @@ class App(tk.Tk):
             for key in self.map_levels], wrap=0, die=tr(self.language, "random_m"),
             face=max(image.width() if image else 0 for *_, image in sizes),
             command=self._sync_water_state).pack(side="left", anchor="w")
-        self.water_kind = self._seg_field(box, tr(self.language, "water"), self.water,
-                        [(k, self._water_label(k), self.picture("view", f"water_{k}") if k != "random" else None)
-                         for k in WATER_MODES],
-                        wrap=5, command=self._sync_water_state)
-        self.water_row, holder = self._row(box, tr(self.language, "water_percent"))
-        self.water_spin = NumberField(holder, self, self.water_percent, 0, 100, 5, "%")
-        self.water_spin.pack(side="left")
-
-        self.below_water, holder = self._row(box, tr(self.language, "biomes"))
+        _, holder = self._row(box, tr(self.language, "biomes"))
         Toggles(holder, self.biomes, [
             (k, tr(self.language, f"ground_{k}"), self.picture("ground", *key, 40, 22))
             for k, (key, _) in sorted(GROUNDS.items(), key=lambda g: not g[0].startswith("magic"))],
@@ -1186,6 +1178,13 @@ class App(tk.Tk):
             *((k, tr(self.language, f"deco_{k}"), self.picture("view", f"trees_{k}"))
               for k in ("none", "sparse", "normal", "dense")),
         ], wrap=5)
+        self.water_kind = self._seg_field(box, tr(self.language, "water"), self.water,
+                        [(k, self._water_label(k), self.picture("view", f"water_{k}") if k != "random" else None)
+                         for k in WATER_MODES],
+                        wrap=5, command=self._sync_water_state)
+        self.water_row, holder = self._row(box, tr(self.language, "water_percent"))
+        self.water_spin = NumberField(holder, self, self.water_percent, 0, 100, 5, "%")
+        self.water_spin.pack(side="left")
         self._sync_water_state()
 
         # ---- rules --------------------------------------------------------
@@ -1906,7 +1905,7 @@ class App(tk.Tk):
             if self._depth() == "only":
                 row.pack_forget()
             elif not row.winfo_manager():
-                row.pack(fill="x", pady=3, before=self.below_water)
+                row.pack(fill="x", pady=3)      # the last rows of the section
         # The amount applies to every mode with water; "none" disables it.
         # The row stays in place so the form does not jump.
         enabled = self.water.get() != "none"
