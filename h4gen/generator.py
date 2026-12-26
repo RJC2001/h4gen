@@ -33,6 +33,7 @@ from .altars import MIGHT, level_perks, suit_altars
 from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
 from .doors import open_doors
+from .experience import fit_levels
 from .guards import thin_guards
 from .mines import level_mines, uneven_mines
 from .passages import clear_passages
@@ -268,6 +269,9 @@ class Builder:
         self.gateways: list[set] = []         # doors of the two-way monoliths above
         self.closed: dict[int, int] = {}      # homes without a tunnel -> where they come out
         self.guard_spots: list[tuple[int, int, int]] = []
+        self.guard_exp: list[tuple] = []      # (x, y, level, experience at the middle difficulty)
+        self.level_tasks: list[tuple] = []    # (level asked for, its words for any level)
+        self.level_limit = None               # the highest level the map can ask for
         self.wall_ends: list = []
         self.prison_used = False
         self.key_colours: list[str] = []
@@ -542,6 +546,9 @@ class Builder:
             self.occ.put_raw(raw, "random_monster", tmpl.model, x, y, lv,
                              blocking=False, keep=True)
         self.guard_spots.append((x, y, lv))
+        # The weakest guard the game may draw here.
+        gives = GUARD_FORCE[lvl] if blank else GUARD_FORCE[max(1, min(4, level))] * value * self.rc.monster_strength
+        self.guard_exp.append((x, y, lv, 4 * GUARD_SPREAD[0] * gives))
         if obj is not None:
             obj.guarded = True
         return True
@@ -1301,6 +1308,8 @@ def _generate(
             extras.finds(b, zones)
         if rc.water in ("normal", "islands") and rc.water_percent > 0:
             extras.fill_sea(b, zones)
+
+        fit_levels(b)
 
     # Paths: every access cell and every passage linked to its zone's paths.
     for p in list(occ.objects):

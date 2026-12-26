@@ -20,6 +20,7 @@ from .biomes import climate, scenery_suits, suits
 from .config import HUT_SERVICES
 from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, SWIMMERS, boat_for,
                    load_creature_costs, load_creature_stats)
+from .experience import TOP_LEVEL
 from .h4map import p16, pi32, ps16
 from .objects import (
     GOODS_VALUE, HERO_REWARDS, MISSION_HUTS, hut_hires, pick_outsiders,
@@ -170,7 +171,9 @@ def quest_task(b, tent_zone, *, guard: bool, tier: int = 2):
         what, amount = rng.choice((1, 2)), rng.randrange(10, 31, 5)
         t = names.quest_barrier_texts(lang, "goods", amount, what)
         return t[:4], has_material(what, amount), t[4], [take_material(what, amount)]
-    level = rng.randint(4, 6 + 2 * tier)
+    # What the map can teach is known only once all monsters stand: see experience.fit_levels.
+    level = min(TOP_LEVEL, max(rng.randint(4, 6 + 2 * tier), b.rc.hero_level + 2))
+    b.level_tasks.append((level, lambda n: [ps16(x) for x in names.quest_barrier_texts(lang, "level", n)[1:3]]))
     t = names.quest_barrier_texts(lang, "level", level)
     return t[:4], has_level(level), t[4], []
 
@@ -598,7 +601,7 @@ def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
         what = names.cost_text(lang, {material: amount})
         value = amount * GOODS_VALUE[material]
     else:
-        level = min(20, max(rng.randint(10, 16), b.rc.hero_level + 4))
+        level = min(TOP_LEVEL, max(rng.randint(10, 16), b.rc.hero_level + 4))
         condition, what, value = has_level(level), str(level), 1000 * level
     prize = _task_prize(b, mission_hut_kind(tmpl.model), value, bar=bar)
     if prize is None:
@@ -608,6 +611,8 @@ def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
         # Someone must be left to be rewarded once the creatures are gone.
         condition = both(condition, has_hero())
     texts = names.task_texts(lang, kind, what, words)
+    if kind == "level":
+        b.level_tasks.append((level, lambda n: [ps16(names.task_texts(lang, kind, str(n), words)["task"])]))
     b.var_index += 1
     return make_service_hut(tmpl, 0, 0, 0, texts["title"], task_visit(
         f"H4GenTask{b.var_index}", condition, price, rewards, texts))

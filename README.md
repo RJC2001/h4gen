@@ -172,7 +172,8 @@ informacji*, a potem *Uruchom mimo to*.
   either a one-time mission or a service, never both.
 - Quest gates and quest guards that ask for a level, gold, resources or a won
   battle. What may hold the passages, what the gates ask for and what the boxes
-  hold can be chosen like the contents of the huts. Also Pandora's boxes, map events, signs and obelisks. Linked objects
+  hold can be chosen like the contents of the huts.  A level asked for never exceeds what the monsters
+  within reach can teach at the highest difficulty. Also Pandora's boxes, map events, signs and obelisks. Linked objects
   (magi huts and eyes, ferries, whirlpools, teleporters, keymaster tents with
   their gates and guards) are placed together or not at all.
 - At sea: keyed border guards on chains, a pair of whirlpools on every wide sea, sea life and plants of varied kinds, ferries, bridges where

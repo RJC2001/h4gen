@@ -67,15 +67,15 @@ def quest_barrier_texts(language: str, kind: str, amount: int = 0, what: int = 0
                 ("Toll", f"Bring {amount} gold.", f"The guards demand a toll of {amount} gold.",
                  "Nobody passes without paying.", f"You have {amount} gold. Pay the toll and pass?"))
     if kind == "wealth":               # a gate only looks into the purse
-        return (("Brama bogaczy", f"Wróć, mając przy sobie {amount} sztuk złota.",
-                 f"Przejdzie tylko ten, kto ma co najmniej {amount} sztuk złota. "
-                 "Nikt mu ich nie odbierze.",
-                 "Twój skarbiec jest zbyt pusty, by tędy przejść.",
-                 "Strażnicy uznają twoje bogactwo. Przejść?") if pl else
-                ("Gate of the wealthy", f"Come back owning {amount} gold.",
-                 f"Only those who own at least {amount} gold may pass. Nobody will take it from them.",
-                 "Your treasury is too empty to pass here.",
-                 "The guards respect your wealth. Pass?"))
+        return (("Pokaż złoto", f"Wróć, gdy będziesz mieć {amount} sztuk złota. Zostaną u ciebie.",
+                 f"Aby przejść, musisz mieć co najmniej {amount} sztuk złota. "
+                 "Nic nie płacisz, złoto zostaje u ciebie.",
+                 "Masz za mało złota.",
+                 "Masz dość złota. Zostanie u ciebie. Przejść?") if pl else
+                ("Show your gold", f"Come back when you have {amount} gold. You keep it.",
+                 f"To pass you must have at least {amount} gold. You pay nothing and keep it.",
+                 "You do not have enough gold.",
+                 "You have enough gold and keep it. Pass?"))
     if kind == "goods":
         return (("Dostawa", f"Dostarcz surowiec: {amount} jednostek {goods}.",
                  f"Strażnicy budują fort i potrzebują {amount} jednostek {goods}.",
@@ -87,21 +87,21 @@ def quest_barrier_texts(language: str, kind: str, amount: int = 0, what: int = 0
                  f"Hand over {amount} {goods} and pass?"))
     if kind == "stores":               # and into the stores
         have = cost_text(language, {what: amount})
-        return (("Brama kupców", f"Wróć, mając: {have}.",
-                 f"Przejdzie tylko ten, kto ma w zapasach: {have}. Nikt mu ich nie odbierze.",
-                 "Twoje zapasy są zbyt małe, by tędy przejść.",
-                 "Strażnicy uznają twoje zapasy. Przejść?") if pl else
-                ("Gate of the merchants", f"Come back owning {have}.",
-                 f"Only those who own {have} may pass. Nobody will take it from them.",
-                 "Your stores are too small to pass here.",
-                 "The guards respect your stores. Pass?"))
+        return (("Pokaż surowce", f"Wróć, gdy będziesz mieć: {have}. Zostaną u ciebie.",
+                 f"Aby przejść, musisz mieć co najmniej: {have}. Nic nie oddajesz, surowce zostają u ciebie.",
+                 "Masz za mało surowców.",
+                 "Masz dość surowców. Zostaną u ciebie. Przejść?") if pl else
+                ("Show your resources", f"Come back when you have {have}. You keep them.",
+                 f"To pass you must have at least {have}. You hand over nothing and keep them.",
+                 "You do not have enough resources.",
+                 "You have enough resources and keep them. Pass?"))
     if kind == "level":
-        return (("Próba doświadczenia", f"Wróć z bohaterem {amount} poziomu.",
-                 f"Przejdzie tylko bohater, który osiągnął {amount} poziom.",
+        return (("Próba doświadczenia", f"Wróć z bohaterem na poziomie {amount} lub wyższym.",
+                 f"Przejdzie bohater na poziomie {amount} lub wyższym.",
                  "Bohaterowi brak jeszcze doświadczenia.",
                  "Strażnicy uznają twoje doświadczenie. Przejść?") if pl else
-                ("Trial of experience", f"Come back with a hero of level {amount}.",
-                 f"Only a hero who has reached level {amount} may pass.",
+                ("Trial of experience", f"Come back with a hero of level {amount} or higher.",
+                 f"A hero of level {amount} or higher may pass.",
                  "The hero still lacks experience.",
                  "The guards respect your experience. Pass?"))
     return (("Polowanie", "Pokonaj bandę, która grasuje w okolicy.",
@@ -280,7 +280,7 @@ def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
             "goods": ("Dostawa", f"Dostarcz: {what}.", f"Oddać: {what}?"),
             "hunt": ("Polowanie", f"Pokonaj bandę, która grasuje w okolicy: {what}.",
                      "Banda rozbita. Odebrać nagrodę?"),
-            "level": ("Próba doświadczenia", f"Wróć z bohaterem {what} poziomu.",
+            "level": ("Próba doświadczenia", f"Wróć z bohaterem na poziomie {what} lub wyższym.",
                       "Bohater ma dość doświadczenia. Odebrać nagrodę?"),
         }[kind]
         return {"title": title, "task": f"{task} Nagroda: {prize}.",
@@ -294,7 +294,7 @@ def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
         "goods": ("Delivery", f"Deliver: {what}.", f"Hand over: {what}?"),
         "hunt": ("The hunt", f"Defeat the band roaming nearby: {what}.",
                  "The band is broken. Take the reward?"),
-        "level": ("Trial of experience", f"Come back with a hero of level {what}.",
+        "level": ("Trial of experience", f"Come back with a hero of level {what} or higher.",
                   "The hero has enough experience. Take the reward?"),
     }[kind]
     return {"title": title, "task": f"{task} Reward: {prize}.",

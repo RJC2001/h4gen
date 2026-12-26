@@ -52,7 +52,7 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 | Zaginiony artefakt | 13% | znaleźć w okolicy chaty artefakt (skarb albo pomniejszy), którego pilnują potwory, i przynieść go z bohaterem; warte 12000–20000 złota |
 | Danina | 4% | oddać 10000–25000 złota |
 | Dostawa | 9% | oddać 40–80 drewna lub rudy albo 20–40 innego surowca |
-| Próba doświadczenia | 4% | wrócić z bohaterem 10–16 poziomu (co najmniej 4 powyżej startowego) |
+| Próba doświadczenia | 4% | wrócić z bohaterem na podanym poziomie lub wyższym: do 16, ale nigdy więcej, niż da się zdobyć na tej mapie (niżej) |
 
 Szanse dotyczą chat na lądzie; w chacie na wodzie misją jest zawsze walka. Gdy dla wylosowanego
 polowania nie ma miejsca, chata losuje inną misję. Gdy na mapie nie ma pasujących siedlisk albo
@@ -60,6 +60,18 @@ gra się jednym bohaterem, nie ma tej misji. Szanse zmieniają się, gdy częś�
 
 Chata od razu mówi, czego chce i co da: *„Przyprowadź z bohaterem: Elf (35). Nagroda: 13500 sztuk złota.”*
 Każdą misję można wykonać raz.
+
+### Jaki poziom bohatera
+
+Chaty i bramy żądają najwyżej takiego poziomu, do jakiego wystarczy doświadczenia z potworów. Generator:
+
+- sumuje najsłabsze armie losowych potworów, do których gracz dojdzie bez przechodzenia przez bramy pytające o poziom;
+- dzieli to między graczy, którzy mają do nich dostęp;
+- bierze jedną trzecią, bo na najwyższej trudności gra daje trzy razy mniej doświadczenia za każdego potwora
+  (na kolejnych trudnościach dzieli je przez 2/3, 1, 1,5, 2 i 3).
+
+Doświadczenie z chat, puszek i skrzyń nie jest wliczane, więc zostaje zapas. Progi z gry: poziom 5 to 4600 doświadczenia, 8 to 10300,
+10 to 16000, 12 to 24100, a 14 to 35500.
 
 ### Nagrody za zadania
 
