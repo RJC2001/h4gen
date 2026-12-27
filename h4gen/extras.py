@@ -44,7 +44,9 @@ NEUTRAL = 6
 ARTIFACT_PRICE = {"item": 750, "treasure": 1500, "minor": 3000, "major": 7000, "relic": 16000}
 # The game asks as much for a mega dragon as for a black one, though it has
 # 1000 hit points to 400 and is better in attack and defence: twice as much.
-PRICES = {"mega dragon": {0: 16000, 4: 8}}
+# The table also sells the two sea creatures for half of what others of their
+# strength cost, as if it had never been finished.
+PRICES = {"mega dragon": {0: 16000, 4: 8}, "sea monster": {0: 4000}, "mermaid": {0: 150}}
 SEA_CREATURES = SWIMMERS
 # Spells the original maps put on scrolls and parchments.
 SCROLL_ARTIFACTS = {124, 166}
@@ -772,8 +774,6 @@ def _houseboat(b, cells) -> None:
 # ---------------------------------------------------------------------------
 # What the one lesson gives and costs: ``(experience, gold)``.
 TRAINING = ((1000, 1500), (2000, 3000), (3000, 4500))
-# Who comes again and again asks a little more than the game, the same everywhere.
-HIRE_FEE = 1.2
 # Who is hired once comes at the plain price and in a group worth the way:
 # between so many weeks of growth by level, much like what a fight in a hut gives.
 HIRE_WEEKS = {1: (3, 5), 2: (2, 4), 3: (1.5, 3), 4: (1.5, 3)}
@@ -793,8 +793,7 @@ def hire_price(creature: str, count: int, costs: dict) -> dict[int, int]:
     """``{material: amount}`` for so many of them."""
     one = PRICES.get(creature, costs.get(creature, (2, {0: 2500}))[1])
     price = {kind: amount * count for kind, amount in one.items()}
-    fee = HIRE_FEE if creature in STEADY_HIRES else 1
-    price[0] = round(price.get(0, 0) * fee / 50) * 50
+    price[0] = round(price.get(0, 0) / 50) * 50
     return price
 
 
