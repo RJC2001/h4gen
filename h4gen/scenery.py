@@ -2,7 +2,7 @@
 
 A snowy pine in the desert is swapped for a tree of the desert that blocks
 exactly the same tiles, or for several small ones, so no way opens or closes.  Columns that
-frame nothing give way to a rock and stand by the nearest door, road or guard.
+frame no building give way to a rock and stand on both sides of the nearest one.
 """
 
 from __future__ import annotations
@@ -14,9 +14,9 @@ from types import SimpleNamespace
 from . import h4map
 from .biomes import climate, scenery_suits
 from .doors import _solid, _write, door_sides, has_door
-from .extras import HEDGE, front_pairs, grounds_of
+from .extras import FLANKED, HEDGE, front_pairs, grounds_of
 from .objects import patch_position
-from .passages import PICKUPS, _is_army, _Shapes, _terrain
+from .passages import _is_army, _Shapes, _terrain
 from .placement import is_water_model
 
 WET = (0, 9)
@@ -76,7 +76,8 @@ class _Site:
             if _is_army(o):
                 self.armies.add((lv, o["x"], o["y"]))
             s = self.sh.get(o)
-            if s and (has_door(o) or o["type"] in PICKUPS):
+            # Never a chest or a pile: the original maps keep columns for buildings.
+            if s and has_door(o) and o["type"] in FLANKED:
                 self.fronts.update(tuple((lv, *c) for c in pair)
                                    for pair in front_pairs(o["x"], o["y"], s.width, s.height))
             if has_door(o):
@@ -88,19 +89,8 @@ class _Site:
         return (x, y) in self.walk[lv] and not self.solid[lv].get((x, y))
 
     def framed(self, a: tuple, b: tuple) -> bool:
-        """Whether two columns frame a building or stand in the only gap in a
-        wall.  A monster or a road between them is not enough: anybody could
-        just walk round."""
-        if (a, b) in self.fronts or (b, a) in self.fronts:
-            return True
-        lv, dx, dy = a[0], b[1] - a[1], b[2] - a[2]
-        n = max(abs(dx), abs(dy))
-        dx, dy = dx // n, dy // n
-        between = [(lv, a[1] + i * dx, a[2] + i * dy) for i in range(1, n)]
-        if not between or not all(map(self.ground, between)):
-            return False
-        return (not self.ground((lv, a[1] - dx, a[2] - dy))
-                and not self.ground((lv, b[1] + dx, b[2] + dy)))
+        """Whether two columns have a building between them."""
+        return (a, b) in self.fronts or (b, a) in self.fronts
 
     def closes(self, c: tuple) -> bool:
         """Whether something on ``c`` would come between the tiles round it."""
@@ -121,9 +111,6 @@ class _Site:
         """The place for a pair nearest to ``near``."""
         lv, nx, ny = near
         spots = [pair for pair in self.fronts if pair[0][0] == lv]
-        spots += [((lv, x - gap * dx, y - gap * dy), (lv, x + gap * dx, y + gap * dy))
-                  for _, x, y in (c for c in (*self.armies, *self.road) if c[0] == lv)
-                  for gap in (1, 2) for dx, dy in ((1, 0), (0, 1))]
         spots.sort(key=lambda p: (max(abs(p[0][1] - nx), abs(p[0][2] - ny)), p))
         for a, b in spots:
             if any(p[0] == lv and max(abs(p[1] - a[1]), abs(p[2] - a[2])) < 8 for p in far_from):
@@ -131,8 +118,7 @@ class _Site:
             if (all(self.ground(q) and q not in self.taken and q not in self.doors
                     and q not in self.road and not self.closes(q)
                     and not any(q[0] == g[0] and abs(q[1] - g[1]) <= 1 and abs(q[2] - g[2]) <= 1
-                                for g in self.armies) for q in (a, b))
-                    and self.framed(a, b)):
+                                for g in self.armies) for q in (a, b))):
                 return a, b
         return None
 

@@ -335,6 +335,9 @@ a narrow passage or a way between two places are moved off it, as in the
 hand-made and generated maps. Their layouts, towns,
 heroes and stories are left as OpenCode drew them.
 
+Starts on the hand-made and OpenCode maps are fair but not identical: loot lies
+where the author put it, and only a clear lack at one home is made up for.
+
 ## How it works
 
 The generator does not ship any game assets. On first use it scans the maps

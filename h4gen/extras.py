@@ -1766,7 +1766,7 @@ def roamers(b, zones) -> int:
 # What columns stand beside in the original maps.
 FLANKED = ("creature_bank", "shrine", "school", "temple", "academy", "conservatory", "sanctuary",
            "arena", "coliseum", "teacher", "sphinx", "fountain", "garrison", "border_gate",
-           "pandoras_box", "artifact", "random_artifact")
+           "creature_dwelling", "random_creature_dwelling", "abandoned_mine", "mana_recharger")
 
 
 def front_pairs(x: int, y: int, width: int, height: int) -> list[tuple]:
