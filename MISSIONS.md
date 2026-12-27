@@ -293,16 +293,16 @@ Wyjątkiem są **demosmok, potwór morski i syrena**. Gra nie ma dla nich siedli
 Następna grupa przychodzi po tylu dniach od zakupu, ile podaje tabela.
 
 Wielkość jednorazowej grupy jest losowa: to przyrost z gry z 3–5 tygodni dla 1 poziomu, 2–4 dla 2 i 1,5–3 dla 3 i 4,
-po zwykłej cenie z gry za sztukę. Im większa grupa, tym więcej się płaci. Kto przychodzi stale, kosztuje 10–30% więcej, w każdej chacie inaczej
+po zwykłej cenie z gry za sztukę. Im większa grupa, tym więcej się płaci. Kto przychodzi stale, kosztuje 20% więcej, w każdej chacie tyle samo
 (demosmok kosztuje dwa razy tyle co czarny smok).
 Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu pilnują istoty morskie.
 
 | Istoty | W grupie | Cena | Kiedy | Chata |
 |---|---|---|---|---|
 | Czarny smok | 2–3 | 16000–24000 sztuk złota i 8–12 siarki | raz | Jaskinia |
-| Demosmok | 1 | 17600–20800 sztuk złota i 8 siarki | co 28 dni | Jaskinia |
+| Demosmok | 1 | 19200 sztuk złota i 8 siarki | co 28 dni | Jaskinia |
 | Kościany smok | 3–6 | 12000–24000 sztuk złota i 6–12 kryształów | raz | Kościane leże |
-| Potwór morski | 1 | 3050–3600 sztuk złota | co 7 dni | Dom na wodzie |
+| Potwór morski | 1 | 3300 sztuk złota | co 7 dni | Dom na wodzie |
 | Ptak gromu | 5–9 | 9000–16200 sztuk złota i 10–18 rtęci | raz | Skalna pustelnia |
 | Tytan | 3–6 | 12000–24000 sztuk złota i 6–12 klejnotów | raz | Świątynia słońca |
 | Cyklop | 5–9 | 3750–6750 sztuk złota | raz | Jaskinia |
@@ -329,7 +329,7 @@ Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Meduza | 12–24 | 2650–5300 sztuk złota | raz | Mroczna świątynia |
 | Mumia | 16–32 | 2700–5450 sztuk złota | raz | Mroczna świątynia |
 | Nomad | 12–24 | 1800–3600 sztuk złota | raz | Chałupa |
-| Syrena | 8 | 950–1150 sztuk złota | co 7 dni | Dom na wodzie |
+| Syrena | 8 | 1050 sztuk złota | co 7 dni | Dom na wodzie |
 | Bandyta | 78–130 | 1550–2600 sztuk złota | raz | Chałupa |
 | Berserker | 57–95 | 1150–1900 sztuk złota | raz | Igloo, Leśniczówka |
 | Centaur | 27–45 | 1100–1800 sztuk złota | raz | Lepianka |

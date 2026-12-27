@@ -772,8 +772,8 @@ def _houseboat(b, cells) -> None:
 # ---------------------------------------------------------------------------
 # What the one lesson gives and costs: ``(experience, gold)``.
 TRAINING = ((1000, 1500), (2000, 3000), (3000, 4500))
-# Who comes again and again asks a little more than the game, not every hut the same.
-HIRE_FEE = (1.1, 1.15, 1.2, 1.25, 1.3)
+# Who comes again and again asks a little more than the game, the same everywhere.
+HIRE_FEE = 1.2
 # Who is hired once comes at the plain price and in a group worth the way:
 # between so many weeks of growth by level, much like what a fight in a hut gives.
 HIRE_WEEKS = {1: (3, 5), 2: (2, 4), 3: (1.5, 3), 4: (1.5, 3)}
@@ -789,10 +789,11 @@ def hire_range(creature: str, costs: dict, stats: dict) -> tuple[int, int, int]:
     return math.ceil(growth * low), math.ceil(growth * high), 0
 
 
-def hire_price(creature: str, count: int, costs: dict, fee: float = 1) -> dict[int, int]:
+def hire_price(creature: str, count: int, costs: dict) -> dict[int, int]:
     """``{material: amount}`` for so many of them."""
     one = PRICES.get(creature, costs.get(creature, (2, {0: 2500}))[1])
     price = {kind: amount * count for kind, amount in one.items()}
+    fee = HIRE_FEE if creature in STEADY_HIRES else 1
     price[0] = round(price.get(0, 0) * fee / 50) * 50
     return price
 
@@ -800,7 +801,7 @@ def hire_price(creature: str, count: int, costs: dict, fee: float = 1) -> dict[i
 def _hire_hut(b, tmpl, creature: str) -> bytes:
     low, high, days = hire_range(creature, _costs(b), creature_stats(b))
     count = b.rng.randint(low, high)
-    price = hire_price(creature, count, _costs(b), b.rng.choice(HIRE_FEE) if days else 1)
+    price = hire_price(creature, count, _costs(b))
     b.var_index += 1
     kind = CREATURE_NAMES.index(creature)
     texts = names.dwelling_texts(b.rc.language, creature_label(kind, b.rc.language), count, price, days)

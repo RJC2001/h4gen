@@ -9,7 +9,7 @@ from tkinter import font as tkfont, ttk
 from . import names
 from .arena import creature_label
 from .data import CREATURE_NAMES, load_creature_costs, load_creature_stats
-from .extras import HIRE_FEE, hire_price, hire_range
+from .extras import hire_price, hire_range
 from .gui import (BG, GOLD, PANEL, PANEL_LIGHT, PARCHMENT, MUTED, ScrollFrame,
                   Section, Tip, _font, _idx, dark_title)
 from .i18n import tr
@@ -119,7 +119,7 @@ def hires(hut: str, stats: dict, costs: dict) -> list[tuple[str, str, dict[int, 
             out.append((name, "", {}, 0))
             continue
         low, high, days = hire_range(name, costs, stats)
-        prices = [hire_price(name, n, costs, fee) for n in (low, high) for fee in (HIRE_FEE if days else (1,))]
+        prices = [hire_price(name, n, costs) for n in (low, high)]
         out.append((name, _span((low, high)), {k: _span([p[k] for p in prices]) for k in prices[0]}, days))
     return out
 
@@ -281,6 +281,8 @@ class HutGuide(Guide):
             self._creature(card, prize, given).pack(side="right")
             tk.Label(card, text="\u27a4", bg=PANEL, fg=GOLD, font=("Segoe UI Symbol", 16), bd=0,
                      padx=0).pack(expand=True)
+
+        ttk.Label(box, text=tr(lang, "guide_other_prizes")).pack(anchor="w", pady=(2, 0))
 
         box = self._section(page, "guide_hires")
         grid = ttk.Frame(box)
