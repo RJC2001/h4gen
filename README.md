@@ -95,7 +95,7 @@ informacji*, a potem *Uruchom mimo to*.
 - Arsenals (potion sellers) can be left out, in every town and on the map:
   Order of Paladins, Alchemist, Armoury, Rogues' Guild, Hunters' Guild,
   Arsenal and the Blacksmith of the adventure map.
-- Heroes start at level 1, at any level up to 20 or at a random one (1–6), the
+- Heroes start at level 1, at any level up to 70, the highest in the game, or at a random one (1–6), the
   same for everybody.
 - A map of the underground alone has everything a surface map has: homes,
   mines, guarded passes and equal ways, with walls of rock between the areas.
@@ -192,9 +192,9 @@ informacji*, a potem *Uruchom mimo to*.
   they may hold and give can be chosen, or the huts switched off. A window in
   the app shows, for every hut you click, its fights and hirelings with pictures read from the
   installed game; the arena armies are picked by the same icons.
-- Arena: a duel in a small closed field or at sea. A land arena has one of 18
-  landscapes, such as farmland behind a fence, a town square, a cave, a volcano
-  or a graveyard (`--arena-scene`). A barrier keeps the heroes apart until the
+- Arena: a duel in a small closed field, on land or on boats, in one of 31
+  landscapes, such as farmland behind a fence, a town square, a cave, a volcano,
+  a harbour or a lake of water lilies (`--arena-scene`). A barrier keeps the heroes apart until the
   second player begins the first day.
 - One-time missions: beat the guards inside, bring creatures,
   gold or resources, defeat a band nearby or come with a skilled hero. Each grants

@@ -192,7 +192,12 @@ def grow(cls: str, faction: str, level: int, rng: random.Random, ranks: dict | N
     while sum(ranks.values()) < points(level, cls == "barbarian"):
         can = choices(ranks, groups)
         if not can:
-            break
+            # All of these learnt to the end: on to another skill, up to five.
+            more = [s for s in SKILLS if s not in groups]
+            if not more or sum(ranks.get(s, 0) > 0 for s in SKILLS) >= 5:
+                break
+            groups.add(rng.choice(more))
+            continue
         if not ranks and main in can:
             pick = main
         else:

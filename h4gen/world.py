@@ -270,7 +270,6 @@ class LayoutPlan:
     towns_per_player: int
     neutral_towns: int
     arena: bool = False
-    arena_water: bool = False       # a lake duel: the heroes start on boats
     biomes: tuple = ()              # (ground or None, biome) to choose from; none = any
     cave_only: bool = False         # the zones lie underground, divided by rock
 
@@ -834,21 +833,18 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
     _apply_water(world, plan, zones, rng)
     if plan.arena:
         # The arena is a compact island in a lake: nothing to explore, the
-        # two heroes only have each other.  The water arena is open sea from
-        # edge to edge: the heroes start on boats and there is no shore to
-        # land on, so the duel is fought at sea.
+        # two heroes only have each other.  Other landscapes: ``scenes``.
         shore = Noise(rng, scale=6.0, octaves=2)
         for c in world.cells:
             u, v = world.visual[c]
             r = math.hypot(u - 0.5, v - 0.5) + (shore(u * plan.size, v * plan.size) - 0.5) * 0.06
-            if plan.arena_water or r > ARENA_RADIUS:
+            if r > ARENA_RADIUS:
                 world.terrain[0][c] = WATER
     min_lake = 12 if plan.water != "islands" else 30
-    if not (plan.arena and plan.arena_water):
-        _clean_water(world, 0, min_lake=min_lake, min_island=25,
-                     keep_islands=plan.water == "islands")
-        if plan.water != "islands":
-            _bridge_land(world, rng)
+    _clean_water(world, 0, min_lake=min_lake, min_island=25,
+                 keep_islands=plan.water == "islands")
+    if plan.water != "islands":
+        _bridge_land(world, rng)
     world.zones.extend(zones)
     if plan.cave_only and not plan.biomes:
         for z in zones:                # no town stands in lava

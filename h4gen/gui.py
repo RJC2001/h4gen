@@ -24,7 +24,7 @@ from tkinter import filedialog, ttk
 
 from . import h4map, preview, skills, sounds
 from .pointers import Pointers, clicks
-from .scenes import ARENA_SCENES, ISLAND_ICON, SCENES
+from .scenes import ISLAND_ICON, LAND_SCENES, SCENES, SEA_SCENES
 from .arena import CLASS_PAIRS, ELEMENTALS, creature_label, creature_pool
 from .config import (
     DIFFICULTY_LABELS,
@@ -512,7 +512,7 @@ class NumberField(ttk.Frame):
         frame, self.die = _new_button(self, word, _die_image(), font=_font(8), padx=7, pady=2,
                                       command=lambda: variable.set(""))
         frame.pack(side="left", padx=(0, 6))
-        digits = (self.register(lambda text: text == "" or (text.isdigit() and int(text) <= high)), "%P")
+        digits = (self.register(lambda text: text == "" or (text.isdigit() and low <= int(text) <= high)), "%P")
         self.spin = ttk.Spinbox(self, from_=low, to=high, increment=step, width=6,
                                 textvariable=variable, validate="key", validatecommand=digits)
         self.spin.pack(side="left")
@@ -1272,15 +1272,9 @@ class App(tk.Tk):
             ("water", tr(self.language, "arena_water"),
              self.picture("png", "layers.cursor.boat_move.h4d", "1", 34)),
         ], wrap=3, command=self._on_arena_terrain)
-        self.arena_scenes, holder = self._row(box, tr(self.language, "arena_scene"))
-        Segmented(holder, self.arena_scene, [("random", tr(self.language, "random_m"))] + [
-            (key, tr(self.language, f"scene_{key}"),
-             self.picture("png", f"adv_object.{SCENES[key].icon if key in SCENES else ISLAND_ICON}.h4d", None, 40))
-            for key in ARENA_SCENES if key != "random"], wrap=9, small=True, face=40, rows=True).pack(
-                side="left", anchor="w")
+        _, self.arena_scenes = self._row(box, tr(self.language, "arena_scene"))
         self._scenes_pack = dict(fill="x", pady=3, after=terrain)
-        if self.arena_terrain.get() == "water":
-            self.arena_scenes.pack_forget()
+        self._show_scenes()
         _, holder = self._row(box, tr(self.language, "hero_level"))
         NumberField(holder, self, self.hero_level, 1, MAX_HERO_LEVEL).pack(side="left")
 
@@ -1296,12 +1290,24 @@ class App(tk.Tk):
         self._refresh_arena_players()
 
     def _on_arena_terrain(self):
-        # At sea there is no land to choose.
-        if self.arena_terrain.get() == "water":
-            self.arena_scenes.pack_forget()
-        else:
-            self.arena_scenes.pack(**self._scenes_pack)
+        self._show_scenes()
         self._refresh_arena_players()
+
+    def _show_scenes(self):
+        """The landscapes of the chosen kind of arena; none while it is random."""
+        for old in self.arena_scenes.winfo_children():
+            old.destroy()
+        keys = {"land": LAND_SCENES, "water": SEA_SCENES}.get(self.arena_terrain.get(), ())
+        if self.arena_scene.get() not in keys:
+            self.arena_scene.set("random")
+        if not keys:
+            self.arena_scenes.master.pack_forget()
+            return
+        self.arena_scenes.master.pack(**self._scenes_pack)
+        Segmented(self.arena_scenes, self.arena_scene, [("random", tr(self.language, "random_m"))] + [
+            (key, tr(self.language, f"scene_{key}"),
+             self.picture("png", f"adv_object.{SCENES[key].icon if key in SCENES else ISLAND_ICON}.h4d", None, 40))
+            for key in keys], wrap=10, small=True, face=40, rows=True).pack(side="left", anchor="w")
 
     def _on_arena_extra(self, n: int):
         # The two extras differ, so no option is taken three times.

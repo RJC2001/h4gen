@@ -243,7 +243,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="what the surface is made of, left to chance by default: " + ", ".join(BIOME_CHOICES))
     g.add_argument("--arena-terrain", choices=["random", "land", "water"],
                    help="arena: duel on land or on boats on a lake")
-    g.add_argument("--arena-scene", choices=ARENA_SCENES, help="arena: landscape of a duel on land")
+    g.add_argument("--arena-scene", choices=ARENA_SCENES, help="arena: landscape; those at sea need no --arena-terrain")
     g.add_argument("--arena-extra", nargs=2, metavar=("SLOT", "SLOT"),
                    choices=["random", "hero", "1", "2", "3", "4"],
                    help="arena: the two free army slots (a second hero or a "
@@ -251,7 +251,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "players; creatures per level go in --config "
                         "(players[].arena_units)")
     g.add_argument("--hero-level", choices=["random", *map(str, range(1, MAX_HERO_LEVEL + 1))],
-                   metavar="1-20|random")
+                   metavar=f"1-{MAX_HERO_LEVEL}|random")
     g.add_argument("--mode", choices=list(GENERATOR_MODES))
     g.add_argument("--monsters", metavar="game|random|0.2-4.0",
                    help="strength of the monsters; game (the default): the game "

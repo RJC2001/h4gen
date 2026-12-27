@@ -1,4 +1,4 @@
-"""Landscapes of the land arena.
+"""Landscapes of the arena, on land and at sea.
 
 Every arena is the same duelling ground: two equal halves with a barrier
 between them, small enough for one screen.  What differs is what closes it in
@@ -25,28 +25,38 @@ HUT, GEN, BANK = "Seer's hut.", "creature generators.", "creature bank."
 WEEK, POWER, MISC = "mine.Weekly.", "power ups.", "miscellaneous."
 LUCK, MOVE, SCOUT = "moral-luck boosters.", "movement modifiers.", "Shroud Removers."
 SKILL, MANA = "Skill Enhancer.", "Mana Rechargers."
+SEA = WATER
+STONE = 1                    # the grey road; the game's cobblestones look like sand
 
 
 @dataclass(frozen=True)
 class Scene:
     ground: tuple                  # the field
     around: tuple                  # grounds behind it
-    ring: str                      # wild, fence, street, regular, evil, hedge, ruins, rock, sea
+    ring: str                      # wild, fence, columns, regular, evil, hedge, ruins, rock, sea
     wood: tuple                    # scenery that fills the ring, big and small
-    barrier: tuple | str           # scenery of the barrier, or a line of fence, wall or pillars
+    barrier: tuple | str           # fence, beds, or scenery: every map takes one of these kinds
     props: tuple                   # buildings behind the ring
     litter: tuple = ()             # small things lying about there
     heart: str = ""                # a fenced building that stays in the middle, only to look at
     icon: str = ""
     density: float = 0.25          # how thick the scenery grows farther out
     lying: float = 0.15            # and how much lies about
-    road: int = 0                  # paving of the field
+    road: int = 0                  # paving, all over the map
+    wall: str = ""                 # a second wall, round the whole town
+    floats: tuple = ()             # plants a ship sails through
+    quay: bool = False             # open sea in front, the town behind only
+
+    @property
+    def sea(self) -> bool:
+        return self.ground[0] == 0
 
 
 def _named(prefix: str, *names: str) -> tuple:
     return tuple(prefix + n for n in names)
 
 
+BONES = ("skeletons.0", "skeletons.rib cage", "skeletons.dragon")
 SCENES = {
     "farm": Scene(
         (1, 0), ((1, 0), (1, 1)), "fence", ("trees.grass.oak", "trees.grass.willow", "trees.grass.plum"),
@@ -56,16 +66,30 @@ SCENES = {
         ("animals.pig", "animals.rooster", "animals.chicken", "flowers", "logs"),
         icon=WEEK + "windmill", density=0.06, lying=0.2),
     "town": Scene(
-        (7, 0), ((7, 0),), "street", ("trees.grass.cherry", "trees.grass.plum"), "pillars",
+        (7, 0), ((7, 0),), "columns", (), ("geysers.0",),
         (*_named(HUT, "House", "Shop", "Mansion", "Normalhouse"),
          *_named(MISC, "tavern", "BlackSmith", "Trading Post"), GEN + "Guardhouse",
          LUCK + "Temple of Light", SKILL + "Library"),
-        ("gardens", "flowers"), heart=MANA + "Magic Fountain", icon=HUT + "Mansion", density=0.05, lying=0.25, road=3),
+        heart=MANA + "Magic Fountain", icon=HUT + "Mansion", density=0, road=STONE, wall="regular"),
     "castle": Scene(
-        (1, 1), ((1, 0), (1, 1)), "regular", ("trees.grass.oak", "trees.pine", "rocks.grass"), "regular",
-        ("castle.Haven.Fort", GEN + "Guardhouse", SCOUT + "Tower", POWER + "Training Grounds",
-         MISC + "BlackSmith", BANK + "Keep", MOVE + "Stables"),
-        ("flowers", "shrubs.grass"), icon=GEN + "Guardhouse", density=0.12),
+        (7, 0), ((7, 0),), "regular", (), ("columns.1", "columns.2"),
+        ("castle.Haven.Fort", SCOUT + "Tower", BANK + "Keep", SKILL + "War College",
+         *_named(GEN, "Archery Range", "Ballista Works", "Barracks", "Knight's Chapter", "Siege_workshop",
+                 "Squire's Guild"), *_named(POWER, "Training Grounds", "arena_might"),
+         LUCK + "Victory Flag Blue", LUCK + "Victory Flag Red", MISC + "BlackSmith"),
+        icon=GEN + "Knight's Chapter", density=0, road=STONE, wall="regular"),
+    "necropolis": Scene(
+        (7, 0), ((7, 0), (7, 1)), "evil", (), ("columns.3", "columns.4", BONES),
+        ("castle.Necropolis.Fort", LUCK + "Temple of Darkness", BANK + "Crypt", "mage_guilds.death",
+         HUT + "Bone", *_named(GEN, "Dark_knights_sanctum", "Parapet", "Mansion", "Torture Chamber",
+                                "Temple of the Damned"), "shrines.Death 4"),
+        ("skeletons",), icon="mage_guilds.death", density=0, lying=0.04, road=STONE, wall="evil"),
+    "darktown": Scene(
+        (7, 1), ((7, 1),), "ruins", ("burned out buildings",),
+        ("burned out buildings.0", BONES),
+        (*_named(HUT, "Dillapidated House", "Bone", "Obsidian", "Evil Temple", "Cave"),
+         LUCK + "Temple of Chaos", LUCK + "Temple of Darkness", GEN + "Den Of thieves", MISC + "tavern"),
+        ("skeletons",), icon=HUT + "Obsidian", density=0.02, lying=0.04, road=STONE, wall="evil"),
     "garden": Scene(
         (1, 0), ((1, 0),), "hedge", ("trees.grass.cherry", "trees.grass.magnolia", "trees.grass.plum"),
         ("geysers.0",),
@@ -81,7 +105,7 @@ SCENES = {
         ("logs", "mushrooms", "stumps"), icon=GEN + "Fae Trees", density=0.5),
     "autumn": Scene(
         (7, 1), ((7, 0), (7, 1)), "wild", ("trees.autumn", "rocks.grass"),
-        ("lava flows-mud.mud",),
+        ("lava flows-mud.mud", "rocks.grass"),
         (WEEK + "woodcutters_cottage", HUT + "Normalhouse", HUT + "Earthy", "mine.Sawmill",
          SKILL + "beastmaster's hut", GEN + "Wolf Den"),
         ("logs", "stumps"), icon=WEEK + "woodcutters_cottage", density=0.4),
@@ -93,60 +117,59 @@ SCENES = {
         ("shrubs.grass", "logs"), icon=BANK + "Red Dwarf Mines", density=0.5),
     "snow": Scene(
         (5, 0), ((5, 0), (5, 1)), "wild", ("mountains.snow", "trees.snow", "rocks.snow"),
-        ("rocks.snow", "dunes.snow"),
+        ("rocks.snow",),
         (HUT + "Igloo", MOVE + "Winter Lodge", SCOUT + "Spires of Ice", "mine.Crystal",
          LUCK + "Temple of Order"),
         ("shrubs.snow", "animals.reindeer"), icon=HUT + "Igloo", density=0.4),
     "desert": Scene(
         (6, 0), ((6, 0), (6, 1)), "wild", ("mountains.desert", "rocks.sand", "dunes.sand", "trees.desert"),
-        ("skeletons.0", "skeletons.rib cage", "skeletons.dragon", "dunes.sand"),
+        (BONES, "rocks.sand"),
         (BANK + "Pyramid", POWER + "Sphinx", HUT + "Sun_Temple", GEN + "Nomad Tents", MOVE + "Desert Hut",
          MOVE + "Oasis"),
         ("shrubs.cactus", "skeletons"), icon=BANK + "Pyramid", density=0.3),
     "volcano": Scene(
         (4, 0), ((4, 0), (4, 1)), "wild", ("mountains.lava", "rocks.lava"),
-        ("lava flows-mud.flow",),
+        ("lava flows-mud.flow", "geysers.lava", "cracks-holes.lava"),
         (GEN + "Altar of Fire", GEN + "Lava Tube", GEN + "Dragon Cave", BANK + "Imp Cache",
          HUT + "Obsidian", WEEK + "Imp Pit"),
         ("skeletons",), icon=GEN + "Lava Tube", density=0.4, lying=0.06),
     "swamp": Scene(
         (3, 0), ((3, 0), (3, 1)), "wild", ("trees.swamps", "rocks.swamp", "trees.grass.willow"),
-        ("lava flows-mud.mud",),
+        ("lava flows-mud.mud", "rocks.swamp"),
         (SKILL + "Witch's Hut", GEN + "Hydra Pond", MOVE + "Wet Log Inn", HUT + "Mushroom",
          HUT + "Dillapidated House", HUT + "Evil Temple"),
         ("shrubs.reeds", "shrubs.cattails.0", "animals.frog", "logs"), icon=SKILL + "Witch's Hut",
         density=0.35, lying=0.25),
     "graveyard": Scene(
-        (7, 1), ((7, 0), (7, 1)), "evil", ("trees.dead", "rocks.rough"), "evil",
-        (GEN + "Cemetery", BANK + "Graveyard", BANK + "Crypt", HUT + "Bone", LUCK + "Temple of Darkness",
-         HUT + "Evil Temple"),
-        ("skeletons", "animals.crow", "stumps"), icon=GEN + "Cemetery", density=0.15),
+        (7, 1), ((7, 0), (7, 1)), "wild", ("trees.dead", "rocks.rough"),
+        (BONES, "columns.3"),
+        (GEN + "Cemetery", BANK + "Graveyard", BANK + "Crypt", HUT + "Bone", LUCK + "Temple of Darkness", "shrines.Death 4"),
+        ("skeletons", "animals.crow", "stumps"), icon=GEN + "Cemetery", density=0.25),
     "ruins": Scene(
         (2, 0), ((2, 0), (2, 1)), "ruins", ("burned out buildings", "trees.dead"),
-        ("burned out buildings",),
+        ("burned out buildings.0", "columns.1", "rocks.rough"),
         (BANK + "ruins", HUT + "Dillapidated House", HUT + "Desolate", "mine.Abandoned.Sawmill"),
         ("skeletons", "stumps", "logs"), icon=BANK + "ruins", density=0.25),
     "camp": Scene(
         (2, 0), ((2, 0), (2, 1)), "wild", ("mountains.rough", "rocks.rough"),
-        ("skeletons.0", "skeletons.rib cage", "rocks.rough"),
+        (BONES, "rocks.rough"),
         (GEN + "Orc Camp", GEN + "Ogre Fort", GEN + "Cyclops Cave", GEN + "Berserker Dwelling",
          MOVE + "Barbarian's Camp", POWER + "Mercenary Camp", GEN + "Behemoth Crag"),
         ("shrubs.rough", "skeletons", "logs"), icon=GEN + "Orc Camp", density=0.35),
     "academy": Scene(
-        (1, 0), ((1, 0), (1, 1)), "regular", ("trees.grass.magnolia", "trees.grass.oak"), "pillars",
+        (1, 0), ((1, 0), (1, 1)), "wild", ("trees.grass.magnolia", "trees.grass.cherry"), "beds",
         (BANK + "Ivory Tower", *_named(SKILL, "School of Magic", "Library", "Magic University"),
-         "mage_guilds.order", "mage_guilds.life", "shrines.Order 4", WEEK + "Apprentice's Lab",
-         MANA + "Magician's Pool"),
+         "mage_guilds.order", "mage_guilds.life", "shrines.Order 4", MANA + "Magician's Pool"),
         ("geysers.magic", "flowers", "gardens"), icon=BANK + "Ivory Tower", density=0.1, lying=0.25),
     "cave": Scene(
         (8, 0), ((8, 0), (8, 1)), "rock", ("rocks.subterranean", "trees.subterranean"),
-        ("cracks-holes.crack",),
+        ("cracks-holes.crack", "rocks.subterranean"),
         (HUT + "Cave", GEN + "PillarOfEyes", GEN + "Minotaur's Maze", "mine.Gem", "mine.Crystal",
          HUT + "Mushroom", BANK + "Lair"),
         ("mushrooms",), icon=HUT + "Cave", density=0.3, lying=0.25),
     "pirates": Scene(
         (6, 0), ((6, 0),), "sea", ("trees.desert", "rocks.sand"),
-        ("rocks.sand", "skeletons.0", "skeletons.rib cage"),
+        ("rocks.sand", BONES),
         (BANK + "Pirate Islands", BANK + "Shipwreck", BANK + "Derelict Ship", BANK + "Shipwreck 2",
          HUT + "Houseboat", GEN + "Pirates Cove", "water objects.buoy"),
         icon=GEN + "Pirates Cove", density=0.06),
@@ -155,14 +178,76 @@ SCENES = {
 # face it.  These look the same from all sides and may lie in front as well.
 ROUND = (LUCK + "Clover Field", LUCK + "Faerie Ring", MANA + "Lake of the Scarlet Swan", MOVE + "Oasis",
          MOVE + "Water Trough", MANA + "Magic Fountain")
-# A line of these is one tile thick; other barriers take two.
-THIN = ("regular", "evil", "pillars")
+# A strip between two rows of posts or fences; other barriers are two tiles thick, columns one.
+FENCED = ("fence", "beds")
+SCENES.update({
+    "reef": Scene(
+        SEA, (SEA,), "wild", ("rocks.water",), ("rocks.water",),
+        (BANK + "Shipwreck", BANK + "Shipwreck 2", BANK + "Derelict Ship", BANK + "Pirate Islands"),
+        icon=BANK + "Derelict Ship", density=0.25, floats=("water objects.kelp",)),
+    "ice": Scene(
+        SEA, (SEA,), "wild", ("water objects.iceberg", "water objects.ice flows"),
+        ("water objects.ice flows", "water objects.iceberg"), (BANK + "Shipwreck 2",),
+        icon=SCOUT + "Spires of Ice", density=0.3),
+    "lilies": Scene(
+        SEA, ((1, 0), (1, 1)), "wild", ("trees.grass.willow", "rocks.grass", "trees.grass.oak"),
+        ("water objects.lily pads",),
+        (HUT + "Mushroom", HUT + "House", LUCK + "Faerie Ring", GEN + "Fae Trees", LUCK + "Temple of Nature"),
+        ("shrubs.reeds", "flowers", "shrubs.grass"), icon=LUCK + "Temple of Nature", density=0.25, lying=0.3,
+        floats=("water objects.lily pads",)),
+    "bog": Scene(
+        SEA, ((3, 0), (3, 1)), "wild", ("trees.swamps", "rocks.swamp"),
+        ("water objects.lily pads", "rocks.water"),
+        (SKILL + "Witch's Hut", GEN + "Hydra Pond", MOVE + "Wet Log Inn", HUT + "Dillapidated House"),
+        ("shrubs.reeds", "shrubs.cattails.0", "animals.frog", "animals.crocodile"),
+        icon=MOVE + "Wet Log Inn", density=0.35, lying=0.3, floats=("water objects.lily pads", "water objects.kelp")),
+    "fjord": Scene(
+        SEA, ((5, 0), (5, 1)), "wild", ("mountains.snow", "rocks.snow", "trees.snow"),
+        ("water objects.ice flows", "rocks.water"),
+        (HUT + "Igloo", MOVE + "Winter Lodge", SCOUT + "Spires of Ice", "mine.Crystal"),
+        ("shrubs.snow", "animals.reindeer"), icon=MOVE + "Winter Lodge", density=0.4),
+    "lagoon": Scene(
+        SEA, ((6, 0),), "wild", ("trees.desert", "rocks.sand"), ("rocks.water",),
+        (MOVE + "Desert Hut", GEN + "Nomad Tents", HUT + "Sun_Temple", BANK + "Pyramid"),
+        ("shrubs.cactus", "skeletons"), icon=MOVE + "Desert Hut", density=0.2,
+        floats=("water objects.kelp",)),
+    "harbor": Scene(
+        SEA, ((7, 0),), "columns", ("rocks.water",), ("rocks.water",),
+        (*_named(HUT, "House", "Shop", "Mansion", "Normalhouse"), *_named(MISC, "tavern", "Trading Post"),
+         GEN + "Guardhouse", BANK + "Derelict Ship", HUT + "Houseboat", "water objects.buoy"),
+        icon=MISC + "tavern", density=0.06, quay=True, road=STONE, wall="regular"),
+    "canyon": Scene(
+        SEA, ((2, 0), (2, 1)), "wild", ("mountains.rough", "rocks.rough"), ("rocks.water",),
+        (*_named(GEN, "Cyclops Cave", "Troll Cave", "Cliff Nest", "Dwarven Mines"), BANK + "Griffin Nest",
+         "mine.ore pit"),
+        ("shrubs.rough", "skeletons", "logs"), icon=GEN + "Troll Cave", density=0.35),
+    "autumnlake": Scene(
+        SEA, ((7, 0), (7, 1)), "wild", ("trees.autumn", "rocks.grass"),
+        ("water objects.lily pads", "rocks.water"),
+        (WEEK + "woodcutters_cottage", HUT + "Normalhouse", HUT + "Earthy", "mine.Sawmill",
+         *_named(GEN, "Wine_Keg", "Halfling Burrow")),
+        ("logs", "stumps"), icon=GEN + "Wine_Keg", density=0.35, floats=("water objects.lily pads",)),
+    "grotto": Scene(
+        SEA, ((8, 0), (8, 1)), "rock", ("rocks.subterranean", "trees.subterranean"), ("rocks.water",),
+        (HUT + "Cave", "mine.Gem", "mine.Crystal", GEN + "PillarOfEyes", HUT + "Mushroom"),
+        ("mushrooms",), icon="mine.Gem", density=0.3, lying=0.25),
+    "lavabay": Scene(
+        SEA, ((4, 0), (4, 1)), "wild", ("mountains.lava", "rocks.lava"), ("rocks.water",),
+        (GEN + "Altar of Fire", GEN + "Lava Tube", GEN + "Dragon Cave", HUT + "Obsidian"),
+        ("skeletons",), icon=GEN + "Altar of Fire", density=0.4, lying=0.06),
+})
+SEA_SCENES = tuple(k for k, s in SCENES.items() if s.sea)
 # The islet in a lake is the oldest of them; see ``world.build_surface``.
 ISLAND = "island"
 ISLAND_ICON = MOVE + "Lighthouse"
-ARENA_SCENES = ("random", ISLAND, *SCENES)
+LAND_SCENES = (ISLAND, *(k for k in SCENES if k not in SEA_SCENES))
+ARENA_SCENES = ("random", *LAND_SCENES, *SEA_SCENES)
 # Rings that run straight along the tiles; the others follow an uneven field.
-STRAIGHT = ("fence", "street", "regular", "evil", "hedge", "ruins")
+# What stands in the water.
+WET = ("rocks.water", "water objects.")
+AFLOAT = (BANK + "Pirate Islands", BANK + "Shipwreck", BANK + "Derelict Ship", HUT + "Houseboat",
+          GEN + "Pirates Cove", "water objects.buoy")
+STRAIGHT = ("fence", "columns", "regular", "evil", "hedge", "ruins")
 
 
 def lay_ground(w: World, zones: list, scene: Scene, rng: random.Random) -> None:
@@ -174,7 +259,9 @@ def lay_ground(w: World, zones: list, scene: Scene, rng: random.Random) -> None:
     def spot(across: int, along: int):
         return (mid + along, mid + across) if turned else (mid + across, mid + along)
 
-    thick = 1 if scene.barrier in THIN and not scene.heart else 2
+    # Between the two rows plants need room, or their leaves hide them.
+    kind = w.scene_barrier = scene.barrier if isinstance(scene.barrier, str) else rng.choice(scene.barrier)
+    thick = 4 if kind in FENCED else 1 if kind[:7] == "columns" else 2
     # The second half mirrors the first one.
     middle = {spot(across, along) for across in range(thick) for along in range(-SIDE, SIDE + 1)}
     sides = ([], [])
@@ -196,8 +283,14 @@ def lay_ground(w: World, zones: list, scene: Scene, rng: random.Random) -> None:
     for c in w.cells:
         rough = noise(*c)
         w.terrain[0][c] = scene.ground
-        if c not in field and len(scene.around) > 1 and rough > 0.55:
-            w.terrain[0][c] = next(g for g in scene.around if g != scene.ground)
+        if c not in field:
+            other_ground = [g for g in scene.around if g != scene.ground]
+            if scene.sea and scene.around[0] != scene.ground:
+                w.terrain[0][c] = scene.around[rough > 0.55 and len(scene.around) > 1]
+            elif other_ground and rough > 0.55:
+                w.terrain[0][c] = other_ground[0]
+        if scene.quay and c not in field and any(a > max(v) for a, v in zip(c, zip(*field))):
+            w.terrain[0][c] = WATER
         d = far.get(c, 99)
         if scene.ring == "sea" and d > 1.5 + 2.5 * other(*c):
             w.terrain[0][c] = WATER
@@ -205,12 +298,15 @@ def lay_ground(w: World, zones: list, scene: Scene, rng: random.Random) -> None:
             w.rock[0][c] = 1
     if scene.ring == "rock":
         w.dark[0] = True
-    if scene.ring == "sea":
+    if scene.ring == "sea" or scene.sea:
         _deep_water(w)
     if scene.road:
-        for c in field:
-            w.road[0][c] = scene.road
-    first, second = rng.sample((0, 1), 2)
+        # A town has streets everywhere, not in the field alone.
+        for c in w.cells:
+            if not w.is_water(0, c):
+                w.road[0][c] = scene.road
+    # The first player stands farther from the eye, with the buildings in sight.
+    first, second = 0, 1
     for z, side in zip(zones, (first, second)):
         z.cells = sorted(sides[side])
         z.ground = scene.ground
@@ -284,10 +380,17 @@ class _Painter:
         for c, part in ring.items():
             self.put(f"walls.fence.{part}", c)
 
+    def posts(self, x0: int, y0: int, x1: int, y1: int) -> None:
+        for x in range(x0, x1 + 1):
+            for y in range(y0, y1 + 1):
+                if (x in (x0, x1) or y in (y0, y1)) and not self.w.is_water(0, (x, y)):
+                    self.put("columns.1", (x, y))
+
     def wall(self, style: str, x0: int, y0: int, x1: int, y1: int) -> None:
         for x in range(x0, x1 + 1):
             for y in range(y0, y1 + 1):
-                if x in (x0, x1) or y in (y0, y1):
+                if (x in (x0, x1) or y in (y0, y1)) and (x, y) in self.w.cell_set \
+                        and not self.w.is_water(0, (x, y)):
                     post = x in (x0, x1) and y in (y0, y1)
                     part = "03" if post else "01" if x in (x0, x1) else "02"
                     self.put(f"walls.{style}.{part}", (x, y))
@@ -301,17 +404,13 @@ class _Painter:
         rows = [(x, y) for x in range(x0 + 1, x1) for y in (y0, y1)]
         columns = [(x, y) for y in range(y0 + 1, y1) for x in (x0, x1)]
         corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)]
-        if ring in ("fence", "street"):
+        if ring == "fence":
             self.fence(x0, y0, x1, y1)
+        elif ring == "columns":
+            self.posts(x0, y0, x1, y1)
         elif ring in ("regular", "evil"):
             self.wall(ring, x0, y0, x1, y1)
         elif ring == "hedge":
-            # A hedge can be walked through, unlike the trees behind it: where
-            # the barrier meets it two pillars part the halves for good.
-            for c in (*rows, *columns):
-                if any(n in self.w.border[0] and (n[0] == c[0] or n[1] == c[1])
-                       for n in self.w.neighbours8(c)):
-                    self.put("columns.1", c)
             for line, size, (dx, dy) in ((sorted([*corners, *rows], key=lambda c: (c[1], c[0])), 0, (1, 0)),
                                          (sorted(columns), 1, (0, 1))):
                 for c in line:
@@ -321,44 +420,55 @@ class _Painter:
                     looks = ((("14", "16"), ("13", "15"))[size] if n in line and self.free(n)
                              else ("05", "06"))
                     self.put("shrubs.vines." + self.rng.choice(looks), c)
+            # A hedge can be walked through, unlike the trees behind it: where
+            # the barrier meets it a spring in the hedge parts the halves for good.
+            for c in (*rows, *columns):
+                if any(n in self.w.border[0] and (n[0] == c[0] or n[1] == c[1])
+                       for n in self.w.neighbours8(c)):
+                    self.put("geysers.01", c)
 
     def buildings(self) -> int:
         """Buildings behind the field, never right beside it: a hero must not
         come near enough to enter one."""
         w, rng, ring = self.w, self.rng, self.scene.ring
-        near = {"hedge": 3, "sea": 4}.get(ring, 2)
-        packed = ring in ("street", "ruins")
+        # Behind a high wall only what stands tall and a little way off shows.
+        near = {"hedge": 3, "sea": 4, "regular": 4, "evil": 4}.get(ring, 2)
+        town = bool(self.scene.wall)
         props = sorted(rng.sample(self.scene.props, len(self.scene.props)),
                        key=lambda m: -self.b.k.shape(m).width * self.b.k.shape(m).height)
-        limit = 6 if ring == "street" else 8        # houses stay inside the town wall
+        limit = 9 if town else 8
         wide = [c for c in w.cells if near <= self.far.get(c, 99) <= limit]
         centre = [(a + z + 1) / 2 for a, z in zip(self.low, self.top)]
         made: list = []
-        for turn in range(1 if ring == "sea" else 3 if packed else 2):
+        for turn in range(7 if town else 2):
             for model in props:
                 s = self.b.k.shape(model)
                 size = max(s.width, s.height)
-                if turn and (size > 2 or not model.startswith((HUT, GEN, MISC, "mine.", WEEK))):
+                if turn and not town and (size > 2 or not model.startswith((HUT, GEN, MISC, BANK + "Shipwreck", "mine.", WEEK))):
                     continue
                 best = None
+                taken = {q for m, x, y in made for q in self.cells(m, (x, y))[0]}
                 for c in rng.sample(wide, len(wide)):
                     cells = self.cells(model, c)[0]
+                    afloat = model.startswith(AFLOAT)
                     if not all(self.free(q) and near <= self.far[q] <= limit + 1 and q not in w.rim
-                               and w.is_water(0, q) == (ring == "sea") for q in cells):
+                               and w.is_water(0, q) == afloat for q in cells):
                         continue
-                    if ring != "sea":
+                    if any((x + i, y + i) in taken for x, y in cells for i in (-3, -2, -1, 1, 2, 3)):
+                        continue               # none hides another
+                    if not afloat:
                         if not all(scenery_suits(model, w.terrain[0][q][0], w.dark[0]) for q in cells):
                             continue
-                        if model not in ROUND and any(self.front(q) for q in cells):
+                        # In a town the streets go on this side as well.
+                        if model not in ROUND and any(self.front(q) and (not town or size > 3 or self.far[q] < 2 + size)
+                                                      for q in cells):
                             continue
                     gap = min((max(abs(c[0] - x), abs(c[1] - y)) for m, x, y in made if m == model),
                               default=99)
-                    beside = any(n in taken for q in cells for n in w.neighbours8(q)) if (
-                        taken := {q for m, x, y in made for q in self.cells(m, (x, y))[0]}) else False
-                    if gap < 5 or (beside and not packed):
+                    if gap < (4 if town else 5) or any(n in taken for q in cells for n in w.neighbours8(q)):
                         continue
                     score = (math.hypot(c[0] + s.width / 2 - centre[0], c[1] + s.height / 2 - centre[1])
-                             + rng.random() * (1 if packed else 3))
+                             + rng.random() * 8)    # here and there, not in a row
                     if best is None or score < best[0]:
                         best = score, c
                 if best:
@@ -422,7 +532,7 @@ class _Painter:
             if not all(open_(q) and not self.w.rock[0][q] and (
                     q in inside if inside is not None else self.far.get(q, 0) >= near) for q in cells):
                 continue
-            wet = model.startswith("rocks.water")
+            wet = model.startswith(WET)
             if any(self.w.is_water(0, q) != wet for q in cells):
                 continue
             if not wet and not all(scenery_suits(model, self.w.terrain[0][q][0], self.w.dark[0])
@@ -444,56 +554,80 @@ class _Painter:
 
     def scenery(self) -> None:
         ring = self.scene.ring
-        if ring in ("wild", "ruins", "rock", "sea", "hedge"):
+        if ring in ("wild", "ruins", "rock", "sea", "hedge") or self.scene.sea:
             near = 2 if ring == "hedge" else 1
-            self.fill([c for c, d in self.far.items() if d == near and not self.w.rock[0][c]
-                       and c not in self.occ.blocked[0]], self.scene.wood)
+            ring_ = [c for c, d in self.far.items() if d == near and not self.w.rock[0][c]
+                     and c not in self.occ.blocked[0]]
+            low = tuple(f for f in self.scene.wood if not f.startswith("trees."))
+            if self.scene.sea and low:     # no tree hides a ship
+                self.fill([c for c in ring_ if self.front(c)], low)
+            self.fill([c for c in ring_ if self.bare(c)], self.scene.wood)
         start = 3 if ring in STRAIGHT else 2
-        wood, sea = self.pool(self.scene.wood), self.pool(("rocks.water",))
+        wood = self.pool(self.scene.wood)
+        sea = wood if any(f.startswith(WET) for f in self.scene.wood) else self.pool(("rocks.water",))
         litter = [m for m in self.looks if m.startswith(self.scene.litter or ("-",))
                   and not self.b.k.shape(m).blocked]
         for c, d in sorted(self.far.items(), key=lambda i: (i[1], i[0])):
             if not start - 1 <= d <= SEEN or not self.free(c) or self.w.rock[0][c]:
                 continue
             wet, roll = self.w.is_water(0, c), self.rng.random()
-            if roll < self.scene.density and d >= (5 if wet else start):
+            if self.scene.sea and self.front(c) and d < 5 and wood is not sea:
+                roll = max(roll, self.scene.density)
+            if (sea or not wet) and (wood or wet) and roll < self.scene.density and d >= (5 if wet and sea is not wood else start):
                 self.grow(c, sea if wet else wood, near=2)
             elif not wet and litter and roll > 1 - self.scene.lying:
                 self.strew(c, litter)
+        # Water lilies and rocks do not grow side by side.
+        rocky = self.w.scene_barrier == "rocks.water"
+        floats = [m for m in self.looks if m.startswith(self.scene.floats or ("-",))
+                  and not (rocky and "lily" in m)
+                  and not self.b.k.shape(m).blocked]
+        for c in sorted(self.far):
+            if floats and self.w.is_water(0, c) and self.free(c) and self.rng.random() < 0.08:
+                self.strew(c, floats, near=0)
 
-    def strew(self, c, pool: list) -> None:
+    def strew(self, c, pool: list, near: int = 2) -> None:
         """Something small that nobody trips over."""
         family = self.rng.choice(sorted({m.split(".")[0] for m in pool}))
         for _ in range(6):
             model = self.rng.choice([m for m in pool if m.split(".")[0] == family])
             cells = self.cells(model, c)[0]
-            if all(self.free(q) and not self.w.rock[0][q] and self.far.get(q, 0) >= 2
-                   and scenery_suits(model, self.w.terrain[0][q][0], self.w.dark[0]) for q in cells):
+            if all(self.free(q) and q not in self.occ.keep[0] and not self.w.rock[0][q]
+                   and self.far.get(q, 0) >= near and self.w.is_water(0, q) == model.startswith(WET)
+                   and (near == 0 or scenery_suits(
+                       model, self.w.terrain[0][q][0], self.w.dark[0])) for q in cells):
                 self.put(model, c)
                 return
 
     def middle(self) -> None:
         """The barrier, and what stays in the middle once it is gone."""
         band, m, turned = self.w.border[0], self.w.size // 2, self.w.scene_turned
-        style = self.scene.barrier
+        style = self.w.scene_barrier
         if self.scene.heart:
             self.put(self.scene.heart, (m, m))
-            self.fence(m - 1, m - 1, m + 2, m + 2)
+            self.posts(m - 1, m - 1, m + 2, m + 2)
             band -= {(x, y) for x in range(m - 1, m + 3) for y in range(m - 1, m + 3)}
-        if style == "fence":               # a strip of crops fenced on both sides
+        if style in FENCED:                # crops between fences, flower beds between posts
+            inner = set()
             for x, y in sorted(band):
-                late = (y if turned else x) > m
-                self.put("walls.fence." + (("se" if late else "nw") if turned else
-                                           ("sw" if late else "ne")), (x, y))
-            self.sow(sorted(band), self.crop_kinds())
-        elif style in ("regular", "evil"):
-            for c in band:
-                self.put(f"walls.{style}.{'02' if turned else '01'}", c)
-        elif style == "pillars":
-            for c in sorted(band):
-                self.put("columns.1", c)
+                across = (y if turned else x) - m
+                if across in (0, 3) and style != "fence":
+                    self.put("columns.1", (x, y))
+                elif across in (0, 3):
+                    self.put("walls.fence." + (("se" if across else "nw") if turned else
+                                               ("sw" if across else "ne")), (x, y))
+                else:
+                    inner.add((x, y))
+            if style == "fence":
+                self.sow(sorted(inner), self.crop_kinds())
+            left = inner if style == "beds" else set()
+            for x, y in sorted(left):
+                bed = {(x + i, y + j) for i in (0, 1) for j in (0, 1)}
+                if bed <= left:
+                    left -= bed
+                    self.put(f"gardens.0{self.rng.randint(1, 6)}", (x, y))
         else:
-            self.fill(band, style, inside=band)
+            self.fill(band, (style,) if isinstance(style, str) else style, inside=band)
 
 
 def paint(b, scene: Scene) -> int:
@@ -501,10 +635,10 @@ def paint(b, scene: Scene) -> int:
     p = _Painter(b, scene)
     p.middle()
     p.line()
-    if scene.ring == "street":             # the town wall, wider behind the houses
-        p.wall("regular", *(v - 8 for v in p.low), *(v + 4 for v in p.top))
+    if scene.wall:                         # round the whole town, wider behind the houses
+        p.wall(scene.wall, *(v - 10 for v in p.low), *(v + 7 for v in p.top))
     made = p.buildings()
-    if scene.ring == "fence":
+    if scene.barrier == "fence":
         p.crops()
     p.scenery()
     return made
@@ -517,13 +651,14 @@ def tidy(b) -> None:
                         or all(scenery_suits(p.model, w.terrain[0][c][0], w.dark[0]) for c in p.cells)]
 
 
-def _spread(w: World, blocked: set, start) -> set:
+def _spread(w: World, blocked: set, start, sea: bool) -> set:
     seen, todo = {start}, [start]
     while todo:
         x, y = todo.pop()
         for dx, dy in NEIGHBOURS:
             n = (x + dx, y + dy)
-            if n not in seen and w.is_open(0, n) and n not in blocked:
+            if n not in seen and n not in blocked and n in w.cell_set and (
+                    w.is_water(0, n) if sea else w.is_open(0, n)):
                 seen.add(n)
                 todo.append(n)
     return seen
@@ -533,14 +668,17 @@ def fault(b) -> str:
     """What is wrong with the arena as built, or nothing."""
     w, blocked = b.world, b.occ.blocked[0]
     a, z = [(x, y) for x, y, _ in b.starts][:2]
-    one, two = _spread(w, blocked, a), _spread(w, blocked, z)
+    sea = b.scene.sea
+    one, two = _spread(w, blocked, a, sea), _spread(w, blocked, z, sea)
     if one & two:
         return "the barrier of the arena has a gap"
-    after = _spread(w, blocked - w.border[0], a)
+    after = _spread(w, blocked - w.border[0], a, sea)
     near = {n for c in after for n in (c, *w.neighbours8(c))}
     for p in b.occ.objects:
         if p.type not in ("decorative", "nothing", "__army__") and not near.isdisjoint(p.cells):
             return f"{p.model} can be reached from the arena"
+    if sea and any(w.is_open(0, c) and c not in blocked for c in near):
+        return "a ship can land"
     outside = 2 if b.scene.ring == "hedge" else 1
     if any(w.scene_far[c] >= outside for c in after):
         return "the arena is not closed"

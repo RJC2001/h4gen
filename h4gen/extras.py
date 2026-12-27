@@ -21,7 +21,7 @@ from .altars import NEAR, PERKS
 from .config import HUT_SERVICES
 from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, SWIMMERS, boat_for,
                    load_creature_costs, load_creature_stats)
-from .experience import TOP_LEVEL
+from .experience import TOP_LEVEL, TOTALS
 from .h4map import p16, pi32, ps16
 from .objects import (
     GOODS_VALUE, HERO_REWARDS, MISSION_HUTS, STEADY_HIRES, hut_hires, pick_outsiders,
@@ -142,7 +142,9 @@ def gate_tasks(b, tent_zone, *, guard: bool) -> list[str]:
     """The allowed tasks: a guard is paid and leaves, a gate stays and only
     looks at what one has."""
     never = {"wealth", "stores"} if guard else {"toll", "goods"}
-    return [k for k in b.rc.gate_tasks if k not in never and (k != "hunt" or tent_zone is not None)]
+    kinds = [k for k in b.rc.gate_tasks if k not in never and (k != "hunt" or tent_zone is not None)]
+    # Heroes who start this high would find the gate open, or never open it.
+    return [k for k in kinds if k != "level" or b.rc.hero_level + 2 <= TOP_LEVEL] or kinds
 
 
 def quest_task(b, tent_zone, *, guard: bool, tier: int = 2):
@@ -172,7 +174,7 @@ def quest_task(b, tent_zone, *, guard: bool, tier: int = 2):
         t = names.quest_barrier_texts(lang, "goods", amount, what)
         return t[:4], has_material(what, amount), t[4], [take_material(what, amount)]
     # What the map can teach is known only once all monsters stand: see experience.fit_levels.
-    level = min(TOP_LEVEL, max(rng.randint(4, 6 + 2 * tier), b.rc.hero_level + 2))
+    level = max(rng.randint(4, 6 + 2 * tier), min(b.rc.hero_level + 2, len(TOTALS)))
     b.level_tasks.append((level, lambda n: [ps16(x) for x in names.quest_barrier_texts(lang, "level", n)[1:3]]))
     t = names.quest_barrier_texts(lang, "level", level)
     return t[:4], has_level(level), t[4], []
@@ -637,7 +639,9 @@ def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
         what = names.cost_text(lang, {material: amount})
         value = amount * GOODS_VALUE[material]
     else:
-        level = min(TOP_LEVEL, max(rng.randint(10, 16), b.rc.hero_level + 4))
+        if b.rc.hero_level + 4 > TOP_LEVEL:
+            return None                # the next levels take longer than the game lasts
+        level = max(rng.randint(10, 16), b.rc.hero_level + 4)
         condition, what, value = has_level(level), str(level), 1000 * level
     prize = _task_prize(b, mission_hut_kind(tmpl.model), value, bar=bar)
     if prize is None:
@@ -1302,6 +1306,9 @@ def grounds_of(b, model: str, level: int = 0) -> list[tuple[str, int]]:
     return [(k, n) for k, n in aff.items() if scenery_suits(model, int(k.split(".")[0]), level)]
 
 
+GREEN = ("flowers", "shrubs.", "moss", "mushrooms")
+
+
 def ground_cover(b, density: float) -> None:
     """Flowers, grass, mushrooms, reeds and fields: scenery to walk through."""
     if density <= 0:
@@ -1315,6 +1322,8 @@ def ground_cover(b, density: float) -> None:
         if shape.blocked or not aff or is_water_model(t) or model.startswith(("farms.", "walls.", "animals.", HEDGE)):
             continue
         for key, share, n in _best_ground(aff):
+            if key.startswith("4.") and model.startswith(GREEN):
+                continue               # nothing green grows on lava
             if suits(model, int(key.split(".")[0])):
                 pools.setdefault(key, []).append((t, shape, share * min(30, n) ** 0.5))
     families: dict[tuple, list] = {}
@@ -1813,7 +1822,7 @@ ANIMALS = (
     (("reindeer_1", "reindeer_2"), (1, 5), (2, 4), 2),
     (("song bird 01", "song bird 02", "song bird 03", "songbird 04"), (1, 3, 7), (1, 2), 2),
     (("crow 01",), (2, 4, 6, 7), (1, 3), 2),
-    (("frog 01", "frog 02", "frog 03"), (3,), (1, 3), 2),
+    (("frog 01", "frog 02", "frog 03"), (3,), (2, 4), 5),
     (("crocodile", "crocodile2"), (3,), (1, 2), 1),
 )
 # In water: names, grounds of the nearest shore, together, share, open sea only.
@@ -1821,7 +1830,7 @@ SWIMMING = (
     (("fish01", "fish02"), (1, 2, 3, 4, 5, 6, 7), (3, 6), 5, False),
     (("salmon_01", "salmon_02", "salmon_03"), (1, 5, 7), (2, 5), 3, False),
     (("duck", "duck02"), (1, 3, 7), (2, 4), 2, False),
-    (("frog 01", "frog 02", "frog 03"), (3,), (1, 3), 2, False),
+    (("frog 01", "frog 02", "frog 03"), (1, 3), (2, 4), 5, False),
     (("crocodile",), (3, 6), (1, 2), 2, False),
     (("shark",), (1, 2, 3, 4, 6, 7), (1, 2), 2, True),
     (("whale",), (1, 2, 3, 4, 5, 6, 7), (1, 1), 1, True),

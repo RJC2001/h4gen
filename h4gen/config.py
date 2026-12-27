@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
 from .arena import ARENA_TERRAINS, EXTRA_OPTIONS, resolve_extras
-from .scenes import ARENA_SCENES, ISLAND
+from .scenes import ARENA_SCENES, ISLAND, LAND_SCENES, SEA_SCENES
 from .layout import storage_to_visual
 from .skills import ORDER as SKILL_ORDER, fits, points
 
@@ -25,12 +25,10 @@ SIZES = {
     "extra_large": 304,
 }
 # Smaller than any map of the editor, but the game plays it well: the whole
-# arena fits on the screen.  The sea arena is a bay among rocks and
-# smaller still, so that no ship can flee.
+# arena fits on the screen.
 ARENA_SIZE = 38
-# Room for the scenery behind the closed field of the other land arenas.
+# Room for the scenery behind the closed field of the other arenas.
 ARENA_SCENE_SIZE = 50
-ARENA_SEA_SIZE = 24
 SIZE_LABELS = {
     "small": ("Small", "Mała"),
     "medium": ("Medium", "Średnia"),
@@ -81,7 +79,8 @@ WATER_LABELS = {
     "normal": ("Normal", "Normalna"),
     "islands": ("Islands", "Wyspy"),
 }
-MAX_HERO_LEVEL = 20
+# The game's own limit: a hero given a higher one stands there at level 70.
+MAX_HERO_LEVEL = 70
 GENERATOR_MODES = ("balanced", "fun", "random")
 MODE_LABELS = {
     "random": ("Random", "Losowe"),
@@ -230,7 +229,7 @@ class GenerationConfig:
     # Arena: land or water duel, and the two free army slots (the same for
     # both players): "hero", a creature level "1".."4", or "random".
     arena_terrain: str = "random"
-    arena_scene: str = "random"     # landscape of a land arena, one of ARENA_SCENES
+    arena_scene: str = "random"     # landscape, one of ARENA_SCENES
     arena_extra: list = field(default_factory=lambda: ["random", "random"])
 
     # map shape
@@ -259,7 +258,7 @@ class GenerationConfig:
 
     # content
     town_count: Any = 1                 # towns per player (int or "random")
-    hero_level: Any = 1                 # 1-20 or "random" (1-6), the same for all
+    hero_level: Any = 1                 # 1-70 or "random" (1-6), the same for all
     generator_mode: str = "balanced"    # balanced / fun / random
     quest_gates: Any = "yes"            # gates, garrisons and dream teachers: yes / no / random
     passage_kinds: list = field(default_factory=lambda: list(PASSAGE_KINDS))
@@ -353,6 +352,9 @@ class GenerationConfig:
             errors.append(f"unknown arena terrain: {self.arena_terrain!r}")
         if self.arena_scene not in ARENA_SCENES:
             errors.append(f"unknown arena landscape: {self.arena_scene!r}")
+        elif self.arena_scene != "random" and self.arena_terrain in ("land", "water") and \
+                (self.arena_scene in SEA_SCENES) != (self.arena_terrain == "water"):
+            errors.append(f"the {self.arena_scene} arena is not a {self.arena_terrain} one")
         extras = list(self.arena_extra or [])
         if len(extras) > 2 or any(str(e) not in (*EXTRA_OPTIONS, "random") for e in extras):
             errors.append(f"invalid arena extra slots: {extras!r}")
@@ -486,7 +488,7 @@ class ResolvedConfig:
     decoration: str
     arena: bool
     arena_water: bool
-    arena_scene: str                # "" for a sea arena
+    arena_scene: str                # "" when there is no arena
     arena_extra: list[str]
     player_specs: list[dict]
     teams: list[int]
@@ -551,17 +553,16 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     arena_extra: list[str] = []
     if arena_mode:
         terrain = cfg.arena_terrain
+        arena_scene = cfg.arena_scene
         if terrain == "random":
             terrain = "water" if rng.random() < 0.35 else "land"
+            if arena_scene != "random":
+                terrain = "water" if arena_scene in SEA_SCENES else "land"
         arena_water = terrain == "water"
         arena_extra = resolve_extras(cfg.arena_extra, rng)
-        size = ARENA_SEA_SIZE if arena_water else ARENA_SIZE
-        if not arena_water:
-            arena_scene = cfg.arena_scene
-            if arena_scene == "random":
-                arena_scene = dice.choice(ARENA_SCENES[1:])
-            if arena_scene != ISLAND:
-                size = ARENA_SCENE_SIZE
+        if arena_scene == "random":
+            arena_scene = dice.choice(SEA_SCENES if arena_water else LAND_SCENES)
+        size = ARENA_SIZE if arena_scene == ISLAND else ARENA_SCENE_SIZE
         levels, cave_only = 1, False
         template_forced = "corners"
         water = "none"
