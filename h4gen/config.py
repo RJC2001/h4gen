@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
 from .arena import ARENA_TERRAINS, EXTRA_OPTIONS, resolve_extras
-from .scenes import ARENA_SCENES, ISLAND, LAND_SCENES, SEA_SCENES
+from .scenes import ARENA_SCENES, LAND_SCENES, SEA_SCENES
 from .layout import storage_to_visual
 from .skills import ORDER as SKILL_ORDER, fits, points
 
@@ -24,11 +24,9 @@ SIZES = {
     "large": 228,
     "extra_large": 304,
 }
-# Smaller than any map of the editor, but the game plays it well: the whole
-# arena fits on the screen.
-ARENA_SIZE = 38
-# Room for the scenery behind the closed field of the other arenas.
-ARENA_SCENE_SIZE = 50
+# Smaller than any map of the editor, but the game plays it well: the closed
+# field and the scenery behind it.
+ARENA_SIZE = 50
 SIZE_LABELS = {
     "small": ("Small", "Mała"),
     "medium": ("Medium", "Średnia"),
@@ -562,7 +560,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         arena_extra = resolve_extras(cfg.arena_extra, rng)
         if arena_scene == "random":
             arena_scene = dice.choice(SEA_SCENES if arena_water else LAND_SCENES)
-        size = ARENA_SIZE if arena_scene == ISLAND else ARENA_SCENE_SIZE
+        size = ARENA_SIZE
         levels, cave_only = 1, False
         template_forced = "corners"
         water = "none"

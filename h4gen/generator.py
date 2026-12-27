@@ -1216,10 +1216,7 @@ def _generate(
     zones = build_surface(w, plan, rng)
     if rc.arena:
         passages = []
-        if b.scene:
-            lay_ground(w, zones, b.scene, rng)
-        else:
-            _arena_border(w)
+        lay_ground(w, zones, b.scene, rng)
     else:
         if rc.cave_only and rng.random() < CLOSED_HOMES:
             b.closed = closed_homes(w, zones, rng)
@@ -1361,7 +1358,7 @@ def _generate(
         if wrong:
             raise _Retry(wrong)
     else:
-        b.decorate(0.04 if rc.arena else density)
+        b.decorate(density)
         for lv in range(w.levels):
             if w.dark[lv]:
                 _unplug(b, lv)
@@ -1369,9 +1366,9 @@ def _generate(
     if not rc.arena:
         if not rc.cave_only:
             extras.animals(b, density)
-    elif rc.arena_water:
+    elif rc.arena_water or b.scene.ring == "sea":
         extras.animals(b, 0.05)       # none of the swimmers bars the way
-    if not (b.scene and b.scene.wall):    # nothing grows on the pavement of a town
+    if not (b.scene and (b.scene.wall or b.scene.road)):    # nothing grows on the pavement of a town
         extras.ground_cover(b, 0.04 if rc.arena else density)
     if b.scene:
         tidy(b)
@@ -2638,19 +2635,6 @@ def _obelisks(b: Builder, zones) -> None:
         raw = struct.pack("<iii", c[0], c[1], 0) + marker.raw[12:]
         b.occ.put_raw(raw, "obelisk_marker", marker.model, c[0], c[1], 0,
                       blocking=False, keep=True)
-
-
-def _arena_border(w: World) -> None:
-    """Arena: a single wall between the two home zones."""
-    zo = w.zone_of[0]
-
-    for c in w.cells:
-        a = zo.get(c)
-        for dx, dy in ((1, 0), (0, 1), (1, 1)):
-            n = (c[0] + dx, c[1] + dy)
-            if n in w.cell_set and zo.get(n) != a and w.is_open(0, c):
-                w.border[0].add(c)
-                w.border[0].add(n)
 
 
 def _arena_barrier(b: Builder, language: str, first: int, second: int) -> None:

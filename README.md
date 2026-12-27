@@ -192,7 +192,7 @@ informacji*, a potem *Uruchom mimo to*.
   they may hold and give can be chosen, or the huts switched off. A window in
   the app shows, for every hut you click, its fights and hirelings with pictures read from the
   installed game; the arena armies are picked by the same icons.
-- Arena: a duel in a small closed field, on land or on boats, in one of 31
+- Arena: a duel in a small closed field, on land or on boats, in one of 48
   landscapes, such as farmland behind a fence, a town square, a cave, a volcano,
   a harbour or a lake of water lilies (`--arena-scene`). A barrier keeps the heroes apart until the
   second player begins the first day.

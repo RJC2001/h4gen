@@ -17,7 +17,7 @@ from __future__ import annotations
 import heapq
 import math
 import random
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 
 from . import h4map
@@ -254,9 +254,11 @@ class World:
 # ---------------------------------------------------------------------------
 # planning
 # ---------------------------------------------------------------------------
-# Radius of the land arena's island, as a share of the map: small, so the two
-# heroes meet soon after the barrier falls.
-ARENA_RADIUS = 0.15
+# Magic grounds, each good for one kind of magic or for might, and the plain
+# grounds they lie in: Magic Plains, Field of Life, Enchanted Rock, Cursed
+# Ground, Scorched Earth, Magic Garden, Field of Glory.
+MAGIC_GROUNDS = {12: (5, 1, 7, 8), 13: (1, 7), 14: (1, 7, 5, 8), 15: (7, 4, 8), 16: (4, 7, 8), 17: (1, 3),
+                 18: (2, 7)}
 
 
 @dataclass
@@ -345,8 +347,14 @@ def _set_biomes(zones: list[Zone], plan: LayoutPlan, rng: random.Random) -> list
             pick = (fits or left)[0]
             left.remove(pick)
             z.ground, z.biome = pick
-    elif len(zones) > 2 and len({z.biome for z in zones}) == 1:
-        zones[-1].biome = rng.choice([b for b in BIOME_NAMES if b != zones[-1].biome])
+    elif not plan.arena:
+        # What lies between the homes takes the grounds the map has least of,
+        # so that a map of many zones shows them all.
+        seen = Counter(z.biome for z in zones if z.kind == "player")
+        for z in zones:
+            if z.kind != "player":
+                z.biome = min(BIOME_NAMES, key=lambda b: (seen[b], rng.random()))
+                seen[z.biome] += 1
     return zones
 
 
@@ -745,6 +753,44 @@ def _smooth_terrain(world: World, level: int, passes: int = 2, min_region: int =
                 ter[p] = best
 
 
+def _magic_grounds(world: World, zones: list[Zone], rng: random.Random, anywhere: bool) -> None:
+    """A field of every magic ground, away from the homes so that nobody has
+    the use of one from the start.  ``anywhere``: also where no ground of the
+    map suits it; else only what goes with the grounds the player chose."""
+    ter, zo = world.terrain[0], world.zone_of[0]
+    homes = [z.center for z in zones if z.kind == "player"]
+    far = 0.16 if world.size <= 76 else 0.13
+    wild = [c for c in world.cells if ter[c][0] != 0 and not world.rock[0].get(c) and c not in world.rim
+            and zones[zo[c]].kind == "neutral"
+            and all(math.dist(world.visual[c], h) > far for h in homes)]
+    here = Counter(ter[c][0] for c in wild)
+    made: list = []
+    for ground, hosts in sorted(MAGIC_GROUNDS.items(), key=lambda _: rng.random()):
+        if here[ground] >= 12:
+            continue
+        lie = [c for c in wild if ter[c][0] in hosts] or (
+            [c for c in wild if ter[c][0] not in MAGIC_GROUNDS] if anywhere else [])
+        best: set = set()
+        for n, c in enumerate(rng.sample(lie, min(120, len(lie)))):
+            if n >= 40 and len(best) >= 9:
+                break
+            if any(math.dist(c, m) < (9 if n < 60 else 6) for m in made):
+                continue
+            reach, waves = rng.uniform(2.3, 3.6), rng.uniform(0, 6.3)
+            spot = {q for dx in range(-5, 6) for dy in range(-5, 6)
+                    if (q := (c[0] + dx, c[1] + dy)) in world.cell_set and ter[q][0] not in (0, *MAGIC_GROUNDS)
+                    and math.hypot(dx, dy) <= reach * (1 + 0.22 * math.sin(3 * math.atan2(dy, dx) + waves))
+                    and zones[zo[q]].kind == "neutral"}
+            if len(spot) > len(best):
+                best, centre = spot, c
+            if len(best) >= 24:
+                break
+        if len(best) >= 9:
+            made.append(centre)
+            for q in best:
+                ter[q] = (ground, 0)
+
+
 def _beaches(world: World, rng: random.Random) -> None:
     """Sand beaches on part of the coast, as on the hand-made maps."""
     ter = world.terrain[0]
@@ -831,15 +877,6 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
     owner = _warped_owner(world, zones, 0, rng, warp)
     world.zone_of[0] = owner
     _apply_water(world, plan, zones, rng)
-    if plan.arena:
-        # The arena is a compact island in a lake: nothing to explore, the
-        # two heroes only have each other.  Other landscapes: ``scenes``.
-        shore = Noise(rng, scale=6.0, octaves=2)
-        for c in world.cells:
-            u, v = world.visual[c]
-            r = math.hypot(u - 0.5, v - 0.5) + (shore(u * plan.size, v * plan.size) - 0.5) * 0.06
-            if r > ARENA_RADIUS:
-                world.terrain[0][c] = WATER
     min_lake = 12 if plan.water != "islands" else 30
     _clean_water(world, 0, min_lake=min_lake, min_island=25,
                  keep_islands=plan.water == "islands")
@@ -857,6 +894,8 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
     if not plan.biomes and not plan.cave_only:
         _beaches(world, rng)
     _smooth_terrain(world, 0)
+    if not plan.arena:
+        _magic_grounds(world, zones, rng, anywhere=not plan.biomes)
     if not plan.arena and not plan.cave_only:
         world.cliffs = _cliffs(world, rng)
     _deep_water(world)

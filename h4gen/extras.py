@@ -1315,14 +1315,19 @@ def ground_cover(b, density: float) -> None:
         return
     w, occ, rng = b.world, b.occ, b.rng
     pools: dict[str, list] = {}
+    # Somebody rakes a garden: no old wood or bones lie about.
+    swept = ("logs", "stumps", "skeletons") if b.scene and (
+        b.scene.ring == "hedge" or b.scene.barrier == "beds") else ()
     for t in b.cat.of_type("decorative", "nothing"):
         model = t.model.lower()
         shape = b.k.shape(model)
         aff = affinity_of(b, model)
+        if swept and model.startswith(swept):
+            continue
         if shape.blocked or not aff or is_water_model(t) or model.startswith(("farms.", "walls.", "animals.", HEDGE)):
             continue
         for key, share, n in _best_ground(aff):
-            if key.startswith("4.") and model.startswith(GREEN):
+            if key.startswith(("4.", "15.", "16.")) and model.startswith(GREEN):
                 continue               # nothing green grows on lava
             if suits(model, int(key.split(".")[0])):
                 pools.setdefault(key, []).append((t, shape, share * min(30, n) ** 0.5))
@@ -1890,7 +1895,7 @@ def animals(b, density: float) -> int:
     land = [c for c in w.cells if w.is_open(0, c) and c not in occ.used[0]]
     sea = [c for c in w.cells if w.is_water(0, c) and c not in occ.used[0]]
     scale = min(2.0, density / 0.05)
-    bay, seen = b.rc.arena_water, Counter()
+    bay, seen = b.rc.arena, Counter()
     for _ in range(round(len(land) / 500 * scale) if not bay else 0):
         c = rng.choice(land)
         fit = [a for a in ANIMALS if w.terrain[0][c][0] in a[1]]
@@ -1899,7 +1904,7 @@ def animals(b, density: float) -> int:
             made += group(c, names, ground, many, False)
     if bay:
         sea = [c for c in sea if c not in occ.blocked[0] and c not in occ.decor[0]]
-    for _ in range(2 if bay else round(len(sea) / 130 * scale)):
+    for _ in range((2 if b.scene.sea else 5) if bay else round(len(sea) / 130 * scale)):
         c = rng.choice(sea)
         near, close = shore(c), shore(c, 2)
         fit = [a for a in SWIMMING

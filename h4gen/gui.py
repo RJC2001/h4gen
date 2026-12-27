@@ -24,7 +24,7 @@ from tkinter import filedialog, ttk
 
 from . import h4map, preview, skills, sounds
 from .pointers import Pointers, clicks
-from .scenes import ISLAND_ICON, LAND_SCENES, SCENES, SEA_SCENES
+from .scenes import LAND_SCENES, SCENES, SEA_SCENES
 from .arena import CLASS_PAIRS, ELEMENTALS, creature_label, creature_pool
 from .config import (
     DIFFICULTY_LABELS,
@@ -1306,7 +1306,7 @@ class App(tk.Tk):
         self.arena_scenes.master.pack(**self._scenes_pack)
         Segmented(self.arena_scenes, self.arena_scene, [("random", tr(self.language, "random_m"))] + [
             (key, tr(self.language, f"scene_{key}"),
-             self.picture("png", f"adv_object.{SCENES[key].icon if key in SCENES else ISLAND_ICON}.h4d", None, 40))
+             self.picture("png", f"adv_object.{SCENES[key].icon}.h4d", None, 40))
             for key in keys], wrap=10, small=True, face=40, rows=True).pack(side="left", anchor="w")
 
     def _on_arena_extra(self, n: int):
