@@ -4,6 +4,14 @@ Random map generator for **Heroes of Might and Magic IV** (`.h4c`), with a
 desktop GUI styled after the game's editor and a Windows installer that does
 not require Python.
 
+Choose the size, the number of players, water, monsters and so on, and h4gen
+draws a new map, ready to play in the game. No two maps are the same.
+
+**Po polsku:** h4gen to generator losowych map do gry **Heroes of Might and
+Magic IV**. Wybierasz rozmiar, liczbę graczy, wodę, potwory i inne ustawienia,
+a program tworzy nową mapę, w którą od razu można zagrać.
+[Instalacja](#installation) i [pierwsza mapa](#your-first-map) są opisane niżej.
+
 ![h4gen icon](assets/icon.png)
 
 ## Installation
@@ -20,6 +28,22 @@ choose *More info*, then *Run anyway*.
 i go uruchom. Python nie jest potrzebny, wystarczy zainstalowana gra. Jeśli
 Windows pokaże okno „System Windows ochronił ten komputer”, kliknij *Więcej
 informacji*, a potem *Uruchom mimo to*.
+
+## Your first map
+
+1. Start **h4gen** from the Start menu. It finds the game by itself; if it does
+   not, point it to the game's folder.
+2. Type a **Map title** and a **File name**. Everything else may stay as it is.
+3. Click **Generate map**, look at the preview, then click **Save map**.
+4. In the game choose *New Game*, then *Scenarios*, and pick your map.
+
+**Po polsku:**
+
+1. Uruchom **h4gen** z menu Start. Program sam znajdzie grę, a jeśli nie,
+   wskaż mu jej folder.
+2. Wpisz **Tytuł mapy** i **Nazwę pliku**. Reszta może zostać bez zmian.
+3. Kliknij **Generuj mapę**, obejrzyj podgląd i kliknij **Zapisz mapę**.
+4. W grze wybierz *Nowa Gra*, potem *Scenariusze* i swoją mapę z listy.
 
 ## Features
 
