@@ -699,6 +699,7 @@ def read_placed(r: R) -> dict:
     tname = None
     noff = None
     rlink = None
+    patrol = None
     if t in PLAIN:
         zero_ver(r, t)
     elif t in NAMED:
@@ -766,8 +767,7 @@ def read_placed(r: R) -> dict:
     elif t in ("random_monster", "random_random_monster"):
         v = _ver(r, 4, t)
         if v >= 3 and r.u8() != 0:
-            r.u8()
-            r.u8()
+            patrol = (r.u8(), r.u8())       # 0 keeps watch, 1 wanders; radius
         if v >= 2:
             read_owned_events(r, 3)
         if v >= 1:
@@ -819,6 +819,7 @@ def read_placed(r: R) -> dict:
     return dict(
         model=model, type=t, major=major, minor=minor, owner=owner,
         owner_off=ooff, town_name=tname, name_off=noff, random_link=rlink,
+        patrol=patrol,
     )
 
 

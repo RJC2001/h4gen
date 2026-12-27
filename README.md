@@ -138,11 +138,17 @@ informacji*, a potem *Uruchom mimo to*.
   places around home; a prison with its hero is near nobody or near everybody.
   Gems (which raise a hero's stats for good) and trees of knowledge are counted
   exactly: as many of each kind on everybody's land.
+  Piles, chests and campfires also lie about without a guard, as many in every home.
+  Artifacts are drawn by the game at every start; only relics (the game has no random
+  one) and those a mission asks for are certain ones.
   Altars, shrines and schools by a home teach skills its faction knows (those
   of its own heroes and of the neighbouring factions'; a Stronghold only the
-  four might skills); where the faction is random, so is the altar. Rarer objects (prison, tavern, abandoned mines, keymaster tents with
+  four might skills); where the faction is random, the altar, shrine, temple or conservatory is tied to the
+  player and suits whatever faction the game draws. Rarer objects (prison, tavern, abandoned mines, keymaster tents with
   border gates and guards, huts of the magi, conservatories, potions, staffs,
   tomes) are part of the pools as well.
+- Guards do what the players choose before the game: stand still or move about.
+  A few other bands guard nothing and always wander, never near a start.
 - Mission huts keep their guards inside: creatures that suit the look of the hut
   (a tiger or a black dragon in a cave) hold their enemies, rivals or opposites, never their own
   kind: vampires archangels, efreet genies, water elementals fire elementals. A creature

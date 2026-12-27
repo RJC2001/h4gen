@@ -4,7 +4,8 @@ A town knows the skills of its own heroes and of those from the neighbouring
 towns; the others it can hardly ever use.  :data:`KNOWN` lists them.  On a
 finished map :func:`suit_altars` swaps what stands near a home and teaches
 something else for the like that suits it; where the faction is only rolled in
-the game, a random altar or shrine tied to the town takes its place.
+the game, a random altar, shrine, temple or conservatory tied to the player
+takes its place.
 :func:`level_perks` then sees to it that nobody has many more such places
 around home than the others.  Far from any home everything may stand.
 """
@@ -83,6 +84,9 @@ class _Swap:
         for t in self.cat.of_type(type_):
             if major is None or t.major == major:
                 raw = with_random_link(t.raw, link)
+                if raw is None and type_ == "random_conservatory" and t.raw[-2:] == b"\0\0":
+                    # The bare record: version 1 adds the link and nothing else.
+                    raw = t.raw[:-2] + b"\1\0" + link
                 if raw is not None:
                     return t, raw
         return None
@@ -104,8 +108,8 @@ class _Swap:
 
     def shrine(self, faction: str, level: str, type_: str = "shrine"):
         pool = [t for t in self.cat.of_type(type_)
-                if t.minor in KNOWN[faction] and (type_ == "temple" or t.major == level)
-                or type_ == "temple" and t.major in KNOWN[faction]]
+                if (t.major in KNOWN[faction] if type_ in ("temple", "conservatory")
+                    else t.minor in KNOWN[faction] and t.major == level)]
         return (self.rng.choice(pool), None) if pool else None
 
     def like(self, o: dict, colour: int):
@@ -136,8 +140,14 @@ class _Swap:
                     return None
                 return self.linked("random_shrine", o["major"], colour)
             return None if o["minor"] in KNOWN[faction] else self.shrine(faction, o["major"])
-        if kind == "temple" and faction not in (None, "might"):
-            return None if o["major"] in KNOWN[faction] else self.shrine(faction, "", "temple")
+        if kind in ("temple", "random_temple", "conservatory", "random_conservatory"):
+            plain = kind.removeprefix("random_")
+            if faction is None:
+                linked = (o["random_link"] or ("none",)) != ("none",)
+                return None if linked else self.linked("random_" + plain, None, colour)
+            if faction == "might" or kind == plain and o["major"] in KNOWN[faction]:
+                return None            # no temple or conservatory is a barbarian's own
+            return self.shrine(faction, "", plain)
         if kind == "school":
             if faction == "might" and o["major"] in MAGIC_SCHOOLS:
                 if o["major"] == "library":
@@ -169,7 +179,8 @@ def suit_altars(path: str, catalog, knowledge) -> int:
     swap, changed = _Swap(field, catalog, random.Random(field.m["seed"])), 0
     near = []
     for o in field.objs:
-        if o["type"] in ("teacher", "random_teacher", "shrine", "random_shrine", "temple", "school"):
+        if o["type"] in ("teacher", "random_teacher", "shrine", "random_shrine", "temple",
+                         "random_temple", "conservatory", "random_conservatory", "school"):
             steps, colour = _nearest(field, o)
             if steps <= NEAR and colour in swap.homes:
                 near.append((steps, o["x"], o["y"], colour, o))

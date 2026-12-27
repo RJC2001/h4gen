@@ -17,6 +17,7 @@ from collections import Counter
 from . import h4map, names
 from .arena import creature_label
 from .biomes import climate, scenery_suits, suits
+from .altars import NEAR, PERKS
 from .config import HUT_SERVICES
 from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, SWIMMERS, boat_for,
                    load_creature_costs, load_creature_stats)
@@ -1675,6 +1676,73 @@ def more(b, zones, step: int = 8) -> int:
             far -= {(x + i, y + j) for i in range(1 - step, step) for j in range(1 - step, step)}
             far.discard(c)
     return made
+
+
+# What lies about unguarded in the original maps, with their shares, and the
+# small places a hero passes by.
+LITTER = (("pile", 28), ("treasure", 16), ("campfire", 6), ("random_potion", 2))
+WAYSIDE = ("movement_booster", "fountain", "mana_recharger", "corpse", "medicine_wagon",
+           "pathfinder", "windmill", "weekly_material_generator")
+LITTER_ROOM = 120       # tiles of a zone for each find
+WAYSIDE_ROOM = 600      # and for each place
+
+
+def litter(b, zones, caves) -> int:
+    """Finds without a guard all over the map, as many in every home."""
+    homes = [len(b.zone_cells(z)) for z in zones if z.kind == "player" and z.cells]
+    kinds, shares = zip(*LITTER)
+    made = 0
+    for z in [*zones, *caves]:
+        if not z.cells or z.kind == "water":
+            continue
+        home = z.kind == "player"
+        room = min(homes) if home else len(b.zone_cells(z))
+        todo = [b.rng.choices(kinds, shares)[0] for _ in range(room // LITTER_ROOM)]
+        if home:                 # nobody starts among more chests than the others
+            todo = [LITTER[0][0] if i % 4 else "treasure" for i in range(len(todo))]
+        else:
+            todo += ["wayside"] * round(room / WAYSIDE_ROOM)
+        for what in todo:
+            types = (("material_pile", "random_material_pile") if what == "pile"
+                     else WAYSIDE if what == "wayside" else (what,))
+            p = b.place(b.pick(types, zone=z), z)
+            if p and p.type in PERKS and any(
+                    lv == p.level and b.world.tile_distance((x, y), (p.x, p.y)) <= NEAR
+                    for x, y, lv in b.starts):
+                b.remove(p)            # what counts around a home is shared out evenly
+                p = None
+            made += p is not None
+    return made
+
+
+ROAMER_ROOM = 2500      # tiles of the map for each band of roaming monsters
+ROAMERS_APART = 16
+
+
+def roamers(b, zones) -> int:
+    """Monsters that guard nothing and wander about, far enough from every
+    start never to come near it."""
+    w, occ, rng = b.world, b.occ, b.rng
+    spots = [(c, z) for z in zones if z.cells and z.kind not in ("player", "water")
+             for c in b.zone_cells(z)]
+    rng.shuffle(spots)
+    wanted, made = min(12, max(1, round(len(w.cells) * w.levels / ROAMER_ROOM))), []
+    for c, z in spots:
+        if len(made) >= wanted:
+            break
+        lv = z.level
+        if (c in occ.used[lv] or c in occ.blocked[lv] or not w.is_open(lv, c) or c in w.rim
+                or b.near_guard(c, lv, 5)
+                or any(l == lv and w.tile_distance(c, (x, y)) < ROAMERS_APART for x, y, l in made)):
+            continue
+        # The safe area round a start and a step more stays out of their reach.
+        far = min((w.tile_distance(c, (x, y)) for x, y, l in b.starts if l == lv), default=99)
+        reach = min(rng.randint(6, 12), int(far) - 11)
+        if reach < 5:
+            continue
+        if b.roamer((*c, lv), max(1, min(3, z.richness)), reach):
+            made.append((*c, lv))
+    return len(made)
 
 
 # What columns stand beside in the original maps.

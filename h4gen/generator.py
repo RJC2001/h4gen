@@ -58,6 +58,7 @@ from .objects import (
     make_town,
     starting_army,
     player_link,
+    with_patrol,
     with_random_link,
 )
 from .placement import (Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours,
@@ -350,12 +351,9 @@ class Builder:
         return self.rng.choice(pool) if pool else None
 
     def artifact(self, grade: str) -> Template | None:
-        if self.rng.random() < 0.4:
-            # A certain artifact of the grade instead of a random one.
-            pool = [t for t in self.cat.of_type("artifact")
-                    if (t.artifact_level or "").lower() == grade]
-            if pool:
-                return self.rng.choice(pool)
+        """Something the game draws at every start.  Only relics are certain
+        ones: the game has no random relic, and all artifacts of the
+        expansions are relics."""
         special = {"item": ("random_potion", 0.5), "major": ("random_staff", 0.25),
                    "relic": ("random_tome", 0.25)}.get(grade)
         if special and self.rng.random() < special[1]:
@@ -365,7 +363,7 @@ class Builder:
         pool = [t for t in self.cat.of_type("random_artifact") if (t.major or "") == grade]
         if not pool and grade == "relic":
             pool = [t for t in self.cat.of_type("artifact")
-                    if (t.artifact_level or "").lower() == "relic"]
+                    if (t.artifact_level or "").lower() == "relic" and t.major != "grail"]
         if not pool:
             pool = [t for t in self.cat.of_type("random_artifact") if (t.major or "") == "major"]
         return self.rng.choice(pool) if pool else None
@@ -551,6 +549,24 @@ class Builder:
         self.guard_exp.append((x, y, lv, 4 * GUARD_SPREAD[0] * gives))
         if obj is not None:
             obj.guarded = True
+        return True
+
+    def roamer(self, cell: tuple, level: int, reach: int) -> bool:
+        """Monsters that guard nothing and wander up to ``reach`` tiles around
+        ``cell``, whatever the players choose for the guards."""
+        x, y, lv = cell
+        lvl = self.guard_level(level)
+        tmpl = self.guards.get(lvl)
+        if tmpl is None:
+            return False
+        force = GUARD_FORCE[max(1, min(4, level))] * self.rc.monster_strength
+        lo, hi = (0, 0) if self.rc.game_counts else (max(1, round(force * part)) for part in GUARD_SPREAD)
+        raw = with_patrol(random_monster_raw(tmpl, count=(lo, hi)), reach)
+        if raw is None:
+            return False
+        self.occ.put_raw(struct.pack("<iii", x, y, lv) + raw[12:], "random_monster", tmpl.model,
+                         x, y, lv, blocking=False, keep=True)
+        self.guard_spots.append(cell)
         return True
 
     def remove(self, p: Placed) -> None:
@@ -1308,6 +1324,8 @@ def _generate(
             extras.finds(b, zones)
         if rc.water in ("normal", "islands") and rc.water_percent > 0:
             extras.fill_sea(b, zones)
+        extras.litter(b, zones, caves)
+        extras.roamers(b, [*zones, *caves])
 
         fit_levels(b)
 

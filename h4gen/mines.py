@@ -21,7 +21,7 @@ from .biomes import suits
 from .doors import BUILT, LEAK, SCENERY, _near, _write, door_sides, has_door
 from .guards import _splits
 from .objects import patch_position
-from .passages import N8, PICKUPS, _is_army, _is_bridge, _Shapes, _distances, _terrain, is_field
+from .passages import N8, PICKUPS, _is_army, _is_bridge, _Shapes, _distances, _terrain, is_field, roams
 from .reach import OPENED, TOWNS
 from .startsafety import MONSTER_TYPES, SAFE_STEPS
 from .world import RIM
@@ -94,6 +94,8 @@ class _Field:
                 self.busy[lv].add((x, y))
                 if b"H4Gen" in o["raw"]:
                     continue               # the prey of a mission stays where it is
+                if roams(o):
+                    continue
                 if self.monster(o):
                     self.guards[(lv, x, y)] = o
                 else:

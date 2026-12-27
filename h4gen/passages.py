@@ -74,6 +74,11 @@ ROUTE_LIMIT = 60        # longest walk followed when checking them
 BLOCKING_DETOUR = 4     # extra steps round an object that count as blocking
 
 
+def roams(o: dict) -> bool:
+    """Monsters told to wander: they guard nothing."""
+    return (o.get("patrol") or (0,))[0] == 1
+
+
 def _is_army(o: dict) -> bool:
     return bool(o.get("is_army")) or o["type"] in MONSTERS
 

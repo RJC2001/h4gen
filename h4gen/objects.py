@@ -234,6 +234,25 @@ def with_random_link(raw: bytes, link: bytes) -> bytes | None:
     return raw[:at["pos"]] + link
 
 
+def with_patrol(raw: bytes, reach: int) -> bytes | None:
+    """A random monster told to wander up to ``reach`` tiles from its place.
+
+    The record has a switch and, when it is on, the kind of patrol (0 keeps
+    watch, 1 wanders) and its radius.  Without them the monsters do what the
+    players choose before the game: stand still or move about.
+    """
+    r = h4map.R(raw)
+    r.pos = 13
+    r.s16()
+    r.u16()
+    for _ in range(3):
+        r.u16()
+        r.s16()
+    if r.u16() < 3 or raw[r.pos] != 0:
+        return None
+    return raw[:r.pos] + p8(1) + p8(1) + p8(reach) + raw[r.pos + 1:]
+
+
 def start_buildings(raw: bytes, stronghold: bool) -> bytes:
     """The town of a player starts like the towns of all others.
 

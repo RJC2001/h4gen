@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from . import h4map
 from .doors import SCENERY, _near, _solid, _write, door_sides, has_door
-from .passages import MONSTERS, _distances, _is_army, _Shapes, _terrain
+from .passages import MONSTERS, _distances, _is_army, _Shapes, _terrain, roams
 
 CLOSE = 3           # guards at most this many steps apart share their work
 WATCH = 2           # what a guard stands by
@@ -50,7 +50,8 @@ def thin_guards(path: str, knowledge) -> int:
     walk = _terrain(m, sh)[0]
     solid = _solid(m, sh)
     ground = [{c for c in w if not s.get(c)} for w, s in zip(walk, solid)]
-    armies = [i for i, o in enumerate(objs) if _is_army(o) and o.get("owner") in (None, 6)]
+    armies = [i for i, o in enumerate(objs) if _is_army(o) and o.get("owner") in (None, 6)
+              and not roams(o)]
     prizes: list = []
     for o in objs:
         if (o["type"] in SCENERY or _is_army(o)
