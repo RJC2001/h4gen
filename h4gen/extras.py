@@ -1763,21 +1763,30 @@ def roamers(b, zones) -> int:
     return len(made)
 
 
-# What columns stand beside in the original maps.
-FLANKED = ("creature_bank", "shrine", "school", "temple", "academy", "conservatory", "sanctuary",
-           "arena", "coliseum", "teacher", "sphinx", "fountain", "garrison", "border_gate",
-           "creature_dwelling", "random_creature_dwelling", "abandoned_mine", "mana_recharger")
+# What columns stand beside: buildings with a straight front and one way in, most
+# of them so in the original maps.  Never a random one, as what comes up may be
+# round or open on the other side.
+FLANKED = {
+    "creature bank.temple", "creature bank.labyrinth", "creature bank.crypt",
+    "creature bank.pyramid", "creature bank.graveyard", "creature bank.lair",
+    "skill enhancer.magic university", "skill enhancer.library", "skill enhancer.war college",
+    "skill enhancer.school of war", "skill enhancer.veteran's_guild", "miscellaneous.sanctuary",
+    "power ups.sphinx", "creature generators.barracks", "creature generators.monestary",
+    "creature generators.temple of the damned", "creature generators.knight's chapter",
+}
 
 
-def front_pairs(x: int, y: int, width: int, height: int) -> list[tuple]:
-    """Where two columns frame a building: level with its front or just
-    before it, one on either side.  Large ones are too wide for a pair."""
-    out = []
-    if height <= 4:
-        out += [((x + a, y - 1), (x + a, y + height)) for a in (width - 1, width)]
-    if width <= 4:
-        out += [((x - 1, y + a), (x + width, y + a)) for a in (height - 1, height)]
-    return out
+def front_pairs(x: int, y: int, s) -> list[tuple]:
+    """Where two columns frame a building of shape ``s``: level with its front
+    or just before it, one on either side.  None where the way in is not on one
+    known side, as with round buildings, nor for those too wide for a pair."""
+    if s.side_a == s.side_b:
+        return []
+    if s.side_b:
+        return [((x + a, y - 1), (x + a, y + s.height))
+                for a in (s.width - 1, s.width)] if s.height <= 4 else []
+    return [((x - 1, y + a), (x + s.width, y + a))
+            for a in (s.height - 1, s.height)] if s.width <= 4 else []
 
 
 def columns(b) -> int:
@@ -1788,7 +1797,7 @@ def columns(b) -> int:
              if t.model.lower().startswith("columns.")}
     if len(kinds) < 4:
         return 0
-    spots = [p for p in occ.objects if p.access and p.type in FLANKED]
+    spots = [p for p in occ.objects if p.access and p.model.lower() in FLANKED]
     rng.shuffle(spots)
     wanted = int(len(w.cells) / 8000 + rng.random())      # a rare sight
     made, done, used = 0, [], Counter()
@@ -1805,7 +1814,7 @@ def columns(b) -> int:
             break
         if any(l == lv and w.tile_distance((x, y), c) < 25 for *c, l in done):
             continue
-        pairs = front_pairs(x, y, s.width, s.height)
+        pairs = front_pairs(x, y, s)
         rng.shuffle(pairs)
         pair = next((q for q in pairs if all(free(lv, c) for c in q)), None)
         if pair is None:

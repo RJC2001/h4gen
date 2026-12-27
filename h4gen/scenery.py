@@ -77,9 +77,9 @@ class _Site:
                 self.armies.add((lv, o["x"], o["y"]))
             s = self.sh.get(o)
             # Never a chest or a pile: the original maps keep columns for buildings.
-            if s and has_door(o) and o["type"] in FLANKED:
+            if s and has_door(o) and o["model"].lower() in FLANKED:
                 self.fronts.update(tuple((lv, *c) for c in pair)
-                                   for pair in front_pairs(o["x"], o["y"], s.width, s.height))
+                                   for pair in front_pairs(o["x"], o["y"], s))
             if has_door(o):
                 for side in door_sides(o, self.sh):
                     self.doors.update({(lv, *c): i for c in side})

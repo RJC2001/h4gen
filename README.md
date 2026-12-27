@@ -273,7 +273,7 @@ Heroes IV maps. Titles and descriptions are in Polish.
 
 Trees, mountains and rocks suit the ground they stand on, here and on
 generated maps (`h4gen/biomes.py`, `h4gen/scenery.py`), and columns come in
-pairs.
+pairs, only beside buildings with a straight front and a known way in.
 
 On the maps with even starts the way to the middle is guarded against every
 player, by equally strong monsters, or against nobody (`h4gen/ways.py`).
