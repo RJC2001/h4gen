@@ -46,7 +46,7 @@ ARTIFACT_PRICE = {"item": 750, "treasure": 1500, "minor": 3000, "major": 7000, "
 # 1000 hit points to 400 and is better in attack and defence: twice as much.
 # The table also sells the two sea creatures for half of what others of their
 # strength cost, as if it had never been finished.
-PRICES = {"mega dragon": {0: 16000, 4: 8}, "sea monster": {0: 4000}, "mermaid": {0: 150}}
+PRICES = {"mega dragon": {0: 16000, 4: 8}, "sea monster": {0: 4000}, "mermaid": {0: 175}}
 SEA_CREATURES = SWIMMERS
 # Spells the original maps put on scrolls and parchments.
 SCROLL_ARTIFACTS = {124, 166}
