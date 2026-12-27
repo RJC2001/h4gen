@@ -663,39 +663,45 @@ class Builder:
     def recipes(self) -> dict:
         m = 2 if self.fun else 1
         far = (SAFE_RADIUS, SAFE_RADIUS + 9)
+
+        def some(*dwellings, chance: float = 0.6) -> list:
+            """Dwellings are a chance, not a rule. Drawn once a map for a kind
+            of land, so that every player still has the same."""
+            return [d for d in dwellings if self.rng.random() < chance]
+
         home = dict(
             mines=[("sawmill", far), ("ore_pit", far), ("rare", (SAFE_RADIUS + 2, 22))],
-            dwellings=[(1, far, True), (2, (SAFE_RADIUS + 2, 22), True)],
+            dwellings=some((1, far, True), (2, (SAFE_RADIUS + 2, 22), True)),
             free_resources=3, resources=1 * m, treasures=1 * m, visitables=2 * m,
             artifacts=["item", "treasure"],
         )
         normal = dict(
             mines=[("rare", (0, 999)), ("sawmill", (0, 999))],
-            dwellings=[(self.rng.choice((1, 2)), (0, 999), False)],
+            dwellings=some((self.rng.choice((1, 2)), (0, 999), False)),
             resources=3 * m, treasures=1 * m, visitables=2 * m, banks=1,
             artifacts=["minor"],
         )
         rich = dict(
             mines=[("gold_mine", (0, 999)), ("rare", (0, 999))],
-            dwellings=[(3, (0, 999), False)],
+            dwellings=some((3, (0, 999), False)),
             resources=3 * m, treasures=2 * m, visitables=2 * m, banks=1,
             artifacts=["minor", "major"], abandoned=1,
         )
         centre = dict(
             mines=[("gold_mine", (0, 999)), ("rare", (0, 999))],
-            dwellings=[(4, (0, 999), False), (3, (0, 999), False)],
+            dwellings=some((4, (0, 999), False), (3, (0, 999), False)),
             resources=4 * m, treasures=2 * m, visitables=3 * m, banks=1,
             artifacts=["major", "relic"], events=1, abandoned=1, prisons=1,
         )
         cave = dict(
             mines=[("rare", (0, 999)), ("ore_pit", (0, 999))],
-            dwellings=[(2, (0, 999), False), (3, (0, 999), False)],
+            dwellings=some((2, (0, 999), False), (3, (0, 999), False)),
             resources=3 * m, treasures=2 * m, visitables=3 * m, banks=1,
             artifacts=["treasure", "minor"],
         )
         hall = dict(
             mines=[("gold_mine", (0, 999)), ("rare", (0, 999))],
-            dwellings=[(4, (0, 999), False), (3, (0, 999), False)],
+            dwellings=some((4, (0, 999), False), (3, (0, 999), False)),
             resources=4 * m, treasures=2 * m, visitables=3 * m, banks=1,
             artifacts=["minor", "major"], abandoned=1, prisons=1,
         )
