@@ -24,6 +24,7 @@ from tkinter import filedialog, ttk
 
 from . import h4map, preview, skills, sounds
 from .pointers import Pointers, clicks
+from .scenes import ARENA_SCENES, ISLAND_ICON, SCENES
 from .arena import CLASS_PAIRS, ELEMENTALS, creature_label, creature_pool
 from .config import (
     DIFFICULTY_LABELS,
@@ -404,7 +405,8 @@ class Segmented(ttk.Frame):
     """
 
     def __init__(self, master, variable, options, *, command=None,
-                 small: bool = False, wrap: int = 0, both: bool = False, face: int = 0):
+                 small: bool = False, wrap: int = 0, both: bool = False, face: int = 0,
+                 rows: bool = False):
         super().__init__(master)
         self.variable = variable
         self.command = command
@@ -425,7 +427,7 @@ class Segmented(ttk.Frame):
                 btn.configure(width=face + 4)    # as wide as the pictures of another row
             self._buttons[key] = btn
             cells.append(frame)
-        if all(btn.pictured for btn in self._buttons.values()):
+        if not rows and all(btn.pictured for btn in self._buttons.values()):
             wrap = 0                       # pictures are small enough for one row
         _arrange(cells, wrap, options[0][0] in ("random", "auto"))
         self.refresh()
@@ -911,6 +913,7 @@ class App(tk.Tk):
         self.map_mode = tk.StringVar(value="classic")
         # Arena: terrain, the two free army slots and each side's army.
         self.arena_terrain = tk.StringVar(value="random")
+        self.arena_scene = tk.StringVar(value="random")
         self.arena_extra = [tk.StringVar(value="random"), tk.StringVar(value="random")]
         self.arena_state = {slot: {"faction": "random", "units": {}, "hero": "random", "skills": {}}
                             for slot in (0, 1)}
@@ -1262,13 +1265,22 @@ class App(tk.Tk):
         box = Section(s, tr(self.language, "rules_section"))
         box.pack(fill="x", pady=(0, 10))
         self._difficulty_field(box)
-        self._seg_field(box, tr(self.language, "arena_terrain"), self.arena_terrain, [
+        terrain = self._seg_field(box, tr(self.language, "arena_terrain"), self.arena_terrain, [
             ("random", tr(self.language, "random_f")),
             ("land", tr(self.language, "arena_land"),
              self.picture("png", "layers.cursor.move.h4d", "1", 34)),
             ("water", tr(self.language, "arena_water"),
              self.picture("png", "layers.cursor.boat_move.h4d", "1", 34)),
-        ], wrap=3, command=self._refresh_arena_players)
+        ], wrap=3, command=self._on_arena_terrain)
+        self.arena_scenes, holder = self._row(box, tr(self.language, "arena_scene"))
+        Segmented(holder, self.arena_scene, [("random", tr(self.language, "random_m"))] + [
+            (key, tr(self.language, f"scene_{key}"),
+             self.picture("png", f"adv_object.{SCENES[key].icon if key in SCENES else ISLAND_ICON}.h4d", None, 40))
+            for key in ARENA_SCENES if key != "random"], wrap=9, small=True, face=40, rows=True).pack(
+                side="left", anchor="w")
+        self._scenes_pack = dict(fill="x", pady=3, after=terrain)
+        if self.arena_terrain.get() == "water":
+            self.arena_scenes.pack_forget()
         _, holder = self._row(box, tr(self.language, "hero_level"))
         NumberField(holder, self, self.hero_level, 1, MAX_HERO_LEVEL).pack(side="left")
 
@@ -1281,6 +1293,14 @@ class App(tk.Tk):
         self.arena_players = ttk.Frame(box)
         self.arena_players.pack(fill="x", pady=(8, 0))
         self.arena_cards = {}
+        self._refresh_arena_players()
+
+    def _on_arena_terrain(self):
+        # At sea there is no land to choose.
+        if self.arena_terrain.get() == "water":
+            self.arena_scenes.pack_forget()
+        else:
+            self.arena_scenes.pack(**self._scenes_pack)
         self._refresh_arena_players()
 
     def _on_arena_extra(self, n: int):
@@ -2083,6 +2103,7 @@ class App(tk.Tk):
                         else int(self.town_count.get())),
             map_mode=mode,
             arena_terrain=self.arena_terrain.get(),
+            arena_scene=self.arena_scene.get(),
             arena_extra=[v.get() for v in self.arena_extra],
             single_hero=self.single_hero.get() if playable else "no",
             blacksmith=self.blacksmith.get(),

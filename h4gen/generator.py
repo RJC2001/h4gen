@@ -41,6 +41,7 @@ from .ranges import vary_ranges
 from .reach import cut_off
 from .sailing import open_seas, seas
 from .scenery import settle
+from .scenes import SCENES, fault, lay_ground, paint, tidy
 from .startsafety import clear_starts
 from .starts import ARMY, even_army, level_gems, level_loot
 from .objects import (
@@ -222,11 +223,12 @@ def bomb_marker(x: int, y: int, level: int, name: str) -> bytes:
     return out
 
 
-def timed_detonation(day: int, name: str, text: str) -> bytes:
-    """A global timed event that removes every object under ``name`` markers."""
-    script = p16(2) + ps16("seq") + p16(1) + ps16("detonate") + ps16(name)
+def timed_detonation(day: int, name: str, text: str, colour: int, blow: bool = True) -> bytes:
+    """A timed event at the start of the turn of ``colour`` that removes every
+    object under ``name`` markers, or only tells about it."""
+    script = p16(2) + ps16("seq") + (p16(1) + ps16("detonate") + ps16(name) if blow else p16(0))
     return (p16(0) + script + ps16(text) + pi32(0) * 7 + ps16(name)
-            + p16(day) + p16(0) + p8(0x3F) + p8(3))
+            + p16(day) + p16(0) + p8(1 << colour) + p8(3))
 
 
 def _towns_mask(faction: str, random_town: bool) -> int:
@@ -254,6 +256,7 @@ class Builder:
                 pass
         rr = catalog.of_type("random_random_monster")
         self.any_monster = rr[0] if rr else None
+        self.scene = SCENES.get(rc.arena_scene)      # landscape of a land arena
         self.var_index = 0
         self.hut_seen: set = set()       # missions and rewards one player already has
         self.hut_holds: set = set()      # those of the hut made last
@@ -1235,7 +1238,10 @@ def _generate(
     zones = build_surface(w, plan, rng)
     if rc.arena:
         passages = []
-        _arena_border(w, rc.arena_water)
+        if b.scene:
+            lay_ground(w, zones, b.scene, rng)
+        else:
+            _arena_border(w, rc.arena_water)
     else:
         if rc.cave_only and rng.random() < CLOSED_HOMES:
             b.closed = closed_homes(w, zones, rng)
@@ -1377,23 +1383,31 @@ def _generate(
     reef = _reef(w, rng) if rc.arena_water else None
     if reef:
         w.border[0] -= reef            # the barrier only crosses the bay
-    b.decorate(0.04 if rc.arena else density, reef=reef)
-    for lv in range(w.levels):
-        if w.dark[lv]:
-            _unplug(b, lv)
-    _seal_diagonals(b, warnings)
+    if b.scene:
+        paint(b, b.scene)
+        wrong = fault(b)
+        if wrong:
+            raise _Retry(wrong)
+    else:
+        b.decorate(0.04 if rc.arena else density, reef=reef)
+        for lv in range(w.levels):
+            if w.dark[lv]:
+                _unplug(b, lv)
+        _seal_diagonals(b, warnings)
     if not rc.arena:
         if not rc.cave_only:
             extras.animals(b, density)
     elif rc.arena_water:
         extras.animals(b, 0.05)       # none of the swimmers bars the way
     extras.ground_cover(b, 0.04 if rc.arena else density)
+    if b.scene:
+        tidy(b)
     if not rc.arena:
         open_seas(b)
     if rc.arena:
         if rc.arena_water and not _heroes_apart(b):
             raise _Retry("the barrier in the water arena has a gap")
-        _arena_barrier(b, rc.language)
+        _arena_barrier(b, rc.language, *sorted(s["color"] for s in specs))
 
     step("checking")
     _verify(b, specs, warnings)
@@ -1432,11 +1446,13 @@ def _generate(
         warnings.append("Object count changed after round-trip.")
     # Last: move mines, dwellings and the like out of narrow passages.  Shrubs
     # left under a moved object are dropped, so this comes after the check.
-    clear_passages(output_path, knowledge)
-    # Nothing stands right in front of a building's door.
-    open_doors(output_path, catalog, knowledge)
-    # A range is not one mountain over and over.
-    vary_ranges(output_path, catalog, knowledge)
+    # The buildings behind an arena are out of reach anyway and stay put.
+    if not b.scene:
+        clear_passages(output_path, knowledge)
+        # Nothing stands right in front of a building's door.
+        open_doors(output_path, catalog, knowledge)
+        # A range is not one mountain over and over.
+        vary_ranges(output_path, catalog, knowledge)
     # Scenery must not wall anything off (an arena is walled in on purpose).
     if not rc.arena:
         open_pockets(output_path, knowledge)
@@ -1458,7 +1474,8 @@ def _generate(
     # And one guard is enough for things lying side by side.
     thin_guards(output_path, knowledge)
     # Trees and rocks suit their ground, and no column has lost its pair.
-    settle(output_path, catalog, knowledge)
+    if not b.scene:
+        settle(output_path, catalog, knowledge)
     if not rc.arena:
         open_tunnels(output_path, knowledge)
     if not rc.arena:
@@ -2721,8 +2738,9 @@ def _heroes_apart(b: "Builder") -> bool:
     return all((x, y) not in seen for x, y, _ in starts[1:])
 
 
-def _arena_barrier(b: Builder, language: str) -> None:
-    """Mark every wall decoration for removal on day 2."""
+def _arena_barrier(b: Builder, language: str, first: int, second: int) -> None:
+    """Mark every wall decoration for removal when the ``second`` player begins
+    day 1: by then the ``first`` one has already set up the army."""
     name = "Arena"
     w = b.world
     marks = []
@@ -2737,7 +2755,8 @@ def _arena_barrier(b: Builder, language: str) -> None:
     if marks:
         text = ("Bariera rozdzielająca bohaterów została wysadzona."
                 if language == "pl" else "The barrier between the heroes has been blown up.")
-        b.global_events.append(timed_detonation(2, name, text))
+        b.global_events += [timed_detonation(1, name, text, second),
+                            timed_detonation(2, f"{name} news", text, first, blow=False)]
 
 
 def _verify(b: Builder, specs, warnings) -> None:

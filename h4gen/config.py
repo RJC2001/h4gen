@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
 from .arena import ARENA_TERRAINS, EXTRA_OPTIONS, resolve_extras
+from .scenes import ARENA_SCENES, ISLAND
 from .layout import storage_to_visual
 from .skills import ORDER as SKILL_ORDER, fits, points
 
@@ -27,6 +28,8 @@ SIZES = {
 # arena fits on the screen.  The sea arena is a bay among rocks and
 # smaller still, so that no ship can flee.
 ARENA_SIZE = 38
+# Room for the scenery behind the closed field of the other land arenas.
+ARENA_SCENE_SIZE = 50
 ARENA_SEA_SIZE = 24
 SIZE_LABELS = {
     "small": ("Small", "Mała"),
@@ -227,6 +230,7 @@ class GenerationConfig:
     # Arena: land or water duel, and the two free army slots (the same for
     # both players): "hero", a creature level "1".."4", or "random".
     arena_terrain: str = "random"
+    arena_scene: str = "random"     # landscape of a land arena, one of ARENA_SCENES
     arena_extra: list = field(default_factory=lambda: ["random", "random"])
 
     # map shape
@@ -347,6 +351,8 @@ class GenerationConfig:
             errors.append("single-hero cannot be combined with an arena map")
         if self.arena_terrain not in ARENA_TERRAINS:
             errors.append(f"unknown arena terrain: {self.arena_terrain!r}")
+        if self.arena_scene not in ARENA_SCENES:
+            errors.append(f"unknown arena landscape: {self.arena_scene!r}")
         extras = list(self.arena_extra or [])
         if len(extras) > 2 or any(str(e) not in (*EXTRA_OPTIONS, "random") for e in extras):
             errors.append(f"invalid arena extra slots: {extras!r}")
@@ -480,6 +486,7 @@ class ResolvedConfig:
     decoration: str
     arena: bool
     arena_water: bool
+    arena_scene: str                # "" for a sea arena
     arena_extra: list[str]
     player_specs: list[dict]
     teams: list[int]
@@ -540,6 +547,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         hero_level = rng.randint(1, 6) if cfg.hero_level == "random" else int(cfg.hero_level)
 
     arena_water = False
+    arena_scene = ""
     arena_extra: list[str] = []
     if arena_mode:
         terrain = cfg.arena_terrain
@@ -548,6 +556,12 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         arena_water = terrain == "water"
         arena_extra = resolve_extras(cfg.arena_extra, rng)
         size = ARENA_SEA_SIZE if arena_water else ARENA_SIZE
+        if not arena_water:
+            arena_scene = cfg.arena_scene
+            if arena_scene == "random":
+                arena_scene = dice.choice(ARENA_SCENES[1:])
+            if arena_scene != ISLAND:
+                size = ARENA_SCENE_SIZE
         levels, cave_only = 1, False
         template_forced = "corners"
         water = "none"
@@ -762,6 +776,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         decoration=decoration,
         arena=arena_mode,
         arena_water=arena_water,
+        arena_scene=arena_scene,
         arena_extra=arena_extra,
         player_specs=player_specs,
         teams=teams,

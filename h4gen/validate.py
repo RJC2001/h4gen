@@ -152,7 +152,7 @@ def validate_map(path: str) -> list[str]:
             continue
         terrain = grid.get(o["x"], o["y"], o["level"])
         if (terrain == h4map.WATER_TERRAIN
-                and o["type"] not in {"decorative"} | set(shore_types)):
+                and o["type"] not in {"decorative", "nothing"} | set(shore_types)):
             issues.append(f"object {o['type']} on water at {o['x']},{o['y']}")
         elif terrain != h4map.WATER_TERRAIN and o["type"] in shore_types:
             # Shipyards and lighthouses need water near their footprint even if

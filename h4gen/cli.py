@@ -28,6 +28,7 @@ from .config import (
 )
 from .data import catalog_summary, find_game_dir, load_or_scan_catalog, maps_dir
 from .generator import generate
+from .scenes import ARENA_SCENES
 from .paths import app_data_dir, load_json, sanitize_filename, save_json, settings_path
 from .validate import validate_map
 
@@ -79,6 +80,8 @@ def _build_config(args) -> GenerationConfig:
             cfg.map_mode = args.map_mode
     if args.arena_terrain:
         cfg.arena_terrain = args.arena_terrain
+    if args.arena_scene:
+        cfg.arena_scene = args.arena_scene
     if args.arena_extra:
         cfg.arena_extra = list(args.arena_extra)
     if args.hero_level:
@@ -240,6 +243,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="what the surface is made of, left to chance by default: " + ", ".join(BIOME_CHOICES))
     g.add_argument("--arena-terrain", choices=["random", "land", "water"],
                    help="arena: duel on land or on boats on a lake")
+    g.add_argument("--arena-scene", choices=ARENA_SCENES, help="arena: landscape of a duel on land")
     g.add_argument("--arena-extra", nargs=2, metavar=("SLOT", "SLOT"),
                    choices=["random", "hero", "1", "2", "3", "4"],
                    help="arena: the two free army slots (a second hero or a "
