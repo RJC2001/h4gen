@@ -664,16 +664,20 @@ class Builder:
         m = 2 if self.fun else 1
         far = (SAFE_RADIUS, SAFE_RADIUS + 9)
 
-        def some(*dwellings, chance: float = 0.6) -> list:
-            """Dwellings are a chance, not a rule. Drawn once a map for a kind
-            of land, so that every player still has the same."""
-            return [d for d in dwellings if self.rng.random() < chance]
+        def some(*things, chance: float = 0.6) -> list:
+            """A chance, not a rule. Drawn once a map for a kind of land, so
+            that every player still has the same."""
+            return [t for t in things if self.rng.random() < chance]
 
+        def upto(most: int) -> int:
+            return self.rng.randint(0, most)
+
+        # Only the sawmill and the ore pit are certain by a town.
         home = dict(
-            mines=[("sawmill", far), ("ore_pit", far), ("rare", (SAFE_RADIUS + 2, 22))],
+            mines=[("sawmill", far), ("ore_pit", far), *some(("rare", (SAFE_RADIUS + 2, 22)))],
             dwellings=some((1, far, True), (2, (SAFE_RADIUS + 2, 22), True)),
-            free_resources=3, resources=1 * m, treasures=1 * m, visitables=2 * m,
-            artifacts=["item", "treasure"],
+            free_resources=upto(4), resources=upto(2 * m), treasures=upto(2 * m),
+            visitables=upto(3 * m), artifacts=some("item", "treasure"),
         )
         normal = dict(
             mines=[("rare", (0, 999)), ("sawmill", (0, 999))],

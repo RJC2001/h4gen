@@ -1705,16 +1705,20 @@ def litter(b, zones, caves) -> int:
     """Finds without a guard all over the map, as many in every home."""
     homes = [len(b.zone_cells(z)) for z in zones if z.kind == "player" and z.cells]
     kinds, shares = zip(*LITTER)
+    # Drawn once, so that nobody starts among more finds than the others; now
+    # and then there is nothing by any town.
+    most = min(homes, default=0) // LITTER_ROOM
+    at_home = b.rng.choices(kinds, shares, k=round(most * b.rng.uniform(0, 1.5)))
     made = 0
     for z in [*zones, *caves]:
         if not z.cells or z.kind == "water":
             continue
         home = z.kind == "player"
-        room = min(homes) if home else len(b.zone_cells(z))
-        todo = [b.rng.choices(kinds, shares)[0] for _ in range(room // LITTER_ROOM)]
-        if home:                 # nobody starts among more chests than the others
-            todo = [LITTER[0][0] if i % 4 else "treasure" for i in range(len(todo))]
+        if home:
+            todo = at_home
         else:
+            room = len(b.zone_cells(z))
+            todo = [b.rng.choices(kinds, shares)[0] for _ in range(room // LITTER_ROOM)]
             todo += ["wayside"] * round(room / WAYSIDE_ROOM)
         for what in todo:
             types = (("material_pile", "random_material_pile") if what == "pile"

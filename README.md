@@ -130,8 +130,10 @@ informacji*, a potem *Uruchom mimo to*.
   (now and then the editor's general "Random Monster"); the guard size follows
   the value of the object, so a relic is guarded several times more strongly
   than a minor artifact. Nothing guarded stands within 9 tiles of a player's
-  town or starting hero. Dwellings are a matter of chance, drawn once for all
-  players, so a home may have none. Those in a player's home and
+  town or starting hero. Only a sawmill, an ore pit and the starting hero with
+  an army are certain by a town; dwellings, a rare mine, loot, artifacts and
+  places to visit are a matter of chance, drawn once for all players.
+  Dwellings in a player's home and
   near any town belong to that town's faction; further out they are of any
   kind. Every player starts with the same town buildings (hall, fort, tavern,
   mage guild, first dwellings; a Stronghold has no mage guild), an equally
