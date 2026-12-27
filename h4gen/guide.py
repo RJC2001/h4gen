@@ -282,8 +282,6 @@ class HutGuide(Guide):
             tk.Label(card, text="\u27a4", bg=PANEL, fg=GOLD, font=("Segoe UI Symbol", 16), bd=0,
                      padx=0).pack(expand=True)
 
-        ttk.Label(box, text=tr(lang, "guide_other_prizes")).pack(anchor="w", pady=(2, 0))
-
         box = self._section(page, "guide_hires")
         grid = ttk.Frame(box)
         grid.pack(anchor="w")

@@ -290,7 +290,8 @@ Nająć można tylko **istoty podane w tabeli niżej**. To strażnicy chat: maj�
 Więźniów trzeba zdobyć w walce albo dostać za misję.
 
 Wyjątkiem są **demosmok, potwór morski i syrena**. Gra nie ma dla nich siedlisk, więc w chacie można je kupować stale.
-Następna grupa przychodzi po tylu dniach od zakupu, ile podaje tabela.
+Następna grupa przychodzi po tylu dniach od zakupu, ile podaje tabela, nie szybciej niż w siedliskach poza miastem:
+tam przybywa w tydzień połowa przyrostu z miasta (4 harpie zamiast 8, 1 behemot zamiast 2).
 
 Wielkość jednorazowej grupy jest losowa: to przyrost z gry z 3–5 tygodni dla 1 poziomu, 2–4 dla 2 i 1,5–3 dla 3 i 4,
 po zwykłej cenie z gry za sztukę. Im większa grupa, tym więcej się płaci.
@@ -330,7 +331,7 @@ Chaty z usługą na lądzie mają strażnika przed wejściem, a najem na morzu p
 | Meduza | 12–24 | 2650–5300 sztuk złota | raz | Mroczna świątynia |
 | Mumia | 16–32 | 2700–5450 sztuk złota | raz | Mroczna świątynia |
 | Nomad | 12–24 | 1800–3600 sztuk złota | raz | Chałupa |
-| Syrena | 8 | 1200 sztuk złota | co 7 dni | Dom na wodzie |
+| Syrena | 4 | 600 sztuk złota | co 7 dni | Dom na wodzie |
 | Bandyta | 78–130 | 1550–2600 sztuk złota | raz | Chałupa |
 | Berserker | 57–95 | 1150–1900 sztuk złota | raz | Igloo, Leśniczówka |
 | Centaur | 27–45 | 1100–1800 sztuk złota | raz | Lepianka |

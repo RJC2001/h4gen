@@ -843,7 +843,9 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 # The guards can also be hired where they live, once: they have dwellings of
 # their own on the maps.  Captives have to be won, but for these three, which no
 # dwelling of the game gives: they come again, so many after so many days.
-STEADY_HIRES = {"mermaid": (8, 7), "sea monster": (1, 7), "mega dragon": (1, 28)}
+# No faster than from a dwelling outside a town, which gives half of the weekly
+# growth in the table (seen in the game: 4 harpies of 8, 1 behemoth of 2).
+STEADY_HIRES = {"mermaid": (4, 7), "sea monster": (1, 7), "mega dragon": (1, 28)}
 MISSION_HUTS = {
     "igloo": dict(fights=(
         ("berserker", "white tiger"),               # hunters of the north and their catch
