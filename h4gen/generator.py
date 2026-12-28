@@ -1479,6 +1479,8 @@ def _generate(
     # Scenery must not wall anything off (an arena is walled in on purpose).
     if not rc.arena:
         open_pockets(output_path, knowledge)
+        # A way opened later would change who is near to what.
+        open_tunnels(output_path, knowledge)
         # Everybody has a mine of a kind near home, or nobody does.
         level_mines(output_path, knowledge, spare_first=attempt < MINE_TRIES)
         if attempt < 2 * MINE_TRIES:

@@ -18,18 +18,21 @@ from math import exp
 from . import h4map
 from .biomes import suits
 from .altars import _nearest, put
-from .doors import _write
+from .doors import SCENERY, _write, door_sides, has_door
+from .guards import WAYS, _splits
 from .mines import _Field
 from .objects import patch_position
-from .passages import N8
+from .passages import N8, _is_army
 from .placement import is_water_model
 
-RINGS = ((0, 15), (16, 30), (31, 60))     # steps from the town
+RINGS = ((0, 15), (16, 60))     # steps from the town
+NEARER = 8          # who has no land in the far ring gets things this far from home
 LOOT = {"material_pile": 1, "random_material_pile": 1, "campfire": 1, "treasure": 2,
         "random_potion": 1}
 SPREAD = 0.25       # the poorest may lack this part of what the richest has
+AIM = 0.2           # aimed at, for what the later steps still change
 SMALL = 3           # and this much is never worth a change
-GUARDED = 2         # loot this close to a monster is guarded and stays
+GUARDED = 2         # loot this close to a monster is guarded
 LAND = 998          # further than this from everybody lies across the sea
 CLOSE = 30          # gems this close are taken in the first days
 OUT = 60            # none is put further out
@@ -68,6 +71,32 @@ def _worth(things: list) -> int:
     return sum(LOOT[o["type"]] for o in things)
 
 
+def _shares(way: dict) -> dict:
+    """Who is how likely to be the first at a thing so many steps away."""
+    best = min(way.values())
+    ahead = max(AHEAD[0], best / AHEAD[1])
+    share = {c: exp((best - s) / ahead) for c, s in way.items()}
+    whole = sum(share.values())
+    return {c: v / whole for c, v in share.items()}
+
+
+def _sums(field: _Field, loot: dict, colours) -> list[dict]:
+    """What everybody has near home, and what all told; there a thing about
+    as far from two belongs to both.  More near home is no gain for one who
+    has so much less further out."""
+    near = {c: _worth(loot[0, c]) for c in colours}
+    far = dict.fromkeys(colours, 0.0)
+    for c in colours:
+        for o in loot[1, c]:
+            cell = (o["level"], o["x"], o["y"])
+            share = _shares({q: field.dist[q].get(cell, 999) for q in field.colours})
+            for q in colours:
+                far[q] += LOOT[o["type"]] * share[q]
+    least, most = min(near.values()), max(far.values())
+    return [{c: round(max(least, near[c] - (most - far[c])), 1) for c in colours},
+            {c: round(near[c] + far[c], 1) for c in colours}]
+
+
 def _guarded(field: _Field, o: dict, reach: int) -> bool:
     return any(g == o["level"] and max(abs(x - o["x"]), abs(y - o["y"])) <= reach
                for g, x, y in field.guards)
@@ -97,13 +126,82 @@ def _place(field: _Field, o: dict, colour: int, low: int, high: int, rng) -> tup
     return rng.choice(sorted(spots or tight)) if spots or tight else None
 
 
-def _even(sums: dict) -> bool:
+def _kept(field: _Field, lv: int) -> dict:
+    """Where the things on a level that may have a guard are taken: ``id -> cells``."""
+    known = field.__dict__.setdefault("kept", {})
+    if lv not in known:
+        known[lv] = {}
+        for q in field.objs:
+            if (q["level"] != lv or q["type"] in SCENERY or q["type"] in LOOT or _is_army(q)
+                    or field.monster(q)
+                    or q["type"] in ("system_object", "deletion_marker", "event_trigger")):
+                continue
+            spots = ({c for side in door_sides(q, field.sh) for c in side} if has_door(q)
+                     else {(q["x"], q["y"])})
+            if q["type"] in WAYS:
+                spots |= {(x, y) for _lv, x, y in field.doors(q)}
+            known[lv][id(q)] = spots
+    return known[lv]
+
+
+def _keepers(field: _Field, o: dict) -> list[dict]:
+    """The monsters by ``o`` that keep nothing else, neither a thing nor a way."""
+    lv, out = o["level"], []
+    for (level, x, y), guard in field.guards.items():
+        def by(a: int, b: int) -> bool:
+            return max(abs(x - a), abs(y - b)) <= GUARDED
+        if level != lv or not by(o["x"], o["y"]):
+            continue
+        if (any(by(*c) for spots in _kept(field, lv).values() for c in spots)
+                or any(q is not o and q["type"] in LOOT and q["level"] == lv and by(q["x"], q["y"])
+                       for q in field.objs)):
+            continue
+        if _splits(field.ground[lv], (x, y), (x, y)):
+            out.append(guard)
+    return out
+
+
+def _beside(field: _Field, spot: tuple, taken: set, rng) -> tuple | None:
+    """Room for a monster right by ``spot``."""
+    lv, x, y = spot
+    cells = [(lv, x + i, y + j) for i, j in N8 if (x + i, y + j) in field.ground[lv]
+             and (x + i, y + j) not in field.busy[lv] | field.front[lv] | field.roads[lv]
+             and (x + i, y + j) not in field.origins[lv]
+             and (lv, x + i, y + j) not in field.safe | taken]
+    return rng.choice(cells) if cells else None
+
+
+def _carry(field: _Field, o: dict, colour: int, low: int, high: int, rng) -> bool | None:
+    """Move ``o`` over to ``colour`` with the monsters that keep only it.
+    ``None`` if there is no room for ``o``, ``False`` if only for its guards."""
+    guards = _keepers(field, o)
+    for _ in range(8 if guards else 1):
+        spot = _place(field, o, colour, low, high, rng)
+        if spot is None:
+            return None
+        places: dict = {}
+        for g in guards:
+            at = _beside(field, spot, set(places), rng)
+            if at is None:
+                break
+            places[at] = g
+        if len(places) == len(guards):
+            _move(field, o, spot)
+            for at, g in places.items():
+                del field.guards[g["level"], g["x"], g["y"]]
+                _move(field, g, at)
+                field.guards[at] = g
+            return True
+    return False
+
+
+def _even(sums: dict, spread: float = SPREAD) -> bool:
     gap = max(sums.values()) - min(sums.values())
-    return gap <= max(SMALL, SPREAD * max(sums.values()))
+    return gap <= max(SMALL, spread * max(sums.values()))
 
 
 def level_loot(path: str, knowledge, colours=None) -> int:
-    """Share out the loot around the homes; tells how many things moved.
+    """Share out the loot around the homes; tells how many things moved or went.
 
     ``colours`` are the players to compare, all of them by default.
     """
@@ -113,11 +211,11 @@ def level_loot(path: str, knowledge, colours=None) -> int:
         return 0
     rng, moved = random.Random(field.m["seed"]), 0
     for ring in range(len(RINGS)):
-        full, stuck = set(), set()      # no room for more, nothing left to give
-        for _ in range(200):
+        full, stuck, refused = set(), set(), set()  # no room, nothing to give, what fits not where
+        for _ in range(300):
             loot = _loot(field, colours)
-            sums = {c: _worth(loot[ring, c]) for c in colours}
-            if _even(sums):
+            sums = _sums(field, loot, colours)[ring]
+            if _even(sums, AIM):
                 break
             givers = [c for c in colours if c not in stuck]
             takers = [c for c in colours if c not in full]
@@ -125,22 +223,40 @@ def level_loot(path: str, knowledge, colours=None) -> int:
                 break
             rich, poor = max(givers, key=sums.get), min(takers, key=sums.get)
             gap = sums[rich] - sums[poor]
-            things = [o for o in loot[ring, rich] if LOOT[o["type"]] < gap
-                      and b"H4Gen" not in o["raw"] and not _guarded(field, o, GUARDED)]
             if gap < 2:
                 break
-            if not things:
-                stuck.add(rich)
+            things = [o for o in loot[ring, rich] if LOOT[o["type"]] < gap
+                      and b"H4Gen" not in o["raw"]]
+            fit = [o for o in things if not refused & {(poor, id(o)), (poor, o["model"])}]
+            if not fit:
+                (full if things else stuck).add(poor if things else rich)
                 continue
-            o = rng.choice(things)
-            spot = _place(field, o, poor, *RINGS[ring], rng)
-            if spot is None:
-                full.add(poor)
-                continue
-            lv, x, y = spot
-            o.update(level=lv, x=x, y=y, raw=patch_position(o["raw"], x, y, lv))
-            field.update()
-            moved += 1
+            o = rng.choice(fit)
+            low, high = RINGS[ring]
+            done = _carry(field, o, poor, low, high, rng)
+            if done is None and ring:
+                done = _carry(field, o, poor, NEARER, high, rng)
+            if done:
+                moved += 1
+            else:
+                refused.add((poor, o["model"] if done is None else id(o)))
+    # Where a poor one has no room for more, the others go without.
+    for _ in range(300):
+        loot = _loot(field, colours)
+        sums = _sums(field, loot, colours)[1]
+        if _even(sums, AIM):
+            break
+        rich = max(sums, key=sums.get)
+        things = [o for o in loot[1, rich] if b"H4Gen" not in o["raw"]]
+        if not things:
+            break
+        o = rng.choice(things)
+        gone = [o, *_keepers(field, o)]
+        for q in gone:
+            field.guards.pop((q["level"], q["x"], q["y"]), None)
+            field.busy[q["level"]].discard((q["x"], q["y"]))
+        field.objs = [q for q in field.objs if not any(q is g for g in gone)]
+        moved += 1
     if moved:
         _write(path, field.m, [o["raw"] for o in field.objs])
     return moved
@@ -152,10 +268,9 @@ def uneven_loot(path: str, knowledge, colours=None) -> list[str]:
     colours = [c for c in field.colours if colours is None or c in colours]
     loot = _loot(field, colours)
     out = []
-    for ring, (low, high) in enumerate(RINGS):
-        sums = {c: _worth(loot[ring, c]) for c in colours}
+    for (_low, high), sums in zip(RINGS, _sums(field, loot, colours)):
         if len(sums) > 1 and not _even(sums):
-            out.append(f"loot {low}-{high} steps from home: {sums}")
+            out.append(f"loot up to {high} steps from home: {sums}")
     return out
 
 
@@ -333,11 +448,8 @@ def _artifacts(field: _Field, catalog, colours) -> list[tuple]:
                 steps = min((max(abs(o["x"] - x), abs(o["y"] - y)) + 30 * (lv != o["level"])
                              for lv, x, y in homes[c]), default=LAND)
             way[c] = steps
-        best = min(way.values())
-        ahead = max(AHEAD[0], best / AHEAD[1])
-        share = {c: exp((best - s) / ahead) for c, s in way.items()}
-        whole = sum(share.values())
-        out.append((level, {c: share[c] / whole for c in colours}, o))
+        share = _shares(way)
+        out.append((level, {c: share[c] for c in colours}, o))
     return out
 
 
