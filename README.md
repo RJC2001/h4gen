@@ -330,6 +330,8 @@ into the game's `maps` folder to play.
 
 All players of these maps start alike: the same town buildings, the game's default
 army for every hero, no artifacts on the first heroes and similar loot near home.
+Marching on foreign ground counts too: factions stand on ground that slows nobody
+much more than the others.
 
 `maps\OpenCode` holds 14 maps made by another agent (OpenCode), checked and
 touched up with the same rules as the maps above: artifacts are guarded by
