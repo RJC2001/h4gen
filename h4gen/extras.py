@@ -574,8 +574,8 @@ def fill_sea(b, zones) -> None:
 SEA_GUARDED = {"treasure": 0.6, "shipwreck_survivor": 0.4, "flotsam": 0.3}
 # About as often as on the original maps, where flotsam, the wood and gold of
 # the sea, is the commonest and bottles are rare.
-SEA_FINDS = {"flotsam": 10, "treasure": 5, "shipwreck_survivor": 2.5, "buoy": 2, "dolphin_school": 1.5,
-             "oyster": 1, "ocean_bottle": 0.6}
+SEA_FINDS = {"flotsam": 10, "treasure": 5, "shipwreck_survivor": 2.5, "buoy": 3, "dolphin_school": 3,
+             "oyster": 2.5, "ocean_bottle": 0.6}
 SEA_WORTH = {"flotsam": 1, "treasure": 2, "shipwreck_survivor": 3}
 # Chances of a weak, middling and strong guard, by the least worth they apply to.
 SEA_ODDS = ((4, (0, 60, 40)), (3, (5, 70, 25)), (2, (20, 55, 25)), (0, (60, 40, 0)))
