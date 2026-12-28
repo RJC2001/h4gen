@@ -1705,24 +1705,29 @@ def _border_guard(b: Builder, ps, zones) -> bool:
 
 
 
-def _garrison_raw(tmpl: Template, stacks) -> bytes | None:
+def _garrison_raw(tmpl: Template, stacks, timed=()) -> bytes | None:
     """A neutral garrison record holding ``stacks`` instead of the army it had
-    in the original map."""
+    in the original map, with the ``timed`` events of whoever owns it."""
     r = h4map.R(tmpl.raw)
     r.pos = 13
     start = {}
-    orig = h4map.read_army
+    orig, orig_timed = h4map.read_army, h4map.read_owned_timed
 
     def hook(rr):
         start.setdefault("pos", rr.pos)
         return orig(rr)
-    h4map.read_army = hook
+
+    def hook_timed(rr):
+        start["timed"] = rr.pos
+        orig_timed(rr)
+        start["timed end"] = rr.pos
+    h4map.read_army, h4map.read_owned_timed = hook, hook_timed
     try:
         h4map.read_placed(r)
     except Exception:
         return None
     finally:
-        h4map.read_army = orig
+        h4map.read_army, h4map.read_owned_timed = orig, orig_timed
     if r.pos != len(tmpl.raw):
         return None
     # One without an army ends with a zero in its place.
@@ -1731,7 +1736,11 @@ def _garrison_raw(tmpl: Template, stacks) -> bytes | None:
     for kind, count in stacks[:7]:
         army += p8(0) + p16(0) + pi16(kind) + pi16(count)
     army += p8(0xFF) * (7 - min(7, len(stacks)))
-    return tmpl.raw[:at] + p8(1) + army
+    head = tmpl.raw[:at]
+    if timed:
+        head = (head[:start["timed"]] + p16(len(timed)) + b"".join(timed)
+                + head[start["timed end"]:])
+    return head + p8(1) + army
 
 
 def _open_passages(b: Builder, passages) -> None:

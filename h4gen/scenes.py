@@ -94,7 +94,7 @@ SCENES = {
         (7, 1), ((7, 1),), "gargoyles", (), ("burned out buildings.0",),
         (*_named(HUT, "Dillapidated House", "Evil Temple", "Mansion", "Obsidian"),
          LUCK + "Temple of Darkness", GEN + "Den Of thieves", *_named(MISC, "tavern", "BlackSmith")),
-        ("animals.crow",), icon=HUT + "Evil Temple", density=0, lying=0.02, road=STONE),
+        ("animals.crow", "skeletons"), icon=HUT + "Evil Temple", density=0, lying=0.06, road=STONE),
     "garden": Scene(
         GARDEN, (GARDEN, (1, 1)), "hedge", ("trees.grass.cherry", "trees.grass.magnolia", "trees.grass.plum"),
         ("geysers.0",),
@@ -148,7 +148,8 @@ SCENES = {
     "graveyard": Scene(
         (7, 1), ((7, 0), (7, 1)), "wild", ("trees.dead", "rocks.rough"),
         (BONES, "columns.3"),
-        (GEN + "Cemetery", BANK + "Graveyard", BANK + "Crypt", HUT + "Bone", LUCK + "Temple of Darkness", "shrines.Death 4"),
+        (GEN + "Cemetery", BANK + "Graveyard", BANK + "Crypt", HUT + "Bone", LUCK + "Temple of Darkness", "shrines.Death 4",
+         MISC + "Dark_Castle"),
         ("skeletons", "animals.crow", "stumps"), icon=GEN + "Cemetery", density=0.25),
     "ruins": Scene(
         (2, 0), ((2, 0), (2, 1)), "ruins", ("burned out buildings", "trees.dead"),
@@ -184,7 +185,7 @@ SCENES = {
         ("shrubs.snow tufts",), icon=GEN + "Ice Gate", density=0.25, lying=0.06),
     "dragons": Scene(
         (4, 1), ((4, 1),), "wild", ("mountains.lava", "rocks.lava"), (BONES, "rocks.lava"),
-        (*_named(GEN, "Dragon Cave", "Dragon Graveyard"), BANK + "Dragon City", "mine.Gold"),
+        (*_named(GEN, "Dragon Cave", "Dragon Graveyard"), BANK + "Dragon City", "mine.Gold", MISC + "Dark_Castle"),
         ("skeletons",), icon=GEN + "Dragon Cave", density=0.3, lying=0.12),
     "magicplains": Scene(
         MAGIC, (MAGIC, (5, 0)), "wild", ("trees.snow", "rocks.snow"), ("geysers.0", "rocks.snow"),
@@ -200,11 +201,11 @@ SCENES = {
         ORDER, (ORDER,), "columns", ("trees.grass.magnolia",), ("columns.2", "geysers.0"),
         (*_named(GEN, "Golden Pavilion", "Dragon Factory", "Altar of Wishes"), LUCK + "Temple of Order",
          "mage_guilds.order", "shrines.Order 5"),
-        icon=LUCK + "Temple of Order", density=0.06),
+        ("flowers",), icon=LUCK + "Temple of Order", density=0.14, lying=0.12),
     "cursed": Scene(
         CURSED, (CURSED, (7, 0)), "wild", ("trees.dead",), (BONES, "cracks-holes.crack"),
         (*_named(GEN, "Spawning Pit", "Temple of the Damned", "Black Wood", "Barrow Mound", "Ward_sorcery"),
-         LUCK + "Temple of Darkness", "mage_guilds.death"),
+         LUCK + "Temple of Darkness", "mage_guilds.death", MISC + "Dark_Castle"),
         ("skeletons", "animals.crow"), icon=LUCK + "Temple of Darkness", density=0.25, lying=0.06),
     "scorched": Scene(
         SCORCHED, (SCORCHED, (4, 0)), "wild", ("rocks.lava", "trees.dead"),
@@ -223,12 +224,14 @@ SCENES = {
         ("rocks.sand", BONES),
         (BANK + "Pirate Islands", BANK + "Shipwreck", BANK + "Derelict Ship", BANK + "Shipwreck 2",
          HUT + "Houseboat", GEN + "Pirates Cove", "water objects.buoy"),
-        icon=GEN + "Pirates Cove", density=0.06),
+        icon=GEN + "Pirates Cove", density=0.1, floats=("water objects.kelp",)),
 }
 # Buildings open towards the player's eye, so they stand behind the field and
 # face it.  These look the same from all sides and may lie in front as well.
 ROUND = (LUCK + "Clover Field", LUCK + "Faerie Ring", MANA + "Lake of the Scarlet Swan", MOVE + "Oasis",
          MOVE + "Water Trough", MANA + "Magic Fountain")
+# So tall that the shroud hides it from afar: it comes first and close by, now and then.
+TALL = (MISC + "Dark_Castle",)
 # A strip between two rows of posts or fences; other barriers are two tiles thick, columns one.
 FENCED = ("fence", "beds")
 SCENES.update({
@@ -266,7 +269,7 @@ SCENES.update({
         SEA, ((7, 0),), "columns", ("rocks.water",), ("rocks.water",),
         (*_named(HUT, "House", "Shop", "Mansion", "Normalhouse"), *_named(MISC, "tavern", "Trading Post"),
          GEN + "Guardhouse", BANK + "Derelict Ship", HUT + "Houseboat", "water objects.buoy"),
-        icon=MISC + "tavern", density=0.06, quay=True, road=STONE, wall="regular"),
+        icon=MISC + "tavern", density=0.1, floats=("water objects.kelp",), quay=True, road=STONE, wall="regular"),
     "canyon": Scene(
         SEA, ((2, 0), (2, 1)), "wild", ("mountains.rough", "rocks.rough"), ("rocks.water",),
         (*_named(GEN, "Cyclops Cave", "Troll Cave", "Cliff Nest", "Dwarven Mines"), BANK + "Griffin Nest",
@@ -300,17 +303,17 @@ SCENES.update({
         SEA, (ORDER,), "columns", ("trees.grass.magnolia",), ("rocks.water",),
         (*_named(GEN, "Golden Pavilion", "Dragon Factory", "Altar of Wishes"), LUCK + "Temple of Order",
          "shrines.Order 5"),
-        icon=GEN + "Golden Pavilion", density=0.06),
+        ("flowers",), icon=GEN + "Golden Pavilion", density=0.14, lying=0.12),
     "cursedlake": Scene(
         SEA, (CURSED, (7, 0)), "wild", ("trees.dead", "rocks.rough"), ("rocks.water",),
         (*_named(GEN, "Cemetery", "Spawning Pit", "Barrow Mound"), LUCK + "Temple of Darkness",
-         BANK + "Crypt", HUT + "Bone"),
+         BANK + "Crypt", HUT + "Bone", MISC + "Dark_Castle"),
         ("skeletons", "animals.crow"), icon=GEN + "Barrow Mound", density=0.25, lying=0.06),
     "scorchedlake": Scene(
         SEA, (SCORCHED,), "wild", ("rocks.lava", "trees.dead"), ("rocks.water",),
         (*_named(GEN, "Funeral Pyre", "Kennels"), LUCK + "Temple of Chaos", "shrines.Chaos 5",
          MOVE + "Brimstone Lodge"),
-        ("stumps",), icon=GEN + "Funeral Pyre", density=0.2, lying=0.04),
+        ("stumps",), icon=GEN + "Funeral Pyre", density=0.3, lying=0.08),
     "gardenpond": Scene(
         SEA, (GARDEN, (1, 1)), "wild", ("trees.grass.cherry", "trees.grass.magnolia", "trees.grass.plum"),
         ("water objects.lily pads",),
@@ -532,17 +535,22 @@ class _Painter:
         # Behind a high wall only what stands tall and a little way off shows.
         near = {"hedge": 3, "regular": 4, "evil": 4}.get(ring, 2)
         town = bool(self.scene.wall or self.scene.road)
-        props = sorted(rng.sample(self.scene.props, len(self.scene.props)),
-                       key=lambda m: -self.b.k.shape(m).width * self.b.k.shape(m).height)
+        props = [m for m in self.scene.props if m not in TALL or rng.random() < 1 / 3]
+        props = sorted(rng.sample(props, len(props)),
+                       key=lambda m: (m not in TALL, -self.b.k.shape(m).width * self.b.k.shape(m).height))
         limit = 9 if town else 8
         wide = [c for c in w.cells if near <= self.far.get(c, 99) <= limit]
         centre = [(a + z + 1) / 2 for a, z in zip(self.low, self.top)]
         made: list = []
-        for turn in range(7 if town else 2):
+        ahead = 0                              # those on the player's side of the field
+        for turn in range(7 if town else 4):
+            facing = not town and turn > 1     # these turns are for that side only
             for model in props:
                 s = self.b.k.shape(model)
                 size = max(s.width, s.height)
-                if turn and not town and (size > 2 or not model.startswith((HUT, GEN, MISC, BANK + "Shipwreck", "mine.", WEEK))):
+                if facing and (ahead >= 5 or size > 4):
+                    continue
+                if turn == 1 and not town and (size > 2 or not model.startswith((HUT, GEN, MISC, BANK + "Shipwreck", "mine.", WEEK))):
                     continue
                 best = None
                 taken = {q for m, x, y in made for q in self.cells(m, (x, y))[0]}
@@ -552,13 +560,15 @@ class _Painter:
                     if not all(self.free(q) and (4 if afloat else near) <= self.far[q] <= limit + 1 and q not in w.rim
                                and w.is_water(0, q) == afloat for q in cells):
                         continue
+                    if facing and not all(self.front(q) and (afloat or self.far[q] >= 2 + size) for q in cells):
+                        continue               # low enough not to cover the field
                     if any((x + i, y + i) in taken for x, y in cells for i in (-3, -2, -1, 1, 2, 3)):
                         continue               # none hides another
                     if not afloat:
                         if not all(scenery_suits(model, w.terrain[0][q][0], w.dark[0]) for q in cells):
                             continue
                         # In a town the streets go on this side as well.
-                        if model not in ROUND and any(self.front(q) and (not town or size > 3 or self.far[q] < 2 + size)
+                        if not facing and model not in ROUND and any(self.front(q) and (not town or size > 3 or self.far[q] < 2 + size)
                                                       for q in cells):
                             continue
                     gap = min((max(abs(c[0] - x), abs(c[1] - y)) for m, x, y in made if m == model),
@@ -567,11 +577,15 @@ class _Painter:
                         continue
                     score = (math.hypot(c[0] + s.width / 2 - centre[0], c[1] + s.height / 2 - centre[1])
                              + rng.random() * 8)    # here and there, not in a row
+                    if model in TALL:      # beside the first hero, low on the screen
+                        aside = c[1] - c[0] + (s.height - s.width) / 2 - (-3 if w.scene_turned else 3)
+                        score = max(0, abs(aside) - 5) * 4 - c[0] - c[1] + rng.random()
                     if best is None or score < best[0]:
                         best = score, c
                 if best:
                     self.put(model, best[1])
                     made.append((model, *best[1]))
+                    ahead += facing
         for model, x, y in made if ring == "rock" else ():
             for q in self.cells(model, (x, y))[0]:
                 for n in (q, *w.neighbours8(q)):

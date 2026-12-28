@@ -30,7 +30,7 @@ from .objects import (
     has_hero, has_level, has_material, has_won, make_army_object, make_event_trigger,
     make_mission_guard, make_pandora_box, make_quest_barrier, make_service_hut, make_sign,
     mission_guard_army, mission_hut_kind, mission_visit, placed_event,
-    _seq, ambush, choice, has_artifact, hero_bonus, shop_visit, lesson_visit, take_artifact, some_goods, take_creatures, take_material, task_visit,
+    _seq, ambush, choice, has_artifact, hero_bonus, recruits, shop_visit, lesson_visit, take_artifact, some_goods, take_creatures, take_material, task_visit,
 )
 from .placement import TOP_ROWS, Placed, is_water_model
 from .world import ORTHO
@@ -1614,9 +1614,15 @@ def wagon_camp(b, zones) -> None:
                 return
 
 
+# Who joins the dark castle, one of these a week: the creatures of The
+# Gathering Storm, half as many as a dwelling of theirs raises.
+RECRUITS = ("goblin knight", "dark champion", "evil sorceress", "gargantuan")
+
+
 def dark_castle(b, zones) -> None:
     """A black castle on evil ground, held by a garrison: whoever takes it may
-    leave troops there.  One of a kind, and as far from every player."""
+    leave troops there, and every week one more joins them.  One of a kind,
+    and as far from every player."""
     from .generator import CREATURE_GROWTH, _garrison_raw
     rng = b.rng
     tmpl = by_model(b, "garrison").get("miscellaneous.dark_castle")
@@ -1632,7 +1638,10 @@ def dark_castle(b, zones) -> None:
                 weeks = rng.uniform(4.5, 6.0) * b.rc.monster_strength
                 stacks.append((kind, 0 if b.rc.game_counts
                                else even_count(b, kind, CREATURE_GROWTH[lvl] * weeks)))
-    raw = _garrison_raw(tmpl, stacks)
+    stats = creature_stats(b)
+    raw = _garrison_raw(tmpl, stacks, [recruits("H4Gen recruits", [
+        (CREATURE_NAMES.index(name), max(1, int(stats.get(name, {}).get("growth", 2)) // 2))
+        for name in RECRUITS])])
     if raw is None:
         return
     for z in rng.sample(lands, len(lands)):

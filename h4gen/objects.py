@@ -526,6 +526,20 @@ def _action_give_creature(army: int, kind: int, count: int) -> bytes:
             + p16(kind & 0xFFFF) + p16(max(1, count) & 0xFFFF))
 
 
+def recruits(name: str, kinds: list[tuple[int, int]]) -> bytes:
+    """An event of a garrison: every Monday one of ``kinds``, ``(creature,
+    count)``, drawn by lot, joins the troops of whoever holds it, without a word."""
+    var = "h4gen recruit"
+    action = b""
+    for n, (kind, count) in reversed(list(enumerate(kinds, 1))):
+        come = [_action_give_creature(1, kind, count)]
+        action = _seq(come) if not action else (
+            ps16("if") + ps16("==") + _var(var) + _lit(n) + _seq(come) + action)
+    draw = _set_num(var, ps16("rand") + pi32(1) + pi32(len(kinds)))
+    return (p16(0) + _script_seq([draw, action]) + ps16("") + pi32(0) * 7 + ps16(name)
+            + p16(8) + p16(7) + p8(0x3F) + p8(3))
+
+
 PANDORA_MODEL = "Resources.Pandoras Box"
 
 
