@@ -160,6 +160,14 @@ CLIMATE.update({
     "seer's hut.evil temple": (VOLCANIC, DIRT, SWAMP, CAVE),
     "seer's hut.sun_temple": (SAND, ROUGH),
 })
+# Each of these takes the toil out of marching over one kind of ground.
+CLIMATE.update({
+    "movement modifiers.wet log inn": (SWAMP,),
+    "movement modifiers.brimstone lodge": (VOLCANIC,),
+    "movement modifiers.barbarian's camp": (ROUGH,),
+    "movement modifiers.winter lodge": (SNOW,),
+    "movement modifiers.desert hut": (SAND,),
+})
 _SCHOOLS = {
     "shrines.chaos": (ROUGH, VOLCANIC, SWAMP, SAND),
     "shrines.death": (VOLCANIC, DIRT),

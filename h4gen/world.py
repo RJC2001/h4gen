@@ -84,6 +84,18 @@ FACTION_BIOMES = {
     "might": ("rough", "grass", "snow"),
 }
 
+# The home of a player lies on ground that hardly slows the faction down (see
+# SLOW in mines.py); of a random town nobody knows what it will be.
+HOME_BIOMES = {
+    "life": ("grass",),
+    "order": ("grass", "snow"),
+    "death": ("volcanic", "dirt"),
+    "chaos": ("swamp", "volcanic"),
+    "nature": ("grass", "dirt"),
+    "might": ("rough", "grass"),
+}
+ANY_HOME = ("grass", "dirt", "rough", "volcanic")
+
 BIOME_NAMES = tuple(SURFACE_BIOMES)
 
 
@@ -311,12 +323,10 @@ def plan_surface_zones(plan: LayoutPlan, rng: random.Random) -> list[Zone]:
         anchors = visual_anchors(template, n, rng) if n else []
     zones: list[Zone] = []
     for i, p in enumerate(plan.players):
-        biome = rng.choice(BIOME_NAMES)
-        if not p.get("faction_random") and p.get("faction") in FACTION_BIOMES:
-            biome = rng.choice(FACTION_BIOMES[p["faction"]])
+        faction = None if p.get("faction_random") else p.get("faction")
         zones.append(Zone(i, 0, "player", anchors[i], weight=1.15,
                           owner=p["color"], faction=p.get("faction"),
-                          biome=biome, richness=0))
+                          biome=rng.choice(HOME_BIOMES.get(faction, ANY_HOME)), richness=0))
     if plan.arena:
         return _set_biomes(zones, plan, rng)
 
@@ -346,11 +356,18 @@ def _set_biomes(zones: list[Zone], plan: LayoutPlan, rng: random.Random) -> list
     if plan.biomes:
         # Players first: a town gets a ground its faction likes, if there is one.
         left = []
+        unknown = {p["color"] for p in plan.players if p.get("faction_random")}
         for z in sorted(zones, key=lambda z: z.kind != "player"):
             if not left:
                 left = rng.sample(plan.biomes, len(plan.biomes))
-            fits = [b for b in left if z.kind == "player" and b[1] in FACTION_BIOMES.get(z.faction, ())]
-            pick = (fits or left)[0]
+            pick = left[0]
+            if z.kind == "player":
+                faction = None if z.owner in unknown else z.faction
+                for likes in (HOME_BIOMES.get(faction, ANY_HOME), FACTION_BIOMES.get(faction, ())):
+                    fits = [b for b in left if b[1] in likes]
+                    if fits:
+                        pick = fits[0]
+                        break
             left.remove(pick)
             z.ground, z.biome = pick
     elif not plan.arena:

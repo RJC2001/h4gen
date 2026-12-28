@@ -94,9 +94,10 @@ HUT_SERVICES = ("hire", "shop", "train")
 HUT_KINDS = ("fight", "hunt", "creatures", "hire", "tribute", "goods", "find", "shop", "level", "train")
 HUT_REWARDS = ("units", "gold", "resources", "artifact", "experience", "level", "attack", "defence", "magic", "choice")
 # What may hold a passage or stand near one, and what the grey gates ask for.
-PASSAGE_KINDS = ("quest", "key", "garrison", "dreams")
+PASSAGE_KINDS = ("quest", "key", "garrison", "castle")
 GATE_TASKS = ("toll", "wealth", "goods", "stores", "level", "hunt")
-# What a Pandora's box may hold.
+# What may lie about to be found, and what a Pandora's box may hold.
+FIND_KINDS = ("box", "event")
 BOX_KINDS = ("gold", "goods", "exp", "troops", "artifact", "bonus", "choice", "ambush")
 
 TRI_STATES = ("no", "yes", "random")
@@ -258,10 +259,11 @@ class GenerationConfig:
     town_count: Any = 1                 # towns per player (int or "random")
     hero_level: Any = 1                 # 1-70 or "random" (1-6), the same for all
     generator_mode: str = "balanced"    # balanced / fun / random
-    quest_gates: Any = "yes"            # gates, garrisons and dream teachers: yes / no / random
+    quest_gates: Any = "yes"            # gates, garrisons and the dark castle: yes / no / random
     passage_kinds: list = field(default_factory=lambda: list(PASSAGE_KINDS))
     gate_tasks: list = field(default_factory=lambda: list(GATE_TASKS))
     pandora: Any = "yes"                # Pandora's boxes and hidden finds: yes / no / random
+    find_kinds: list = field(default_factory=lambda: list(FIND_KINDS))
     box_kinds: list = field(default_factory=lambda: list(BOX_KINDS))
     mission_huts: Any = "yes"           # yes / no / random
     hut_kinds: list = field(default_factory=lambda: list(HUT_KINDS))
@@ -336,9 +338,12 @@ class GenerationConfig:
             errors.append(f"unknown language: {self.language!r}")
         if self.map_mode not in ("classic", "arena"):
             errors.append(f"unknown map mode: {self.map_mode!r}")
+        # Settings saved by older versions: a Dream Teacher is no passage.
+        if isinstance(self.passage_kinds, (list, tuple)) and "dreams" in self.passage_kinds:
+            self.passage_kinds = [k for k in self.passage_kinds if k != "dreams"] or list(PASSAGE_KINDS)
         for key, known in (("hut_kinds", HUT_KINDS), ("hut_rewards", HUT_REWARDS),
                            ("passage_kinds", PASSAGE_KINDS), ("gate_tasks", GATE_TASKS),
-                           ("box_kinds", BOX_KINDS)):
+                           ("find_kinds", FIND_KINDS), ("box_kinds", BOX_KINDS)):
             chosen = getattr(self, key)
             if not isinstance(chosen, (list, tuple)) or not chosen or set(chosen) - set(known):
                 errors.append(f"{key} must list some of: {', '.join(known)}")
@@ -480,6 +485,7 @@ class ResolvedConfig:
     passage_kinds: tuple            # none when the switch is off
     gate_tasks: tuple
     pandora: bool
+    find_kinds: tuple
     box_kinds: tuple
     mission_huts: bool
     hut_kinds: tuple
@@ -774,6 +780,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         passage_kinds=tuple(k for k in PASSAGE_KINDS if rolled["quest_gates"] and k in cfg.passage_kinds),
         gate_tasks=tuple(k for k in GATE_TASKS if k in cfg.gate_tasks),
         pandora=rolled["pandora"],
+        find_kinds=tuple(k for k in FIND_KINDS if k in cfg.find_kinds),
         box_kinds=tuple(k for k in BOX_KINDS if k in cfg.box_kinds),
         mission_huts=mission_huts,
         hut_kinds=tuple(k for k in HUT_KINDS if k in cfg.hut_kinds),

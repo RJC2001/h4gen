@@ -56,7 +56,9 @@ SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch,
     ("passage_quest", "life", "healing"),
     ("passage_key", "order", "charm"),
     ("passage_garrison", "combat", "resistance"),
-    ("passage_dreams", "nature", "summoning"),
+    ("passage_castle", "death", "demonology"),
+    ("finds_box", "chaos", "pyromancy"),
+    ("finds_event", "nature", "summoning"),
     ("gate_wealth", "life", "spirit"),
     ("gate_stores", "nature", "herbalism"),
 )}
@@ -76,16 +78,17 @@ TASKS = {
                   (("adv_object.borderguard-bordergate.b gate teal.h4d", None), "way_password"),
                   (("adv_object.borderguard-bordergate.b guard teal.h4d", None), "way_border"),
                   (("adv_object.miscellaneous.garrison.h4d", None), "way_garrison"),
-                  (("adv_object.miscellaneous.Dark_Castle.h4d", None), "way_castle"),
-                  (("adv_object.power ups.sphinx.h4d", None), "way_dreams"))),
+                  (("adv_object.miscellaneous.Dark_Castle.h4d", None), "way_castle"))),
         ("tasks", tuple((sign, f"task_{task}") for task, sign in GATE_SIGNS.items()))),
     "finds": (
         ("ways", ((("adv_object.resources.pandoras box.h4d", None), "find_box"),
                   (("layers.button.find_army.h4d", "released"), "find_spot"))),
         ("box_holds", tuple((sign, f"box_{kind}") for kind, sign in BOX_SIGNS.items())),
         ("spot_holds", (("reward_gold", "spot_gold"), ("reward_resources", "spot_goods"),
+                        ("reward_experience", "spot_exp"),
                         ("reward_units", "spot_units"),
-                        ("reward_artifact", "spot_artifact")))),
+                        ("reward_artifact", "spot_artifact"),
+                        ("reward_choice", "spot_choice")))),
 }
 MATERIALS = ("gold", "wood", "ore", "crystal", "sulfur", "mercury", "gems")
 

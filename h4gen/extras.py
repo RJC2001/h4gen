@@ -1118,13 +1118,17 @@ def victory_flags(b, player_zone) -> None:
 
 
 def finds(b, zones) -> None:
-    """Pandora's boxes and hidden finds, each with its own event."""
+    """Pandora's boxes and hidden events, as many of the one as of the other."""
     rng, lang = b.rng, b.rc.language
     texts = names.find_texts(lang)
     neutral = [z for z in zones if z.cells and z.kind == "neutral"]
     if not neutral:
         return
-    wanted = (rng.choice((1, 1, 2)) + b.rc.size // 150) * (2 if b.fun else 1)
+
+    def some() -> int:
+        return (rng.choice((1, 1, 2)) + b.rc.size // 150) * (2 if b.fun else 1)
+
+    wanted = some() if "box" in b.rc.find_kinds else 0
     seen: Counter = Counter()
     for _ in range(wanted + 6):
         if not wanted:
@@ -1146,7 +1150,11 @@ def finds(b, zones) -> None:
         b.placed_events.append(_box(b, name, kind, texts))
         p.guarded = True
     triggers = b.cat.of_type("event_trigger")
-    for _ in range(rng.choice((0, 1, 2, 3)) if triggers else 0):
+    wanted = some() if triggers and "event" in b.rc.find_kinds else 0
+    seen = Counter()
+    for _ in range(wanted * 4 + 6):
+        if not wanted:
+            break
         tmpl = rng.choice(triggers)
         zone = rng.choice(neutral)
         c = open_spot(b, zone)
@@ -1162,9 +1170,10 @@ def finds(b, zones) -> None:
                       c[0], c[1], 0, blocking=False, keep=True)
         b.occ.used[0].update(cells)
         b.occ.keep[0].update(cells)
-        kind, value = _spot_gift(b)
+        wanted -= 1
+        kind, value = _spot_gift(b, seen)
         b.placed_events.append(_give_once(name, _pay(
-            b, texts["spot"][kind], kind, value)))
+            b, texts["spot"][kind], kind, value, spare=500)))
 
 
 def _give_once(name: str, actions: list[bytes]) -> bytes:
@@ -1210,11 +1219,13 @@ def _gift(b, kind: str) -> tuple:
     return "gold", rng.randrange(8, 17) * 250
 
 
-def _spot_gift(b) -> tuple:
+def _spot_gift(b, seen: Counter) -> tuple:
     """The same for what lies hidden where nobody sees it: smaller than a box."""
     rng = b.rng
     pool = sorted(_hut_artifacts(b, "item"))
-    kind = rng.choice(("gold", "goods", "troops") + (("artifact",) if pool else ()))
+    kind = varied(rng, ("gold", "goods", "exp", "troops", "choice") + (("artifact",) if pool else ()), seen)
+    if kind == "choice":
+        return kind, rng.randrange(2, 5) * 250
     if kind == "artifact":
         return kind, rng.choice(pool)
     if kind == "goods":
@@ -1623,9 +1634,9 @@ def dark_castle(b, zones) -> None:
     """A black castle on evil ground, held by a garrison: whoever takes it may
     leave troops there, and every week one more joins them.  One of a kind,
     and as far from every player.  Its creatures come by an event, so it is
-    there only when garrisons are wanted."""
+    there only when wanted."""
     from .generator import CREATURE_GROWTH, _garrison_raw
-    if "garrison" not in b.rc.passage_kinds:
+    if "castle" not in b.rc.passage_kinds:
         return
     rng = b.rng
     tmpl = by_model(b, "garrison").get("miscellaneous.dark_castle")
@@ -1912,9 +1923,10 @@ def more(b, zones, step: int = 8) -> int:
 # small places a hero passes by.
 LITTER = (("pile", 28), ("treasure", 16), ("campfire", 6), ("random_potion", 2))
 WAYSIDE = ("movement_booster", "fountain", "mana_recharger", "corpse", "medicine_wagon",
-           "pathfinder", "windmill", "weekly_material_generator")
+           "windmill", "weekly_material_generator")
 LITTER_ROOM = 58        # tiles of a zone for each find
 WAYSIDE_ROOM = 180      # and for each place
+LODGE_APART = 45        # tiles between two huts for the same slow ground
 HOARD_ROOM = 700        # tiles of a zone for each guarded artifact
 
 
@@ -1951,7 +1963,7 @@ def litter(b, zones, caves) -> int:
     at_home = b.rng.choices(kinds, shares, k=round(most * b.rng.uniform(0, 1.5)))
     at_home += [(what,) for what in b.rng.sample([k for k in WAYSIDE if k not in PERKS],
                                                  k=min(3, min(homes, default=0) // WAYSIDE_ROOM))]
-    made = 0
+    made, lodges = 0, []
     for z in [*zones, *caves]:
         if not z.cells or z.kind == "water":
             continue
@@ -1962,10 +1974,18 @@ def litter(b, zones, caves) -> int:
             room = len(b.zone_cells(z))
             todo = [b.rng.choices(kinds, shares)[0] for _ in range(room // LITTER_ROOM)]
             todo += ["wayside"] * round(room / WAYSIDE_ROOM)
+            # Slow ground has a hut that makes it easy; on other ground none fits.
+            todo.append(("pathfinder",))
         for what in todo:
             types = (("material_pile", "random_material_pile") if what == "pile"
                      else WAYSIDE if what == "wayside" else what if isinstance(what, tuple) else (what,))
             p = b.place(b.pick(types, zone=z), z)
+            if p and p.type == "pathfinder":
+                if any(h.level == p.level and h.model == p.model
+                       and max(abs(h.x - p.x), abs(h.y - p.y)) < LODGE_APART for h in lodges):
+                    b.remove(p)
+                    continue
+                lodges.append(p)
             if p and p.type in PERKS and _by_home(b, p):
                 b.remove(p)            # what counts around a home is shared out evenly
                 p = b.place(b.pick([k for k in types if k not in PERKS], zone=z), z)

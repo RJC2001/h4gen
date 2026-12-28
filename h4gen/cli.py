@@ -15,6 +15,7 @@ from .config import (
     GENERATOR_MODES,
     GenerationConfig,
     BOX_KINDS,
+    FIND_KINDS,
     GATE_TASKS,
     HUT_KINDS,
     HUT_REWARDS,
@@ -95,7 +96,7 @@ def _build_config(args) -> GenerationConfig:
     if args.no_events:
         cfg.quest_gates = cfg.pandora = "no"
     for key in ("quest_gates", "pandora", "blacksmith", "town_bans", "neutral_variety", "single_hero", "biomes",
-                "mission_huts", "hut_kinds", "hut_rewards", "passage_kinds", "gate_tasks", "box_kinds"):
+                "mission_huts", "hut_kinds", "hut_rewards", "passage_kinds", "gate_tasks", "find_kinds", "box_kinds"):
         value = getattr(args, key)
         if value:
             setattr(cfg, key, value)
@@ -262,14 +263,15 @@ def build_parser() -> argparse.ArgumentParser:
                         "decides at every start")
     g.add_argument("--decoration", choices=list(DECORATION_LEVELS))
     g.add_argument("--quest-gates", choices=list(TRI_STATES),
-                   help="gates and guards of passages, garrisons, dream teachers")
+                   help="gates and guards of passages, garrisons, the dark castle")
     for name, known, what in (("--passage-kinds", PASSAGE_KINDS, "what may hold a passage"),
                               ("--gate-tasks", GATE_TASKS, "what quest gates and guards ask for"),
+                              ("--find-kinds", FIND_KINDS, "what lies about to be found"),
                               ("--box-kinds", BOX_KINDS, "what Pandora's boxes may hold")):
         g.add_argument(name, nargs="+", choices=list(known), metavar="KIND",
                        help=f"{what}: " + ", ".join(known))
     g.add_argument("--pandora", choices=list(TRI_STATES),
-                   help="Pandora's boxes and hidden finds")
+                   help="Pandora's boxes and hidden events")
     g.add_argument("--mission-huts", choices=list(TRI_STATES),
                    help="huts near every player with a mission or a service")
     g.add_argument("--hut-kinds", nargs="+", choices=list(HUT_KINDS), metavar="KIND",

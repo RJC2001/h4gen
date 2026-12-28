@@ -43,7 +43,7 @@ from .sailing import open_seas, seas
 from .scenery import settle
 from .scenes import SCENES, fault, lay_ground, paint, tidy
 from .startsafety import clear_starts
-from .starts import ARMY, even_army, level_artifacts, level_gems, level_loot
+from .starts import ARMY, cramped, even_army, level_artifacts, level_gems, level_loot
 from .objects import (
     FACTION_WORDS,
     _hero_string_offsets,
@@ -129,15 +129,14 @@ VISITABLE_TYPES = (
     "shrine", "random_shrine", "school", "teacher", "random_teacher", "fountain",
     "magic_gem", "mana_recharger", "movement_booster", "idol_of_fortune",
     "windmill", "weekly_material_generator", "random_weekly_material_generator",
-    "tree_of_knowledge", "arena", "coliseum", "sanctuary", "faerie_ring",
+    "tree_of_knowledge", "sphinx", "arena", "coliseum", "sanctuary", "faerie_ring",
     "clover_field", "sacred_grove", "trading_post",
     "blacksmith", "mercenary_camp", "training_grounds",
-    "pathfinder", "rainbow", "medicine_wagon", "campfire", "corpse",
+    "rainbow", "medicine_wagon", "campfire", "corpse",
     "academy", "temple", "random_temple", "blattner_stone",
     "tavern", "tower", "conservatory", "random_conservatory", "vein",
 )
 # Pandora's boxes need an event of their own: see extras.finds.
-EVENT_TYPES = ("sphinx",)
 
 # How often the original maps use each of the three roads on a ground.
 ROAD_KINDS = {1: (4, 4, 1), 2: (2, 3, 4), 3: (3, 5, 2), 4: (7, 2, 1), 5: (3, 5, 2),
@@ -660,12 +659,11 @@ class Builder:
             if p:
                 exclude.add(p.model)
                 self.guard(p, 1 if zone.richness <= 1 else 2)
-        if "dreams" in self.rc.passage_kinds:
-            for _ in range(recipe.get("events", 0)):
-                if self.rng.random() < 0.5:
-                    p = self.place(self.pick(EVENT_TYPES), zone, guarded=True)
-                    if p:
-                        self.guard(p, 3)
+        # One of 35 kinds would hardly ever come; most original maps have a few.
+        if zone.kind != "player" and self.rng.random() < 0.4:
+            p = self.place(self.pick(("sphinx",)), zone, guarded=True)
+            if p:
+                self.guard(p, 2)
 
     def recipes(self) -> dict:
         m = 2 if self.fun else 1
@@ -702,7 +700,7 @@ class Builder:
             mines=[("gold_mine", (0, 999)), ("rare", (0, 999))],
             dwellings=some((4, (0, 999), False), (3, (0, 999), False)),
             resources=4 * m, treasures=2 * m, visitables=3 * m, banks=1,
-            artifacts=["major", "relic"], events=1, abandoned=1, prisons=1,
+            artifacts=["major", "relic"], abandoned=1, prisons=1,
         )
         cave = dict(
             mines=[("rare", (0, 999)), ("ore_pit", (0, 999))],
@@ -1492,6 +1490,10 @@ def _generate(
         open_pockets(output_path, knowledge)
         # A way opened later would change who is near to what.
         open_tunnels(output_path, knowledge)
+        # Nobody lives on a bare rock in the sea while the others have fields.
+        poor = cramped(output_path, knowledge, 0.4 if attempt < MINE_TRIES else 0.15)
+        if poor is not None:
+            raise _Retry(f"no room around the home of player {poor}")
         # Everybody has a mine of a kind near home, or nobody does.
         level_mines(output_path, knowledge, spare_first=attempt < MINE_TRIES)
         if attempt < 2 * MINE_TRIES:
@@ -1822,7 +1824,7 @@ def _fortify(b: Builder, passages, zones) -> None:
             garrisons[t.model.lower()] = t
     walls = {t.model.lower(): t for t in b.cat.of_type("decorative")
              if t.model.lower().startswith("walls.")}
-    if not garrisons or not walls or set(b.rc.passage_kinds) <= {"dreams"}:
+    if not garrisons or not walls or set(b.rc.passage_kinds) <= {"castle"}:
         return
     for ps in passages:
         if not ps.guard_cell or rng.random() > 0.45:

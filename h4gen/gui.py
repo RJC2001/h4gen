@@ -41,6 +41,7 @@ from .config import (
     WATER_MODES,
     GenerationConfig,
     BOX_KINDS,
+    FIND_KINDS,
     GATE_TASKS,
     HUT_KINDS,
     HUT_REWARDS,
@@ -947,6 +948,7 @@ class App(tk.Tk):
         self.mission_huts = tk.StringVar(value="yes")
         self.passage_kinds = {k: tk.BooleanVar(value=True) for k in PASSAGE_KINDS}
         self.gate_tasks = {k: tk.BooleanVar(value=True) for k in GATE_TASKS}
+        self.find_kinds = {k: tk.BooleanVar(value=True) for k in FIND_KINDS}
         self.box_kinds = {k: tk.BooleanVar(value=True) for k in BOX_KINDS}
         self.hut_kinds = {k: tk.BooleanVar(value=True) for k in HUT_KINDS}
         self.hut_rewards = {k: tk.BooleanVar(value=True) for k in HUT_REWARDS}
@@ -1461,6 +1463,8 @@ class App(tk.Tk):
                          {k: SIGNS[s] for k, s in GATE_SIGNS.items()}, self.quest_gates)
         self._seg_field(box, tr(self.language, "pandora"), self.pandora, switch,
                         command=self._sync_missions, guide="finds")
+        self._toggle_row(box, "find_kinds", "finds", self.find_kinds,
+                         {k: SIGNS[f"finds_{k}"] for k in FIND_KINDS}, self.pandora)
         self._toggle_row(box, "box_kinds", "box", self.box_kinds,
                          {k: SIGNS[s] for k, s in BOX_SIGNS.items()}, self.pandora)
         self._seg_field(box, tr(self.language, "mission_huts"), self.mission_huts, switch,
@@ -2127,6 +2131,7 @@ class App(tk.Tk):
             passage_kinds=[k for k, v in self.passage_kinds.items() if v.get()],
             gate_tasks=[k for k, v in self.gate_tasks.items() if v.get()],
             pandora=self.pandora.get(),
+            find_kinds=[k for k, v in self.find_kinds.items() if v.get()],
             box_kinds=[k for k, v in self.box_kinds.items() if v.get()],
             mission_huts=self.mission_huts.get(),
             hut_kinds=[k for k, v in self.hut_kinds.items() if v.get()],

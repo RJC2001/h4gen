@@ -26,7 +26,7 @@ from .passages import N8, _is_army
 from .placement import is_water_model
 from .world import RIM
 
-RINGS = ((0, 15), (16, 60))     # steps from the town
+RINGS = ((0, 15), (16, 60))     # steps from the town, on slow ground fewer
 NEARER = 8          # who has no land in the far ring gets things this far from home
 LOOT = {"material_pile": 1, "random_material_pile": 1, "campfire": 1, "treasure": 2,
         "random_potion": 1}
@@ -39,6 +39,7 @@ GUARDED = 2         # loot this close to a monster is guarded
 LAND = 998          # further than this from everybody lies across the sea
 CLOSE = 30          # gems this close are taken in the first days
 OUT = 60            # none is put further out
+ROOM = 20           # the land this many steps around a town is its home
 ARMY = 2000         # power of a starting army
 
 
@@ -233,6 +234,7 @@ def level_loot(path: str, knowledge, colours=None) -> int:
     colours = [c for c in field.colours if field.dist[c] and (colours is None or c in colours)]
     if len(colours) < 2:
         return 0
+    field.dist = field.march()
     rng, moved = random.Random(field.m["seed"]), 0
     for ring in range(len(RINGS)):
         full, stuck, refused = set(), set(), set()  # no room, nothing to give, what fits not where
@@ -289,10 +291,19 @@ def level_loot(path: str, knowledge, colours=None) -> int:
     return moved
 
 
+def cramped(path: str, knowledge, least: float) -> int | None:
+    """A player who has less than this part of the widest home's room, if any."""
+    field = _Field(h4map.parse(path), knowledge)
+    room = {c: sum(n <= ROOM for n in way.values()) for c, way in field.dist.items()}
+    poor = min(room, key=room.get)
+    return poor if room[poor] < least * max(room.values()) else None
+
+
 def uneven_loot(path: str, knowledge, colours=None) -> list[str]:
     """What is uneven, for checks."""
     field = _Field(h4map.parse(path), knowledge)
     colours = [c for c in field.colours if colours is None or c in colours]
+    field.dist = field.march()
     loot = _loot(field, colours)
     out = []
     for (_low, high), sums in zip(RINGS, _sums(field, loot, colours)):

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import statistics
 from collections import defaultdict, deque
+from heapq import heappop, heappush
 
 from . import h4map
 from .biomes import suits
@@ -36,6 +37,10 @@ LONGER = 8          # no walk to a building may grow by more
 KINDS = {"sawmill": "wood", "ore pit": "ore", "gold": "gold", "gem": "rare",
          "crystal": "rare", "sulfur": "rare", "alchemists lab": "rare"}
 FAR = 10 ** 6
+# How much longer a step takes by the ground (from the manual of the game);
+# an army is not slowed on the ground its faction calls home.
+SLOW = {2: 1.25, 3: 2, 4: 1.25, 5: 1.75, 6: 1.5}
+NATIVE = {"life": 1, "nature": 1, "might": 2, "chaos": 3, "death": 4, "order": 5}
 # What gives way to a mine when a home is too crowded.
 MINOR = PICKUPS - {"pandoras_box"} | {
     "sign", "shrine", "random_shrine", "school", "teacher", "random_teacher", "fountain",
@@ -126,6 +131,7 @@ class _Field:
                 if a is not b and self._linked(a, b):
                     for c in self.doors(a):
                         jumps[c] += self.doors(b)
+        self.links = jumps
         self.dist = {c: self._steps(towns.get(c) or heroes.get(c, []), jumps)
                      for c in self.colours}
         # Too close to a start for a monster.
@@ -157,6 +163,36 @@ class _Field:
                     seen[n] = seen[c] + 1
                     q.append(n)
         return seen
+
+    def march(self) -> dict:
+        """Like :attr:`dist`, but in steps on easy ground: snow or a swamp
+        takes longer to cross, unless it is native to the player's faction.
+        A road is easy ground.  Nobody knows the faction of a random town."""
+        out = {}
+        for c, steps in self.dist.items():
+            home = next((NATIVE.get(o.get("major")) for o in self.objs
+                         if o["type"] == "town" and o.get("owner") == c), None)
+            cost = {k: 1 if k[1:] in self.roads[k[0]] or g == home else SLOW.get(g, 1)
+                    for k, g in self.kind.items()}
+            seen: dict = {}
+            queue = [(0, cell) for cell, n in steps.items() if n == 0]
+            while queue:
+                n, cell = heappop(queue)
+                if cell in seen:
+                    continue
+                seen[cell] = n
+                lv, x, y = cell
+                ground = self.ground[lv]
+                for dx, dy in N8:
+                    to = (lv, x + dx, y + dy)
+                    if (to not in seen and to[1:] in ground and not (
+                            dx and dy and (x + dx, y) not in ground and (x, y + dy) not in ground)):
+                        heappush(queue, (n + cost[to], to))
+                for to in self.links.get(cell, []):
+                    if to not in seen:
+                        heappush(queue, (n + 1, to))
+            out[c] = {cell: round(n) for cell, n in seen.items()}
+        return out
 
     def mines(self) -> dict:
         """``{kind: {colour: [(steps, mine), ...]}}``, nearest first.  A mine

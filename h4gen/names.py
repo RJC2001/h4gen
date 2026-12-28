@@ -191,7 +191,9 @@ def find_texts(language: str) -> dict:
             "spot": {"gold": "Pod kamieniem leży zakopana sakiewka.",
                      "goods": "Wdzięczny wędrowiec dzieli się z tobą zapasami.",
                      "artifact": "W zaroślach znajdujesz porzucony wóz kupca.",
-                     "troops": "Napotkani wędrowcy chcą walczyć u twego boku."},
+                     "troops": "Napotkani wędrowcy chcą walczyć u twego boku.",
+                     "exp": "Stary weteran dzieli się z tobą swoją wiedzą.",
+                     "choice": "Ocalony kupiec chce ci się odwdzięczyć."},
             "sea": "Fale wyrzuciły tu skrzynię.",
             "band": "Banda grasująca w okolicy została rozbita.",
         }
@@ -202,7 +204,9 @@ def find_texts(language: str) -> dict:
         "spot": {"gold": "A buried purse lies under a stone.",
                  "goods": "A grateful traveller shares supplies with you.",
                  "artifact": "You find a merchant's abandoned cart in the bushes.",
-                 "troops": "Wanderers you meet want to fight by your side."},
+                 "troops": "Wanderers you meet want to fight by your side.",
+                 "exp": "An old veteran shares his knowledge with you.",
+                 "choice": "A merchant you saved wants to repay you."},
         "sea": "The waves have brought a crate here.",
         "band": "The band roaming nearby has been broken.",
     }

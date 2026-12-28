@@ -39,7 +39,7 @@ MIGHT_ALTARS = 2    # shrines near a Stronghold that turn into altars; the rest 
 LUCK = {1: "moral-luck boosters.adventurers totem", 2: "moral-luck boosters.luck stone"}
 
 # What places near home are worth against each other.
-PERKS = {"teacher": 3, "random_teacher": 3, "school": 3, "tree_of_knowledge": 4, "shrine": 1,
+PERKS = {"teacher": 3, "sphinx": 1, "random_teacher": 3, "school": 3, "tree_of_knowledge": 4, "shrine": 1,
          "random_shrine": 1, "arena": 3, "creature_bank": 3, "random_artifact": 3, "artifact": 3,
          "temple": 1, "random_temple": 1, "mana_recharger": 1, "weekly_material_generator": 2,
          "random_weekly_material_generator": 2, "windmill": 2, "training_grounds": 3,

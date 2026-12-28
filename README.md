@@ -172,7 +172,8 @@ informacji*, a potem *Uruchom mimo to*.
   lost nearby, or hire out creatures, sell artifacts or give one lesson for gold.
 - Pandora's boxes hold gold, resources, experience, creatures, an artifact, a stronger hero,
   a choice of gold or experience, or an ambush: a fight at once, without a warning, for a
-  greater reward. All are guarded alike, so nobody can tell which is which.
+  greater reward. All are guarded alike, so nobody can tell which is which. Hidden events,
+  as many as boxes, give smaller gifts of the same sort; either may be switched off.
   A scroll beside the quest gates, Pandora's boxes and mission huts opens a window that
   tells what to expect of them.
   Abandoned mines are held by Chaos or Death creatures the game picks itself.
