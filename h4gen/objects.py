@@ -155,6 +155,13 @@ TOWN_BUILDINGS = 43
 DEFAULT_BUILT = 0x10320A
 TOWN_FORT, TOWN_MAGE_GUILD = 3, 20
 START_BUILT = DEFAULT_BUILT      # what the town of every player starts with
+# The rest by number: 1-2 town and city hall, 3-5 fort, citadel and castle,
+# 7 caravan, 8 prison, 11 grail, 12-19 two dwellings of each creature level,
+# 20-24 mage guild levels, 25-26 libraries, 27-42 what one faction alone has.
+TOWN_SPECIALS = {
+    "haven": (27, 28, 29), "academy": (30, 31), "necropolis": (32, 33),
+    "asylum": (34, 35, 36), "preserve": (37, 38, 39), "stronghold": (35, 40, 41, 42),
+}
 
 
 def town_buildings(raw: bytes) -> tuple[int, int, int, int] | None:
@@ -263,6 +270,45 @@ def start_buildings(raw: bytes, stronghold: bool) -> bytes:
     built = START_BUILT & ~(1 << TOWN_MAGE_GUILD) if stronghold else START_BUILT
     built &= allowed
     return (raw[:at] + p8(1) + built.to_bytes(6, "little") + allowed.to_bytes(6, "little")
+            + raw[at + length:])
+
+
+def neutral_buildings(raw: bytes, model: str, rng, banned=(), *, coast: bool = False) -> bytes:
+    """A town of nobody with buildings of its own, some of them forbidden.
+
+    Buildings that grow in steps (halls, walls, mage guild) are whole up to
+    the step drawn.  Dwellings stand without those they would need, but a
+    town has one of the two of levels 2 to 4, as on the original maps.  A
+    random town gets only what every faction has.
+    """
+    raw = set_town_buildings(raw, banned, coast=coast)
+    at, length, _built, allowed = town_buildings(raw)
+    model = model.lower()
+    own = next((v for k, v in TOWN_SPECIALS.items() if k in model), ())
+    guild = "stronghold" not in model
+
+    def steps(first, count, weights):
+        return range(first, first + rng.choices(range(count + 1), weights)[0])
+
+    built = {*steps(1, 2, (3, 5, 2)), *steps(3, 3, (3, 5, 2, 1))}
+    if guild:
+        built.update(steps(TOWN_MAGE_GUILD, 5, (4, 4, 3, 2, 1, 1)))
+    built.update(n for n in (12, 13) if rng.random() < 0.7)
+    for first, chance in ((14, 0.5), (16, 0.3), (18, 0.15)):
+        if rng.random() < chance:
+            built.add(first + rng.randrange(2))
+    others = ((TOWN_TAVERN, 0.5), (TOWN_BLACKSMITH, 0.35), (7, 0.2), (8, 0.3), (TOWN_SHIPYARD, 0.3),
+              *((n, 0.15) for n in (25, 26) if guild), *((n, 0.25) for n in own))
+    built.update(n for n, chance in others if rng.random() < chance)
+
+    # Forbidden for whoever takes the town: a few in half of the towns.
+    may = [n for n in (2, 4, 5, 7, 8, TOWN_TAVERN, TOWN_BLACKSMITH, *range(14, 20),
+                       *(range(21, 27) if guild else ()), *own) if n not in built]
+    if rng.random() < 0.5:
+        for n in rng.sample(may, min(len(may), rng.choice((1, 1, 2, 2, 3, 4)))):
+            allowed &= ~(1 << n)
+    bits = sum(1 << n for n in built) & allowed
+    return (raw[:at] + p8(1) + bits.to_bytes(6, "little") + allowed.to_bytes(6, "little")
             + raw[at + length:])
 
 

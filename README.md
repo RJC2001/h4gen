@@ -65,6 +65,8 @@ informacji*, a potem *Uruchom mimo to*.
   random or fixed town counts. Towns are distributed around the map rather
   than clustered by owner, and neutral towns fill the wilderness like neutral
   mines. Balanced maps give every player the same number of towns and heroes.
+  Neutral towns, random ones too, have buildings of their own: a dwelling may
+  stand there without the ones it needs, and some buildings may be forbidden.
 - Random hero class by default, or a concrete starting class. Starting
   classes are the game's 11 base classes; advanced classes are earned during
   play, as in the original game. Random classes are rolled inside the player's

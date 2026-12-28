@@ -57,6 +57,7 @@ from .objects import (
     arena_victory_event,
     make_army_object,
     make_town,
+    neutral_buildings,
     starting_army,
     player_link,
     with_patrol,
@@ -783,8 +784,11 @@ class Builder:
                     continue
                 town = self.occ.put(tmpl, x, y, zone.level, acc, raw=raw, zone=zone.index)
                 self.town_owners[id(town)] = owner
-                if _town_on_coast(self, town):
-                    # Only a town by the water may build a shipyard.
+                # Only a town by the water may build a shipyard.
+                coast = _town_on_coast(self, town)
+                if owner == 6:
+                    town.raw = neutral_buildings(town.raw, tmpl.model, self.rng, self.banned, coast=coast)
+                elif coast:
                     town.raw = set_town_buildings(town.raw, self.banned, coast=True)
                 if owner != 6:
                     self.starts.append((acc[0], acc[1], zone.level))
