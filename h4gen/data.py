@@ -21,7 +21,7 @@ from pathlib import Path
 from . import h4map
 from .h4map import R, p8, p16, ps16, row_ranges
 
-CATALOG_VERSION = 11
+CATALOG_VERSION = 12
 FOOTPRINT_VERSION = 1
 ROSTER_VERSION = 2
 ARTIFACT_LEVELS_VERSION = 1
@@ -782,9 +782,11 @@ _PLACEHOLDER_ART = b"0.0;0..00000"
 _COMPLETE_TYPES = {
     "artifact", "abandoned_mine", "border_gate", "border_guard", "bridge",
     "creature_dwelling", "decorative", "ferry", "obelisk", "obelisk_marker",
-    "quest_guard", "random_conservatory", "seers_hut", "teleporter_entrance",
+    "garrison", "quest_guard", "random_conservatory", "seers_hut", "teleporter_entrance",
     "teleporter_exit", "tower", "victory_flag",
 }
+# Scenery that the game describes as "nothing".
+_COMPLETE_ALSO = {"seer's hut.wagon camp"}
 # Quest items and test objects of single scenarios, not meant for a random map.
 _COMPLETE_SKIP = ("internal.", "castle.", "default", "spell.")
 
@@ -807,7 +809,7 @@ def _object_header(d: bytes, width: int, height: int):
             raise ValueError
         return (number, text.decode("ascii")), at + 4 + length
 
-    for shift in range(60):
+    for shift in range(100):
         try:
             kind, at = pair(base + shift)
             if kind[0] >= 160 or len(kind[1]) < 4 or not kind[1].replace("_", "").isalpha():
@@ -856,9 +858,11 @@ def complete_catalog(cat: Catalog, game_dir: str, artifact_levels: dict[str, str
             if info is None or _PLACEHOLDER_ART in d:
                 continue
             (tid, kind), (mid, major), (nid, minor) = info
-            if kind not in _COMPLETE_TYPES:
+            if kind not in _COMPLETE_TYPES and key not in _COMPLETE_ALSO:
                 continue
             donors = [t for t in cat.of_type(kind) if t.source != "game data"]
+            if kind == "garrison":     # an owned one is a byte longer
+                donors = [t for t in donors if t.owner_off is not None and t.raw[t.owner_off] == 6]
             tail = p16(0)
             owner = owner_off = None
             head = _record_header(model, tid, kind, mid, major, nid, minor)

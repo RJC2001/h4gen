@@ -65,7 +65,7 @@ from .objects import (
     with_patrol,
     with_random_link,
 )
-from .placement import (Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours,
+from .placement import (TOP_ROWS, Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours, sticks_out,
                         random_monster_raw)
 from .world import (FACTION_BIOMES, LayoutPlan, World, _components, build_passages, build_surface, build_underground, cave_in, closed_homes, curve, disc,
                     shortest_path)
@@ -280,6 +280,7 @@ class Builder:
         self.level_tasks: list[tuple] = []    # (level asked for, its words for any level)
         self.level_limit = None               # the highest level the map can ask for
         self.wall_ends: list = []
+        self.springs: list = []         # tiles behind a waterfall
         self.prison_used = False
         self.key_colours: list[str] = []
         self._nets: dict[int, set] = {}
@@ -956,7 +957,7 @@ class Builder:
             shape = self.k.shape(model)
             # Columns stand in pairs and animals where they live (see extras); a
             # waterfall needs a cliff over a river.
-            if model.startswith(("columns.", "animals.", "water falls.")):
+            if model.startswith(("columns.", "animals.", "water falls.", "seer's hut.")):
                 continue
             if not shape.blocked or shape.width * shape.height > 36:
                 continue
@@ -1013,8 +1014,10 @@ class Builder:
                 return False
             if small:
                 pool = [p for p in pool if len(p[1].blocked) <= 3]
-                if not pool:
-                    return False
+            if w.row(c) < TOP_ROWS and not water:
+                pool = [p for p in pool if p[0].model.lower().startswith(("mountains.", "trees."))]
+            if not pool:
+                return False
             for tmpl, shape, _ in rng.choices(pool, [p[2] for p in pool], k=6):
                 bx, by = rng.choice(shape.blocked or [(0, 0)])
                 x, y = c[0] - bx, c[1] - by
@@ -1026,7 +1029,7 @@ class Builder:
                             or w.rock[lv][cc] or water != w.is_water(lv, cc)):
                         ok = False
                         break
-                if not ok or any(bc in occ.blocked[lv] for bc in blocked):
+                if not ok or any(bc in occ.blocked[lv] for bc in blocked) or sticks_out(w, tmpl.model, cells):
                     continue
                 # No snowy mountain that lies mostly in the meadow next door.
                 fit = sum(scenery_suits(tmpl.model, w.terrain[lv][bc][0], w.dark[lv]) for bc in blocked)
@@ -1039,6 +1042,14 @@ class Builder:
                 occ.decor[lv] |= set(cells)
                 return True
             return False
+
+        # A stream that falls from a rock: the rock stands behind the waterfall.
+        for c in self.springs:
+            stone = [p for p in pools.get(key_of(0, c), [])
+                     if p[0].model.lower().startswith(("mountains.", "rocks."))]
+            for some in (stone, stone, stone):
+                if c in w.cell_set and c not in occ.blocked[0] and try_at(0, c, some):
+                    break
 
         # A wall that does not end against rock gets a mountain or a tall tree
         # beyond its last post, so it never just stops in the open.
@@ -1126,14 +1137,7 @@ class Builder:
                 return try_at(lv, c, [p for p in pool if _family(p[0].model) == kind], water=True)
 
             if not w.dark[lv] and water_pool:
-                sea = [c for c in w.cells if w.is_water(0, c) and c not in occ.used[0]
-                       and c not in occ.keep[0]]
-                for _ in range(len(sea) // 150):
-                    c = rng.choice(sea)
-                    adrift(c, water_pool)
-                for _ in range(len(sea) // 120 if density else 0):
-                    c = rng.choice(sea)
-                    adrift(c, soft_water)
+                extras.sea_scenery(self, step + 1 if step else 0)
             elif w.dark[lv] and density:
                 lakes = [c for c in w.cells if w.is_water(lv, c)]
                 for pool, share in ((water_pool, 18), (soft_water, 14)):
@@ -1352,6 +1356,7 @@ def _generate(
             _hut_near(b, home, others, set())
         _obelisks(b, zones)
         extras.magi(b, zones)
+        extras.dark_castle(b, [*zones, *caves])
         extras.more(b, [*zones, *caves])
         extras.victory_flags(b, player_zone)
         extras.neutral_hero(b, zones)
@@ -1408,6 +1413,7 @@ def _generate(
         if not rc.cave_only:
             extras.rivers(b)
             extras.fields(b, zones, density)
+            extras.wagon_camp(b, zones)
         extras.cave_lakes(b)
         if density:
             extras.hedges(b, density)
@@ -1717,13 +1723,15 @@ def _garrison_raw(tmpl: Template, stacks) -> bytes | None:
         return None
     finally:
         h4map.read_army = orig
-    if "pos" not in start or r.pos != len(tmpl.raw):
+    if r.pos != len(tmpl.raw):
         return None
+    # One without an army ends with a zero in its place.
+    at = start.get("pos", len(tmpl.raw)) - 1
     army = p16(0)
     for kind, count in stacks[:7]:
         army += p8(0) + p16(0) + pi16(kind) + pi16(count)
     army += p8(0xFF) * (7 - min(7, len(stacks)))
-    return tmpl.raw[:start["pos"] - 1] + p8(1) + army
+    return tmpl.raw[:at] + p8(1) + army
 
 
 def _open_passages(b: Builder, passages) -> None:
@@ -2243,6 +2251,8 @@ def _seal_diagonals(b: Builder, warnings) -> None:
             t, sub = w.terrain[lv][c]
             suited = [p for p in anywhere if scenery_suits(p[0].model, t, w.dark[lv])]
             pool = singles.get(f"{t}.{sub}") or suited or anywhere
+            if w.row(c) < TOP_ROWS:    # a trunk covers the edge better than half a stone
+                pool = [p for p in pool if p[0].model.lower().startswith("trees.")] or pool
             if not pool:
                 left += 1
                 continue

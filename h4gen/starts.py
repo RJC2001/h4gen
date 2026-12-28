@@ -24,6 +24,7 @@ from .mines import _Field
 from .objects import patch_position
 from .passages import N8, _is_army
 from .placement import is_water_model
+from .world import RIM
 
 RINGS = ((0, 15), (16, 60))     # steps from the town
 NEARER = 8          # who has no land in the far ring gets things this far from home
@@ -104,12 +105,17 @@ def _guarded(field: _Field, o: dict, reach: int) -> bool:
                for g, x, y in field.guards)
 
 
+def _on_top(field: _Field, x: int, y: int) -> bool:
+    """Whether a thing there would stick out above the top of the map."""
+    return (x - RIM, y) not in field.board or (x, y - RIM) not in field.board
+
+
 def _place(field: _Field, o: dict, colour: int, low: int, high: int, rng) -> tuple | None:
     """A clear spot for ``o`` that many steps from the home of ``colour``."""
     spots, tight = [], []
     for cell, far in field.dist[colour].items():
         lv, x, y = cell
-        if not max(low, 4) <= far <= high or (x, y) not in field.ground[lv]:
+        if not max(low, 4) <= far <= high or (x, y) not in field.ground[lv] or _on_top(field, x, y):
             continue
         if any(field.dist[c].get(cell, 999) <= far for c in field.colours if c != colour):
             continue
@@ -184,7 +190,7 @@ def _beside(field: _Field, spot: tuple, taken: set, rng) -> tuple | None:
     lv, x, y = spot
     cells = [(lv, x + i, y + j) for i, j in N8 if (x + i, y + j) in field.ground[lv]
              and (x + i, y + j) not in field.busy[lv] | field.front[lv] | field.roads[lv]
-             and (x + i, y + j) not in field.origins[lv]
+             and (x + i, y + j) not in field.origins[lv] and not _on_top(field, x + i, y + j)
              and (lv, x + i, y + j) not in field.safe | taken]
     return rng.choice(cells) if cells else None
 

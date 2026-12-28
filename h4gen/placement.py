@@ -62,6 +62,19 @@ WATER_MODELS = {
     "seer's hut.houseboat", "miscellaneous.quest guard water",
 }
 COAST_TYPES = {"shipyard"}
+# Rows at the top of the map where a thing would stick out of the picture.
+TOP_ROWS = 2
+
+
+def sticks_out(w, model: str, cells) -> bool:
+    """Whether scenery on ``cells`` would stand half above the top of the map.
+    Trees may come a row closer than bushes and rocks, and mountains cover the
+    edge as in the original maps, as long as their foot is on the board."""
+    rows = [w.row(c) for c in cells]
+    kind = model.lower().split(".")[0]
+    if kind == "mountains":
+        return max(rows) < TOP_ROWS
+    return min(rows) < (TOP_ROWS - 1 if kind == "trees" else TOP_ROWS)
 
 
 def is_water_model(tmpl: Template) -> bool:
@@ -108,7 +121,7 @@ class Occupancy:
                 suits(tmpl.model, w.terrain[level].get(c, (0, 0))[0]) for c in cells):
             return None
         for c in cells:
-            if c not in w.cell_set:
+            if c not in w.cell_set or w.row(c) < TOP_ROWS:
                 return None
             if w.rock[level][c]:
                 return None

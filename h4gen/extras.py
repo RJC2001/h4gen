@@ -32,7 +32,7 @@ from .objects import (
     mission_guard_army, mission_hut_kind, mission_visit, placed_event,
     _seq, ambush, choice, has_artifact, hero_bonus, shop_visit, lesson_visit, take_artifact, some_goods, take_creatures, take_material, task_visit,
 )
-from .placement import Placed, is_water_model
+from .placement import TOP_ROWS, Placed, is_water_model
 from .world import ORTHO
 
 # Colour of a keymaster set -> the word the guard and gate models use for it.
@@ -430,7 +430,7 @@ def sea_army(b, cell, level: int = 1) -> None:
 def patrols(b, sea: set) -> None:
     """Ships and beasts out on the open sea, well apart and far from the starts."""
     w, occ, rng = b.world, b.occ, b.rng
-    spots = [c for c in sorted(sea) if c not in occ.used[0] and c not in occ.blocked[0] and c not in occ.keep[0]
+    spots = [c for c in sorted(sea) if c not in w.rim and c not in occ.used[0] and c not in occ.blocked[0] and c not in occ.keep[0]
              and not b.safe_area(c, 0) and all(n in sea for n in w.neighbours8(c))]
     rng.shuffle(spots)
     for _ in range(min(5, len(sea) // 700)):
@@ -491,6 +491,15 @@ def fill_sea(b, zones) -> None:
             if (p and p.access and len(body) >= 150
                     and rng.random() < SEA_GUARDED.get(p.type, 0)):
                 sea_army(b, p.access, rng.choice((1, 2, 2, 3)))
+    # Nobody sails half a sea and finds nothing.
+    for body in bodies:
+        near = within(w, body & occ.used[0], 13)
+        for c in rng.sample(spots := sorted(body - b.closed_water), len(spots)):
+            if c in near:
+                continue
+            around = [q for q in spots if w.tile_distance(c, q) <= 3]
+            p = occ.place_in(rng.choice(water[varied(rng, types, laid)]), around, 0, water=True)
+            near |= within(w, p.cells if p else [c], 13)
     if b.rc.mission_huts and size >= 300 and rng.random() < 0.6:
         _houseboat(b, cells)
     patrols(b, sea)
@@ -1315,9 +1324,12 @@ def grounds_of(b, model: str, level: int = 0) -> list[tuple[str, int]]:
     if climate(model) is None:
         total = sum(aff.values())
         return [(k, n) for k, n in aff.items() if n >= 0.05 * total]
+    if aff and not any(suits(model, int(k.split(".")[0])) for k in aff):
+        aff = {f"{climate(model)[0]}.0": 1}        # only ever used out of its place
     return [(k, n) for k, n in aff.items() if scenery_suits(model, int(k.split(".")[0]), level)]
 
 
+WET = ("0.", "9.", "10.", "11.")       # seas and rivers
 GREEN = ("flowers", "shrubs.", "moss", "mushrooms")
 
 
@@ -1342,12 +1354,17 @@ def ground_cover(b, density: float) -> None:
             continue
         if shape.blocked or not aff or is_water_model(t) or model.startswith(("farms.", "walls.", "animals.", HEDGE)):
             continue
-        for key, share, n in _best_ground(aff):
-            if key.startswith(("4.", "15.", "16.")) and model.startswith(GREEN):
-                continue               # nothing green grows on lava
-            if suits(model, int(key.split(".")[0])):
-                pools.setdefault(key, []).append(
-                    (t, shape, share * min(30, n) ** 0.5 * COVER_SHARE.get(model.split(".")[0], 1)))
+        # Nothing green grows on lava, and one that the original maps use mostly
+        # in the water or on a ground that does not suit it still has the others.
+        right = {k: n for k, n in aff.items() if suits(model, int(k.split(".")[0]))
+                 and not k.startswith(WET)
+                 and not (k.startswith(("4.", "15.", "16.")) and model.startswith(GREEN))}
+        best = [g for g in _best_ground(aff) if g[0] in right] or _best_ground(right)
+        if not best and climate(model):
+            best = [(f"{climate(model)[0]}.0", 1.0, 1)]
+        for key, share, n in best:
+            pools.setdefault(key, []).append(
+                (t, shape, share * min(30, n) ** 0.5 * COVER_SHARE.get(model.split(".")[0], 1)))
     families: dict[tuple, list] = {}
     for key, pool in pools.items():
         for item in pool:
@@ -1356,7 +1373,7 @@ def ground_cover(b, density: float) -> None:
     def lay(lv, c, tmpl, shape) -> bool:
         cells = [(c[0] + dx, c[1] + dy) for dx in range(shape.width) for dy in range(shape.height)]
         for q in cells:
-            if (not w.is_open(lv, q) or q in occ.used[lv] or q in occ.decor[lv]
+            if (not w.is_open(lv, q) or not w.row(q) or q in occ.used[lv] or q in occ.decor[lv]
                     or q in occ.blocked[lv] or w.road[lv].get(q)):
                 return False
         raw = struct.pack("<iii", c[0], c[1], lv) + tmpl.raw[12:]
@@ -1394,6 +1411,35 @@ def ground_cover(b, density: float) -> None:
 RIVER_KINDS = {4: 10, 16: 10, 10: 10, 5: 11, 12: 11}
 
 
+def _waterfall(b, run: list) -> bool:
+    """The spring of a stream that runs towards the viewer is a waterfall under
+    a rock."""
+    w, occ = b.world, b.occ
+    dx, dy = run[1][0] - run[0][0], run[1][1] - run[0][1]
+    if dx + dy < 0:                    # it flows away from the viewer
+        return False
+    tiles = [run[0]]
+    if (run[2][0] - run[1][0], run[2][1] - run[1][1]) == (dx, dy):
+        tiles.append(run[1])
+    fit = []
+    for t in b.cat.of_type("decorative", "nothing"):
+        if t.model.lower().startswith("water falls."):
+            s = b.k.shape(t.model)
+            cells = [(run[0][0] + i, run[0][1] + j) for i in range(s.width) for j in range(s.height)]
+            if set(cells) <= set(tiles):
+                fit.append((t, cells))
+    if not fit:
+        return False
+    # One tile and two tiles alike, whatever the number of their models.
+    size = b.rng.choice(sorted({len(cells) for _, cells in fit}))
+    t, cells = b.rng.choice([f for f in fit if len(f[1]) == size])
+    raw = struct.pack("<iii", *run[0], 0) + t.raw[12:]
+    occ.objects.append(Placed(raw, t.type, t.model, *run[0], 0, None, cells, cells, decor=True))
+    x, y = run[0]
+    b.springs += [(x - 1, y - 1), (x - 1, y), (x, y - 1)]
+    return True
+
+
 def _footbridge(b, run: list, kind: int, free) -> bool:
     """A wooden bridge over a stream, which widens to two tiles below it."""
     w, occ, rng = b.world, b.occ, b.rng
@@ -1409,8 +1455,9 @@ def _footbridge(b, run: list, kind: int, free) -> bool:
             dx, dy = (0, sign) if along_x else (sign, 0)
             wide = [(q[0] + dx, q[1] + dy) for q in run[i - 1:i + 2]]
             one, two = (c[0] - dx, c[1] - dy), (c[0] + 2 * dx, c[1] + 2 * dy)
-            za, zb = _land_zone(b, one), _land_zone(b, two)
-            if (za is None or za is not zb or any(q in run or not free(q) for q in wide)
+            here = w.zone_of[0].get(one)
+            # Within one land only, also that of a player.
+            if (here is None or here != w.zone_of[0].get(two) or any(q in run or not free(q) for q in wide)
                     or not all(_free_land(b, q) and free(q) for q in (one, two))):
                 continue
             # Open ground on both sides, and a real way round to be saved.
@@ -1423,7 +1470,7 @@ def _footbridge(b, run: list, kind: int, free) -> bool:
             tmpl = models.get("movement modifiers.bridge.wood." + ("r" if along_x else "l"))
             if tmpl is None:
                 return False
-            if not (b.link(za, one) and b.link(zb, two)):
+            if not (b.link(w.zones[here], one) and b.link(w.zones[here], two)):
                 continue
             for q in wide:
                 if q in occ.keep[0]:           # the path to the bridge needs it
@@ -1433,7 +1480,7 @@ def _footbridge(b, run: list, kind: int, free) -> bool:
                 occ.blocked[0].add(q)
                 occ.decor[0].add(q)
             occ.keep[0].update(ways)
-            p = occ.put(tmpl, *min(c, wide[1]), 0, None, zone=za.index)
+            p = occ.put(tmpl, *min(c, wide[1]), 0, None, zone=here)
             occ.blocked[0] -= set(p.blocked)   # walked over, not round
             p.blocked = []
             return True
@@ -1485,6 +1532,8 @@ def rivers(b) -> None:
             w.terrain[0][n] = (kind, 0)
             occ.blocked[0].add(n)
             occ.decor[0].add(n)
+        if kind != 10 and not any(w.is_water(0, n) for n in w.neighbours8(c)):
+            _waterfall(b, run)
         if rng.random() < 0.75:
             _footbridge(b, run, kind, free)
         wanted -= 1
@@ -1538,6 +1587,136 @@ def cave_lakes(b) -> int:
     return made
 
 
+def _unique(b, large: float, huge: float) -> bool:
+    """Whether a one-off turns up: only on the two largest sizes, and seldom."""
+    size = b.rc.size
+    return b.rng.random() < (huge if size >= 304 else large if size >= 228 else 0)
+
+
+def wagon_camp(b, zones) -> None:
+    """Travellers' wagons by a road, a rare sight."""
+    w, occ, rng = b.world, b.occ, b.rng
+    camp = by_model(b, "nothing").get("seer's hut.wagon camp")
+    if camp is None or not _unique(b, 0.12, 0.2):
+        return
+    roads = [c for z in zones if z.kind == "neutral" for c in z.cells
+             if w.road[0].get(c) and w.terrain[0][c][0] in (1, 2, 6, 7)]
+    for x, y in rng.sample(roads, min(200, len(roads))):
+        for dx, dy in ((-3, 0), (0, -3), (2, 0), (0, 2)):
+            cells = [(x + dx + i, y + dy + j) for i in (0, 1) for j in (0, 1)]
+            if (all(_free_land(b, q) and w.row(q) >= TOP_ROWS and q not in occ.decor[0]
+                    and not w.road[0].get(q) for q in cells) and _roomy(b, cells)):
+                at = cells[0]
+                occ.objects.append(Placed(struct.pack("<iii", *at, 0) + camp.raw[12:], camp.type,
+                                          camp.model, *at, 0, None, cells, cells, decor=True))
+                occ.decor[0] |= set(cells)
+                occ.blocked[0] |= set(cells)
+                return
+
+
+def dark_castle(b, zones) -> None:
+    """A black castle on evil ground, held by a garrison: whoever takes it may
+    leave troops there.  One of a kind, and as far from every player."""
+    from .generator import CREATURE_GROWTH, _garrison_raw
+    rng = b.rng
+    tmpl = by_model(b, "garrison").get("miscellaneous.dark_castle")
+    lands = [z for z in zones if z.cells and z.kind != "player" and z.richness >= 2
+             and b.grounds(z) & set(EVIL_GROUND)]
+    if tmpl is None or not lands or not _unique(b, 0.08, 0.15):
+        return
+    levels = CREATURES_BY_FACTION_LEVEL[rng.choice(("death", "chaos"))]
+    stacks = []
+    for lvl, many in ((2, 2), (3, 2), (4, 1)):
+        for kind in rng.sample(levels[lvl - 1], min(many, len(levels[lvl - 1]))):
+            if kind not in SEA_CREATURES:
+                weeks = rng.uniform(4.5, 6.0) * b.rc.monster_strength
+                stacks.append((kind, 0 if b.rc.game_counts
+                               else even_count(b, kind, CREATURE_GROWTH[lvl] * weeks)))
+    raw = _garrison_raw(tmpl, stacks)
+    if raw is None:
+        return
+    for z in rng.sample(lands, len(lands)):
+        p = b.place(tmpl, z, guarded=True)
+        if p is None:
+            continue
+        if b.fair(p) and b.link(z, p.access):
+            p.raw = struct.pack("<iii", p.x, p.y, p.level) + raw[12:]
+            return
+        b.remove(p)
+
+
+# What drifts on the open sea, and how often.  Ice only near snow, lilies and
+# rushes only in the shallows of a green shore, rocks well off the coast and one another.
+ADRIFT = {"rocks.water": 10, "water objects.kelp": 4, "water objects.ice flows": 7,
+          "water objects.iceberg": 4, "water objects.lily pads": 7, "shrubs.cattails": 4,
+          "shrubs.reeds": 4}
+
+
+def sea_scenery(b, step: int) -> int:
+    """Rocks, kelp, ice and lilies all over the seas: nowhere ``step`` tiles of
+    water with nothing at all, as in the original maps."""
+    w, occ, rng = b.world, b.occ, b.rng
+    kinds: dict[str, list] = {}
+    for t in b.cat.of_type("decorative", "nothing"):
+        kind = t.model.lower().rsplit(".", 1)[0]
+        if kind in ADRIFT:
+            kinds.setdefault(kind, []).append((t, b.k.shape(t.model)))
+    sea = [c for c in w.cells if w.is_water(0, c)]
+    if not kinds or not sea or not step:
+        return 0
+    wet = set(sea)
+    shore = {n for c in sea for n in w.neighbours8(c) if n not in wet}
+    snow = within(w, [c for c in shore if w.terrain[0][c][0] == 5], 14)
+    green = within(w, [c for c in shore if w.terrain[0][c][0] in (1, 2, 3, 7)], 3)
+    reedy = within(w, [c for c in shore if w.terrain[0][c][0] in (1, 3, 7)], 1)
+    coast, edge = within(w, shore, 3), within(w, shore, 1)
+    solid = wet & (occ.blocked[0] | occ.used[0])
+    firm, beside = within(w, solid, 4), within(w, solid, 2)     # floes may lie closer
+    used: Counter = Counter()
+    made = 0
+
+    def lay(c) -> set:
+        """The tiles of what now lies on ``c``, or nothing."""
+        nonlocal made
+        fit = [k for k in kinds if ("ice" not in k or c in snow) and ("lily" not in k or c in green)
+               and (k != "rocks.water" or c not in coast) and ("shrubs" not in k or c in reedy)]
+        while fit:
+            kind = rng.choices(fit, [ADRIFT[k] for k in fit])[0]
+            fit.remove(kind)
+            pool = sorted(kinds[kind], key=lambda p: (used[p[0].model], rng.random()))[:8]
+            for t, s in pool:
+                at = (c[0] - s.width // 2, c[1] - s.height // 2)
+                cells = [(at[0] + i, at[1] + j) for i in range(s.width) for j in range(s.height)]
+                rock = [(at[0] + i, at[1] + j) for i, j in s.blocked]
+                if (any(q not in wet or q in occ.used[0] or q in occ.keep[0] or q in occ.decor[0]
+                        or q in occ.blocked[0] or w.row(q) < TOP_ROWS for q in cells)
+                        or any(q in beside or q in edge if "ice" in kind and len(rock) <= 4 else
+                               q in firm or (q in coast and "lily" not in kind) for q in rock)):
+                    continue
+                occ.objects.append(Placed(struct.pack("<iii", *at, 0) + t.raw[12:], t.type, t.model,
+                                          *at, 0, None, cells, rock, decor=True))
+                occ.decor[0] |= set(cells)
+                occ.blocked[0] |= set(rock)
+                firm.update(within(w, rock, 4))
+                beside.update(within(w, rock, 2))
+                used[t.model] += 1
+                made += 1
+                return set(cells)
+        return set()
+
+    for reach, share in ((step, 1.0), (step - 1, 0.45)):
+        near = within(w, shore | (wet & (occ.decor[0] | occ.used[0] | occ.blocked[0])), reach - 1)
+        for c in rng.sample(sea, len(sea)):
+            if c in near or rng.random() > share:
+                continue
+            laid = lay(c)
+            grows = laid and any(k in occ.objects[-1].model.lower() for k in ("kelp", "cattails", "reeds"))
+            for _ in range(rng.randint(0, 2) if grows else 0):
+                laid |= lay((c[0] + rng.randint(-2, 2), c[1] + rng.randint(-2, 2)))
+            near |= within(w, laid or {c}, reach - 1)
+    return made
+
+
 def _pieces(w, cells: set) -> list[set]:
     left, out = set(cells), []
     while left:
@@ -1579,7 +1758,7 @@ def fields(b, zones, density: float) -> None:
         x, y = rng.choice(rng.choice(land).cells)
         width, height = rng.randint(3, 6), rng.randint(3, 6)
         area = [(x + dx, y + dy) for dx in range(-1, width + 1) for dy in range(-1, height + 1)]
-        if not all(w.is_open(0, c) and c not in occ.used[0] and c not in occ.keep[0]
+        if not all(w.is_open(0, c) and w.row(c) >= TOP_ROWS and c not in occ.used[0] and c not in occ.keep[0]
                    and c not in occ.blocked[0] and c not in occ.decor[0] and c not in w.border[0]
                    and w.terrain[0][c][0] in ground[style[0]] for c in area):
             continue
@@ -1621,16 +1800,20 @@ def fields(b, zones, density: float) -> None:
 # Hedges by their tiles: along x, along y and on a single one.
 HEDGE = "shrubs.vines"
 HEDGES = {(2, 1): ("14", "16"), (1, 2): ("13", "15"), (1, 1): ("06", "05", "08", "07")}
+# Wild vines climb the back of a building in the same way, with gaps.
+VINES = {(2, 1): ("10", "12"), (1, 2): ("09", "11"), (1, 1): ("02", "01", "04", "03")}
 HEDGED = ("town", "random_town", "creature_dwelling", "shrine", "school", "temple", "academy",
           "sanctuary", "fountain", "conservatory", "random_conservatory", "teacher")
 
 
 def hedges(b, density: float) -> int:
-    """Hedges round the back of a town or another building; never elsewhere."""
+    """Hedges or wild vines round the back of a town or another building; never
+    elsewhere."""
     w, occ, rng = b.world, b.occ, b.rng
     kinds = {t.model.lower(): t for t in b.cat.of_type("decorative", "nothing")
              if t.model.lower().startswith(HEDGE)}
-    if density <= 0 or not all(f"{HEDGE}.{n}" in kinds for ns in HEDGES.values() for n in ns):
+    if density <= 0 or not all(f"{HEDGE}.{n}" in kinds for look in (HEDGES, VINES)
+                                 for ns in look.values() for n in ns):
         return 0
     homes = [p for p in occ.objects if p.type in HEDGED and p.access and not w.dark[p.level]]
     rng.shuffle(homes)
@@ -1643,7 +1826,9 @@ def hedges(b, density: float) -> int:
         # Buildings open to +x and +y; the hedge turns the corner on both sides.
         up = [(x0, y) for y in range(y0, y1 + 1)]
         down = [(x, y0) for x in range(x0 + 1, x1 + 1)]
-        if not all(c in w.cell_set and w.is_open(lv, c) and w.terrain[lv][c][0] in (1, 7)
+        wild = rng.random() < 0.4
+        if not all(c in w.cell_set and w.is_open(lv, c) and w.row(c) >= TOP_ROWS
+                   and w.terrain[lv][c][0] in ((1, 2, 3, 7) if wild else (1, 7))
                    and c not in occ.used[lv] and c not in occ.keep[lv] and c not in occ.blocked[lv]
                    and c not in occ.decor[lv] and not w.road[lv].get(c) for c in up + down):
             continue
@@ -1653,7 +1838,9 @@ def hedges(b, density: float) -> int:
             if len(line) % 2:
                 pieces.append((line[-1], (1, 1)))
             for c, (a, d) in pieces:
-                n = HEDGES[a, d][low if a + d > 2 else 2 * low + (line is down)]
+                if wild and rng.random() < 0.3:
+                    continue
+                n = (VINES if wild else HEDGES)[a, d][low if a + d > 2 else 2 * low + (line is down)]
                 t = kinds[f"{HEDGE}.{n}"]
                 cells = [(c[0] + i, c[1] + j) for i in range(a) for j in range(d)]
                 occ.objects.append(Placed(struct.pack("<iii", *c, lv) + t.raw[12:], t.type, t.model,
@@ -1920,7 +2107,7 @@ def animals(b, density: float) -> int:
             return False
         s, cells, blocked = occ._cells(t.model, *c)
         for q in cells:
-            if (q not in w.cell_set or w.is_water(0, q) != wet or q in occ.used[0]
+            if (q not in w.cell_set or w.row(q) < TOP_ROWS or w.is_water(0, q) != wet or q in occ.used[0]
                     or q in occ.decor[0] or q in occ.blocked[0] or q in occ.keep[0]
                     or w.road[0].get(q)
                     or (not wet and (not w.is_open(0, q) or w.terrain[0][q][0] not in ground))):

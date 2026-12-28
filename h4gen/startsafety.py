@@ -131,6 +131,7 @@ def clear_starts(path: str, knowledge) -> int:
                 # The pickup goes right behind the monster, away from the start.
                 spots = [(c[0] + dx, c[1] + dy) for dx, dy in N8]
                 spots = [s for s in spots if s in ground[lv] and s not in busy[lv]
+                         and (s[0] - RIM, s[1]) in board and (s[0], s[1] - RIM) in board
                          and s not in doors[lv] and s not in near_start[lv]]
                 if not spots:
                     continue

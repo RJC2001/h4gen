@@ -171,6 +171,7 @@ class World:
         self.rows = h4map.row_ranges(size)
         self.cells = [(x, y) for x, (s, e) in enumerate(self.rows) for y in range(s, e)]
         self.cell_set = set(self.cells)
+        self.top = min(x + y for x, y in self.cells)
         # Cells by the edge of the map: a unit there looks half off the board.
         self.rim = {(x, y) for x, y in self.cells
                     if any((x + dx, y + dy) not in self.cell_set
@@ -186,6 +187,10 @@ class World:
         self.visual = {c: storage_to_visual(c[0], c[1], size) for c in self.cells}
 
     # -- helpers --------------------------------------------------------------
+    def row(self, c) -> int:
+        """Rows between ``c`` and the top of the screen; row 0 is cut in half."""
+        return c[0] + c[1] - self.top
+
     def inside(self, x: int, y: int) -> bool:
         return (x, y) in self.cell_set
 
