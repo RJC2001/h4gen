@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from . import extras, h4map, names, skills
 from .biomes import OPEN_AIR, scenery_suits, suits
+from .boosts import fill_bare, level_boosts
 from .pockets import open_pockets, open_tunnels
 from .config import HUT_MISSIONS, HUT_SERVICES, GenerationConfig, resolve
 from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, Catalog, Template,
@@ -1516,12 +1517,18 @@ def _generate(
         # count among the places there, so these come after.
         level_artifacts(output_path, catalog, knowledge)
         level_perks(output_path, catalog, knowledge)
+        # Fountains, stables and totems: nobody has clearly fewer.
+        level_boosts(output_path, catalog, knowledge)
+        # No long walk past nothing at all.
+        fill_bare(output_path, catalog, knowledge)
         # Nor does anybody find much more around home than the others.
         level_loot(output_path, knowledge)
         # A cramped island may have no room to even things out: draw again.
         if attempt < 2 * MINE_TRIES and (uneven_perks(output_path, knowledge)
                                          or uneven_loot(output_path, knowledge)):
             raise _Retry("no room to share things out evenly")
+        # Loot that moved may have left a bare stretch.
+        fill_bare(output_path, catalog, knowledge, fair=True)
     # Then no monster may stand within a few steps of a player's start.
     clear_starts(output_path, knowledge)
     # And one guard is enough for things lying side by side.

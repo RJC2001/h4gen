@@ -155,6 +155,9 @@ informacji*, a potem *Uruchom mimo to*.
   Gems (which raise a hero's stats for good) and trees of knowledge are counted
   exactly: as many of each kind on everybody's land.
   Piles, chests and campfires also lie about without a guard, as many in every home.
+  Fountains, stables, totems and luck stones are counted too: who has clearly fewer
+  gets more. Where a hero would walk far past nothing at all, a pile, a chest or a
+  campfire is added (`h4gen/boosts.py`).
   Artifacts are drawn by the game at every start; only relics (the game has no random
   one) and those a mission asks for are certain ones.
   Altars, shrines and schools by a home teach skills its faction knows (those
