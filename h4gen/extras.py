@@ -1622,8 +1622,11 @@ RECRUITS = ("goblin knight", "dark champion", "evil sorceress", "gargantuan")
 def dark_castle(b, zones) -> None:
     """A black castle on evil ground, held by a garrison: whoever takes it may
     leave troops there, and every week one more joins them.  One of a kind,
-    and as far from every player."""
+    and as far from every player.  Its creatures come by an event, so it is
+    there only when garrisons are wanted."""
     from .generator import CREATURE_GROWTH, _garrison_raw
+    if "garrison" not in b.rc.passage_kinds:
+        return
     rng = b.rng
     tmpl = by_model(b, "garrison").get("miscellaneous.dark_castle")
     lands = [z for z in zones if z.cells and z.kind != "player" and z.richness >= 2

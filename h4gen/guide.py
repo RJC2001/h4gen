@@ -76,6 +76,7 @@ TASKS = {
                   (("adv_object.borderguard-bordergate.b gate teal.h4d", None), "way_password"),
                   (("adv_object.borderguard-bordergate.b guard teal.h4d", None), "way_border"),
                   (("adv_object.miscellaneous.garrison.h4d", None), "way_garrison"),
+                  (("adv_object.miscellaneous.Dark_Castle.h4d", None), "way_castle"),
                   (("adv_object.power ups.sphinx.h4d", None), "way_dreams"))),
         ("tasks", tuple((sign, f"task_{task}") for task, sign in GATE_SIGNS.items()))),
     "finds": (
