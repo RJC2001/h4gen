@@ -190,6 +190,53 @@ def soften(table: PatternTable, ground: dict, tiles: dict) -> None:
                     _add_half(table, tiles[c], c, key, other, *mine)
                 else:
                     _add_half(table, tiles[n], n, other, key, *theirs)
+    draw_once(table, ground, tiles)
+
+
+def draw_once(table: PatternTable, ground: dict, tiles: dict) -> int:
+    """Leave every half of an edge to one of its two tiles; the halves cut.
+
+    Drawn by both, each ground over the other, an edge comes out as a loose
+    strip.  The original maps have none.  A rounded corner stays, the straight
+    piece goes.
+    """
+    def drawn(c, cover, place, digit) -> int:
+        """0 nothing, 1 this half alone, 2 the whole corner."""
+        return max((1 + (have == 3) for t in tiles[c]["transitions"] if tuple(t[:2]) == cover
+                    for have in (MASK_CODE.get(t[2], 0) // place % 10,) if have in (digit, 3)),
+                   default=0)
+
+    cut = 0
+    for corner in (True, False):               # the clear cases first
+        for c, key in ground.items():
+            for step, halves in HALVES.items():
+                n = (c[0] + step[0], c[1] + step[1])
+                other = ground.get(n)
+                if other is None or other == key:
+                    continue
+                for mine, theirs in halves:
+                    here, there = drawn(c, other, *mine), drawn(n, key, *theirs)
+                    if not here or not there or corner and here == there:
+                        continue
+                    if here > there or here == there and table._covers(key, other):
+                        _cut_half(tiles[n], key, *theirs)
+                    else:
+                        _cut_half(tiles[c], other, *mine)
+                    cut += 1
+    return cut
+
+
+def _cut_half(tile, cover, place: int, digit: int) -> None:
+    out = []
+    for t in tile["transitions"]:
+        code = MASK_CODE.get(t[2], 0)
+        have = code // place % 10
+        if tuple(t[:2]) != cover or have not in (digit, 3):
+            out.append(t)
+            continue
+        code -= place * (digit if have == 3 else have)
+        out += [(*cover, mask, t[3]) for mask in _mask_ids(code)] if code else []
+    tile["transitions"] = out
 
 
 def _add_half(table, tile, c, base, cover, place: int, digit: int) -> None:

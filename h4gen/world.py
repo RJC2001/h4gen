@@ -26,6 +26,7 @@ from .transitions import NEIGHBOURS, soften
 
 WATER = (0, 0)
 DEEP_WATER = (0, 1)
+RAGGED = 2.6             # how far a shore strays from its line, in tiles
 # Cliffs: the most of a shore they take, their shortest stretch, the smallest water.
 CLIFF_SHARE, CLIFF_LENGTH, CLIFF_SEA = 0.38, 6, 60
 RIM = 2                  # width of the edge of the map without units and doors
@@ -586,6 +587,39 @@ def _clean_water(world: World, level: int, min_lake: int, min_island: int,
             ter[c] = v
 
 
+def _ragged(world: World, rng: random.Random) -> None:
+    """Bays and headlands along the open sea.
+
+    Shores cut out of zones run straight for long stretches.  Each is moved in
+    or out by up to ``RAGGED`` tiles; straits and narrow land stay as they are.
+    """
+    ter = world.terrain[0]
+    near = sorted(((math.hypot(dx, dy), dx, dy) for dx in range(-6, 7) for dy in range(-6, 7)
+                   if 0 < math.hypot(dx, dy) <= 6))
+    wet = {c: ter[c][0] == 0 for c in world.cells}
+    shore = {c for c in world.cells if any(wet[n] != wet[c] for n in world.neighbours8(c))}
+    band = {(x + dx, y + dy) for x, y in shore for _, dx, dy in near} | shore
+    away = {}                        # tiles to the shore, below zero at sea
+    for c in band & world.cell_set:
+        d = next((d for d, dx, dy in near if wet.get((c[0] + dx, c[1] + dy), wet[c]) != wet[c]), 6.5)
+        away[c] = 0.5 - d if wet[c] else d - 0.5
+    noise = Noise(rng, scale=9, octaves=2)
+    blur = [(math.exp(-d * d / 5), dx, dy) for d, dx, dy in near if d <= 3.7] + [(1.0, 0, 0)]
+    change = {}
+    for c, d in away.items():
+        if abs(d) > RAGGED + 1 or c in world.rim:
+            continue
+        round_ = [away[n] for _, dx, dy in near if _ <= 4.3 and (n := (c[0] + dx, c[1] + dy)) in away]
+        if (min(round_) > -4 if wet[c] else max(round_) < 4):
+            continue
+        parts = [(w, away[n]) for w, dx, dy in blur if (n := (c[0] + dx, c[1] + dy)) in away]
+        level = sum(w * v for w, v in parts) / sum(w for w, _ in parts)
+        level += max(-1.0, min(1.0, (noise(*c) - 0.5) * 3.5)) * RAGGED
+        if (level < 0) != wet[c]:
+            change[c] = WATER if level < 0 else (1, 0)
+    ter.update(change)
+
+
 def curve(a, b, rng: random.Random, bend: float = 0.25) -> list[tuple[float, float, float]]:
     """``(x, y, part of the way)`` along a gently bent line between two cells."""
     dx, dy = b[0] - a[0], b[1] - a[1]
@@ -880,6 +914,10 @@ def build_surface(world: World, plan: LayoutPlan, rng: random.Random) -> list[Zo
     min_lake = 12 if plan.water != "islands" else 30
     _clean_water(world, 0, min_lake=min_lake, min_island=25,
                  keep_islands=plan.water == "islands")
+    if plan.water != "none" and not plan.arena:
+        _ragged(world, rng)
+        _clean_water(world, 0, min_lake=min_lake, min_island=25,
+                     keep_islands=plan.water == "islands")
     if plan.water != "islands":
         _bridge_land(world, rng)
     world.zones.extend(zones)
