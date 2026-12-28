@@ -74,8 +74,15 @@ def _cut_off(m, sh, level: int) -> set[int]:
         if o["type"] in PICKUPS or o["type"] in BARRIERS:
             doors.append((x, y))
             continue
+        full = sh.full(o, x, y)
+        # Whoever beats a garrison walks through: what lies behind is no pocket.
+        gate = full[1] if o["type"] == "garrison" and len(full) == 3 else None
         for c in sh.blocked(o, x, y):
-            solid.setdefault(c, set()).add(i)
+            if c != gate:
+                solid.setdefault(c, set()).add(i)
+        if gate:
+            doors.append(gate)
+            continue
         if o["type"] == "decorative":
             scenery.add(i)
             continue

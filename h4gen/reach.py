@@ -10,13 +10,47 @@ passable: they cost a fight or a visit, not the game.
 from __future__ import annotations
 
 from . import h4map
-from .passages import N8, PICKUPS, _is_army, _is_bridge, _Shapes, _terrain
+from .passages import N8, PICKUPS, _distances, _is_army, _is_bridge, _Shapes, _terrain
 from .sailing import seas
 from .startsafety import MONSTER_TYPES
 
 TOWNS = ("town", "random_town")
 LOCKS = {"border_gate", "border_guard", "quest_guard", "quest_gate"}
 OPENED = LOCKS | {"garrison", "deletion_marker", "ferry", "ship"}
+GATE_DETOUR = 45       # a gate that a shorter walk leads round closes nothing
+
+
+def idle_gates(m: dict, knowledge) -> list[tuple[int, int, int]]:
+    """Gates and garrisons nobody needs: something stands right in the way
+    through, or a short walk leads round without passing another gate."""
+    sh = _Shapes(knowledge)
+    walk = _terrain(m, sh)[0]
+    free = [set(w) for w in walk]
+    gates = []
+    for o in m["objects"]:
+        if o["type"] in LOCKS or o["type"] == "garrison":
+            gates.append(o)
+            free[o["level"]].difference_update(sh.full(o, o["x"], o["y"]))
+        elif not (_is_army(o) or o["type"] in MONSTER_TYPES or o["type"] in PICKUPS or _is_bridge(o)):
+            free[o["level"]].difference_update(sh.blocked(o, o["x"], o["y"]))
+    idle = []
+    for o in gates:
+        lv, full = o["level"], sorted(sh.full(o, o["x"], o["y"]))
+        x, y = full[len(full) // 2]
+        if (x, y) not in walk[lv] or len(full) not in (1, 3):
+            continue                       # a chain at sea; the dark castle
+        if len(full) == 3:
+            dx, dy = (1, 0) if full[0][0] == x else (0, 1)
+            sides = [(x + dx, y + dy), (x - dx, y - dy)]
+        else:                              # a guard: whatever is open around it
+            sides = [(x + i, y + j) for i, j in N8 if (x + i, y + j) in free[lv]]
+        if not all(c in free[lv] for c in sides):
+            idle.append((lv, x, y))
+            continue
+        around = _distances(free[lv], sides[0], GATE_DETOUR, sides[1:]) if sides else {}
+        if len(sides) > 1 and all(c in around for c in sides[1:]):
+            idle.append((lv, x, y))
+    return idle
 
 
 def cut_off(m: dict, knowledge, town_ports: bool = True, *, locked: bool = False) -> list[tuple[int, int, str]]:

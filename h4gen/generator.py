@@ -38,7 +38,7 @@ from .guards import thin_guards
 from .mines import level_mines, uneven_mines
 from .passages import clear_passages
 from .ranges import vary_ranges
-from .reach import cut_off
+from .reach import GATE_DETOUR, cut_off, idle_gates
 from .sailing import open_seas, seas
 from .scenery import settle
 from .scenes import SCENES, fault, lay_ground, paint, tidy
@@ -279,6 +279,7 @@ class Builder:
         self.level_tasks: list[tuple] = []    # (level asked for, its words for any level)
         self.level_limit = None               # the highest level the map can ask for
         self.wall_ends: list = []
+        self.garrisoned: set[int] = set()    # creatures holding a garrison
         self.springs: list = []         # tiles behind a waterfall
         self.prison_used = False
         self.key_colours: list[str] = []
@@ -1494,6 +1495,8 @@ def _generate(
         open_pockets(output_path, knowledge)
         # A way opened later would change who is near to what.
         open_tunnels(output_path, knowledge)
+        if attempt < 2 * MINE_TRIES and idle_gates(h4map.parse(output_path), knowledge):
+            raise _Retry("a gate that can be walked round")
         # Nobody lives on a bare rock in the sea while the others have fields.
         poor = cramped(output_path, knowledge, 0.4 if attempt < MINE_TRIES else 0.15)
         if poor is not None:
@@ -1524,8 +1527,11 @@ def _generate(
     if not rc.arena:
         open_tunnels(output_path, knowledge)
     if not rc.arena:
+        done = h4map.parse(output_path)
+        if attempt < 2 * MINE_TRIES and idle_gates(done, knowledge):
+            raise _Retry("a gate that can be walked round")
         # In caves there is no way round: no key may be needed to meet.
-        apart = cut_off(h4map.parse(output_path), knowledge, locked=rc.cave_only)
+        apart = cut_off(done, knowledge, locked=rc.cave_only)
         if apart:
             raise _Retry(f"player {apart[0][0]} has no way to player {apart[0][1]}")
     # A cave ends in a wall, not in a bare black edge.
@@ -1657,6 +1663,10 @@ def _narrow(b: Builder, ps, zones) -> bool:
                 stack.append(n)
     if not starts:
         return False
+    dx, dy = (1, 0) if along_x else (0, 1)
+    if walk_between(w, (mid[0] - dx, mid[1] - dy), (mid[0] + dx, mid[1] + dy),
+                    w.border[0] | closed | beside | {mid}, GATE_DETOUR):
+        return False                   # another opening close by
     w.border[0] |= closed | {n for n in beside if w.is_open(0, n)}
     b.sealed |= closed | beside
     ps.cells = [c for c in ps.cells if c in path] or [mid]
@@ -1815,6 +1825,27 @@ def _open_passages(b: Builder, passages) -> None:
                     ps.cells.append(c)
 
 
+def _garrison_army(b: Builder, tier: int) -> list[tuple[int, int]]:
+    """Several weeks of growth of creatures of a passage's level: of one faction
+    or, as often, of any.  Everybody may serve, but no creature twice, and
+    those on duty in another garrison of the map only when nobody else is left."""
+    rng = b.rng
+    own = rng.choice(list(CREATURES_BY_FACTION_LEVEL.values())) if rng.random() < 0.5 else None
+    stacks: list[tuple[int, int]] = []
+    for lvl in {1: (1, 1, 2), 2: (2, 2, 1), 3: (3, 2, 2), 4: (4, 3, 3)}[tier]:
+        held = {k for k, _ in stacks} | extras.SEA_CREATURES
+        everybody = [k for k in extras.creatures_of_level(lvl)
+                     if k not in held and CREATURE_NAMES[k] != "mega dragon"]
+        kinds = [k for k in own[lvl - 1] if k not in held] if own else []
+        kinds = kinds or everybody
+        kind = rng.choice([k for k in kinds if k not in b.garrisoned]
+                          or [k for k in everybody if k not in b.garrisoned] or kinds)
+        b.garrisoned.add(kind)
+        weeks = rng.uniform(4.5, 6.0) * b.rc.monster_strength
+        stacks.append((kind, extras.even_count(b, kind, CREATURE_GROWTH[lvl] * weeks)))
+    return stacks
+
+
 def _fortify(b: Builder, passages, zones) -> None:
     """Some passages are held by a garrison with walls reaching the
     mountains on both sides, like in the original maps: a 1x3 garrison with
@@ -1953,16 +1984,12 @@ def _fortify(b: Builder, passages, zones) -> None:
         if not (bfs(fronts[0], set(za.cells) | set(zb.cells), {mid} | extra_border)
                 and bfs(fronts[1], set(za.cells) | set(zb.cells), {mid} | extra_border)):
             continue
+        # Another opening close by, and nobody would ever use the gate.
+        shut = w.border[0] | extra_border | blocked | {mid}
+        if walk_between(w, fronts[0], fronts[1], shut, GATE_DETOUR):
+            continue
         tier = max(1, min(4, ps.strength))
-        faction = rng.choice(list(CREATURES_BY_FACTION_LEVEL))
-        levels = CREATURES_BY_FACTION_LEVEL[faction]
-        # A garrison holds a real army: several weeks of growth of creatures
-        # of the passage's level, scaled by the chosen monster strength.
-        stacks = []
-        for lvl in {1: (1, 1, 2), 2: (2, 2, 1), 3: (3, 2, 2), 4: (4, 3, 3)}[tier]:
-            kind = rng.choice([k for k in levels[lvl - 1] if k not in extras.SEA_CREATURES])
-            weeks = rng.uniform(4.5, 6.0) * b.rc.monster_strength
-            stacks.append((kind, extras.even_count(b, kind, CREATURE_GROWTH[lvl] * weeks)))
+        stacks = _garrison_army(b, tier)
         # Blank numbers (0), as in some original maps: the game then draws
         # them when the map starts.
         if b.rc.game_counts:
@@ -2004,6 +2031,22 @@ def _fortify(b: Builder, passages, zones) -> None:
             b.occ.blocked[0].add(c)
             b.occ.decor[0].add(c)
         ps.fortified = True
+
+
+def walk_between(w: World, a, c, shut: set, limit: int) -> bool:
+    """Does a walk of at most ``limit`` steps over open land join two cells?"""
+    seen, front = {a}, [a]
+    for _ in range(limit):
+        ahead = []
+        for q in front:
+            for n in w.neighbours8(q):
+                if n == c:
+                    return True
+                if n not in seen and n not in shut and w.is_open(0, n):
+                    seen.add(n)
+                    ahead.append(n)
+        front = ahead
+    return False
 
 
 def _line(a, c) -> list:

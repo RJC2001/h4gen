@@ -23,7 +23,7 @@ from .doors import BUILT, LEAK, SCENERY, _near, _write, door_sides, has_door
 from .guards import _splits
 from .objects import patch_position
 from .passages import N8, PICKUPS, _is_army, _is_bridge, _Shapes, _distances, _terrain, is_field, roams
-from .reach import OPENED, TOWNS
+from .reach import LOCKS, OPENED, TOWNS
 from .startsafety import MONSTER_TYPES, SAFE_STEPS
 from .world import RIM
 
@@ -115,6 +115,10 @@ class _Field:
                 for side in door_sides(o, self.sh):
                     self.front[lv].update(side)
                 self.busy[lv].update(self.sh.full(o, x, y))
+            if o["type"] in LOCKS or o["type"] == "garrison":
+                # Whoever opens a gate walks on through it.
+                self.front[lv].update((a + i, b + j) for a, b in self.sh.full(o, x, y)
+                                      for i in range(-2, 3) for j in range(-2, 3))
             if o["type"] in TOWNS:
                 towns[o.get("owner")] += self.doors(o)
             if o["type"] in ("gateway", "teleporter_entrance", "teleporter_exit",
