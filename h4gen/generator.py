@@ -1959,9 +1959,9 @@ def _fortify(b: Builder, passages, zones) -> None:
             kind = rng.choice([k for k in levels[lvl - 1] if k not in extras.SEA_CREATURES])
             weeks = rng.uniform(4.5, 6.0) * b.rc.monster_strength
             stacks.append((kind, extras.even_count(b, kind, CREATURE_GROWTH[lvl] * weeks)))
-        # Some garrisons of the original maps leave the numbers blank (0):
-        # the game then draws them when the map starts.
-        if b.rc.game_counts or rng.random() < 0.35:
+        # Blank numbers (0), as in some original maps: the game then draws
+        # them when the map starts.
+        if b.rc.game_counts:
             stacks = [(kind, 0) for kind, _ in stacks]
         if colour:
             tent_zone = _tent_zone(b, ps, zones)

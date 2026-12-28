@@ -129,7 +129,9 @@ informacji*, a potem *Uruchom mimo to*.
   one of five strengths (x0.7, 1, 1.3, 1.6 and 2 times what the game itself would put
   there, written into the map) or a random one of them. The level chosen at the start
   still counts on top of a written strength: the game takes two thirds of it at the
-  lowest level and three times as much at the highest.
+  lowest level and three times as much at the highest. This goes for everybody who
+  fights: guards, garrisons, the Dark Castle, crews, bands, neutral heroes, mission huts
+  and ambushes in boxes.
 - Starting heroes have the editor's "default army": at every start the game gives them
   troops of the player's faction. Only the larger army of a smaller team is written
   into the map (when its faction is known).
@@ -233,8 +235,8 @@ informacji*, a potem *Uruchom mimo to*.
 - Zone-based layout: every player has a home zone, neutral zones in between
   and guarded passages; some passages are held by a garrison (or a keyed
   border gate) with walls running to the mountains and ending in a tower,
-  a mountain or a tall tree. Garrison armies are either fixed or, as in
-  several original maps, left to the game to roll (count 0). Roads vary
+  a mountain or a tall tree. Garrison armies are left to the game to
+  roll (count 0) unless a monster strength was chosen. Roads vary
   like in the original maps: some maps have none, some only link the
   towns, some reach every passage; they never cross impassable ground.
   Each zone is filled from the same recipe, and paths

@@ -242,14 +242,16 @@ def arena_victory_text(language: str = "pl") -> str:
 
 
 def mission_texts(language: str, guard: str, count: int) -> dict:
-    """Texts of a mission hut with its guards inside."""
+    """Texts of a mission hut with its guards inside; ``count`` is 0 where
+    the game draws it."""
+    many = f" ({count})" if count else ""
     if language == "pl":
         return {"title": f"Kryjówka: {guard}",
-                "offer": f"Wnętrza strzegą: {guard} ({count}). Walczyć?",
+                "offer": f"Wnętrza strzegą: {guard}{many}. Walczyć?",
                 "won": "Strażnicy pokonani.",
                 "empty": "Wnętrze jest puste. Strażnicy zostali już pokonani."}
     return {"title": f"Hideout: {guard}",
-            "offer": f"Guards inside: {guard} ({count}). Fight them?",
+            "offer": f"Guards inside: {guard}{many}. Fight them?",
             "won": "The guards are defeated.",
             "empty": "Nobody is inside. The guards have been defeated."}
 

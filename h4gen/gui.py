@@ -1492,7 +1492,7 @@ class App(tk.Tk):
         if old is not None and old.winfo_exists():
             old.destroy()
         self._guide = TaskGuide(self, kind) if kind != "huts" else HutGuide(
-            self, {str(k): k for k in MONSTER_LEVELS}.get(self.monster_strength.get(), 1.0))
+            self, {"game": None, **{str(k): k for k in MONSTER_LEVELS}}.get(self.monster_strength.get(), 1.0))
 
     # -- pictures of the game ----------------------------------------------
     def pictures(self) -> Pictures | None:

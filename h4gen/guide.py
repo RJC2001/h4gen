@@ -104,13 +104,14 @@ def _rank(name: str, stats: dict) -> tuple:
     return (one["level"], one["power"]) if one else (9, 0)
 
 
-def fights(hut: str, strength: float, stats: dict) -> list[tuple[str, str, str, str]]:
-    """``(guards, how many, reward, how many)`` of every pair of a hut."""
+def fights(hut: str, strength: float | None, stats: dict) -> list[tuple[str, str, str, str]]:
+    """``(guards, how many, reward, how many)`` of every pair of a hut; no
+    number of guards without a ``strength``: the game draws it."""
     out = []
     for guard, prize in sorted(MISSION_HUTS[hut]["fights"], key=lambda p: _rank(p[0], stats)):
-        sizes = [fight_size(guard, prize, n, strength, stats) for n in (1, 2, 3, 4)
+        sizes = [fight_size(guard, prize, n, strength or 1.0, stats) for n in (1, 2, 3, 4)
                  ] if guard in stats and prize in stats else []
-        out.append((guard, _span([a for a, _ in sizes]) if sizes else "",
+        out.append((guard, _span([a for a, _ in sizes]) if sizes and strength else "",
                     prize, _span([b for _, b in sizes]) if sizes else ""))
     return out
 
@@ -204,7 +205,7 @@ class TaskGuide(Guide):
 
 
 class HutGuide(Guide):
-    def __init__(self, app, strength: float = 1.0):
+    def __init__(self, app, strength: float | None = 1.0):
         super().__init__(app, "guide_huts", 1180, 760, 900)
         self.strength = strength
         game = app.game_dir.get()

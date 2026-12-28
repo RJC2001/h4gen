@@ -83,6 +83,21 @@ def even_count(b, kind: int, count: float) -> int:
     return max(1, round(count * middle / one["power"]))
 
 
+def by_game(b, army: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """``army`` as it is, or with blank numbers where the game is to draw them
+    by the level the players choose.  Then only the number of groups can tell
+    a large army from a small one."""
+    if not b.rc.game_counts or not army:
+        return army
+    from .generator import GUARD_FORCE
+    stats, kind = creature_stats(b), army[0][0]
+    one = stats.get(CREATURE_NAMES[kind])
+    if one is None or any(k != kind for k, _ in army):
+        return [(k, 0) for k, _ in army]
+    groups = round(sum(n for _, n in army) * one["exp"] / (4 * GUARD_FORCE[one["level"]]))
+    return [(kind, 0)] * max(1, min(7, groups))
+
+
 def strong_count(b, kind: int, power: float) -> int:
     """How many of ``kind`` make a group of this strength."""
     one = creature_stats(b).get(CREATURE_NAMES[kind])
@@ -763,6 +778,7 @@ def fight_hut(b, tmpl) -> bytes | None:
         return None
     category = rng.choice(categories)
     b.hut_holds = {category}
+    army = by_game(b, army)
     texts = names.mission_texts(lang, creature_label(army[0][0], lang), sum(n for _, n in army))
     gold = max(5000, min(40000, round(worth * 2.5 / 500) * 500))
     if category in HERO_REWARDS:
@@ -1196,7 +1212,7 @@ def _box(b, name: str, kind: str, texts: dict) -> bytes:
         if pool:
             prizes.append(("artifact", rng.choice(pool)))
         return placed_event(name, ambush(
-            army, _pay(b, texts["won"], *rng.choice(prizes), spare=6000), texts["ambush"]))
+            by_game(b, army), _pay(b, texts["won"], *rng.choice(prizes), spare=6000), texts["ambush"]))
     return _give_once(name, _pay(b, texts["box"], *_gift(b, kind)))
 
 
@@ -1264,7 +1280,7 @@ def neutral_hero(b, zones) -> bool:
         pool = [k for k in CREATURES_BY_FACTION_LEVEL[faction][level - 1] if k not in SEA_CREATURES]
         kind = rng.choice(pool)
         stacks.append((kind, even_count(b, kind, CREATURE_GROWTH[level] * 4.0 * b.rc.monster_strength)))
-    raw = make_army_object(spot[0], spot[1], 0, NEUTRAL, stacks, hero_raw=hero)
+    raw = make_army_object(spot[0], spot[1], 0, NEUTRAL, by_game(b, stacks), hero_raw=hero)
     b.occ.put_raw(raw, "__army__", "neutral hero", spot[0], spot[1], 0, blocking=False, keep=True)
     b.guard_spots.append((spot[0], spot[1], 0))
     return True
@@ -1647,14 +1663,12 @@ def dark_castle(b, zones) -> None:
              and b.grounds(z) & set(EVIL_GROUND)]
     if tmpl is None or not lands or not _unique(b, 0.08, 0.15):
         return
-    # Counted even where the game counts the rest: seven groups of any size
-    # could be far too much.  The level chosen at the start still scales them.
     weeks = rng.uniform(4.5, 6.0) * b.rc.monster_strength
     stacks = [(CREATURE_NAMES.index(name), even_count(b, CREATURE_NAMES.index(name),
                                                       CREATURE_GROWTH[lvl] * weeks))
               for name, lvl in UNDEAD]
     stats = creature_stats(b)
-    raw = _garrison_raw(tmpl, stacks, [recruits("H4Gen recruits", [
+    raw = _garrison_raw(tmpl, by_game(b, stacks), [recruits("H4Gen recruits", [
         (CREATURE_NAMES.index(name), max(1, int(stats.get(name, {}).get("growth", 2)) // 2))
         for name in RECRUITS])])
     if raw is None:
