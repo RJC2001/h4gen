@@ -94,7 +94,7 @@ def _build_config(args) -> GenerationConfig:
         cfg.decoration = args.decoration
     if args.no_events:
         cfg.quest_gates = cfg.pandora = "no"
-    for key in ("quest_gates", "pandora", "blacksmith", "single_hero", "biomes",
+    for key in ("quest_gates", "pandora", "blacksmith", "town_bans", "neutral_variety", "single_hero", "biomes",
                 "mission_huts", "hut_kinds", "hut_rewards", "passage_kinds", "gate_tasks", "box_kinds"):
         value = getattr(args, key)
         if value:
@@ -239,6 +239,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="one hero per player, no way to get another; losing it loses the game")
     g.add_argument("--blacksmith", choices=list(TRI_STATES),
                    help="arsenals (potion sellers) in towns and on the map")
+    g.add_argument("--town-bans", choices=list(TRI_STATES),
+                   help="forbid a few buildings, the same for every player")
+    g.add_argument("--neutral-variety", choices=list(TRI_STATES),
+                   help="neutral towns with random buildings, some forbidden")
     g.add_argument("--biomes", nargs="+", choices=list(BIOME_CHOICES), metavar="BIOME",
                    help="what the surface is made of, left to chance by default: " + ", ".join(BIOME_CHOICES))
     g.add_argument("--arena-terrain", choices=["random", "land", "water"],

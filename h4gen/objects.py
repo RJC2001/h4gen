@@ -260,6 +260,17 @@ def with_patrol(raw: bytes, reach: int) -> bytes | None:
     return raw[:r.pos] + p8(1) + p8(1) + p8(reach) + raw[r.pos + 1:]
 
 
+def town_bans(rng) -> tuple[int, ...]:
+    """Buildings forbidden in the towns of all players alike.
+
+    Only what every faction has and nobody starts with: city hall, citadel,
+    castle, caravan, prison and one dwelling of a level, never both.  The
+    tavern and the potion seller are left to their own switches.
+    """
+    pool = [2, 4, 5, 7, 8, *(first + rng.randrange(2) for first in (14, 16, 18))]
+    return tuple(sorted(rng.sample(pool, rng.randint(2, 4))))
+
+
 def start_buildings(raw: bytes, stronghold: bool) -> bytes:
     """The town of a player starts like the towns of all others.
 
@@ -301,8 +312,9 @@ def neutral_buildings(raw: bytes, model: str, rng, banned=(), *, coast: bool = F
               *((n, 0.15) for n in (25, 26) if guild), *((n, 0.25) for n in own))
     built.update(n for n, chance in others if rng.random() < chance)
 
-    # Forbidden for whoever takes the town: a few in half of the towns.
-    may = [n for n in (2, 4, 5, 7, 8, TOWN_TAVERN, TOWN_BLACKSMITH, *range(14, 20),
+    # Forbidden for whoever takes the town: a few in half of the towns, never
+    # the tavern or the potion seller, which have switches of their own.
+    may = [n for n in (2, 4, 5, 7, 8, *range(14, 20),
                        *(range(21, 27) if guild else ()), *own) if n not in built]
     if rng.random() < 0.5:
         for n in rng.sample(may, min(len(may), rng.choice((1, 1, 2, 2, 3, 4)))):
@@ -587,6 +599,10 @@ def has_hero() -> bytes:
 
 def both(first: bytes, second: bytes) -> bytes:
     return ps16("and") + first + second
+
+
+def either(first: bytes, second: bytes) -> bytes:
+    return ps16("or") + first + second
 
 
 def has_level(level: int) -> bytes:

@@ -920,6 +920,8 @@ class App(tk.Tk):
         self.single_hero = tk.StringVar(value="no")
         self.biomes = {k: tk.BooleanVar(value=False) for k in GROUNDS}
         self.blacksmith = tk.StringVar(value="yes")
+        self.town_bans = tk.StringVar(value="no")
+        self.neutral_variety = tk.StringVar(value="yes")
         self.size = tk.StringVar(value="random")
         # Levels of the map; none chosen = left to chance.
         self.map_levels = {k: tk.BooleanVar(value=True) for k in ("surface", "underground")}
@@ -1439,6 +1441,9 @@ class App(tk.Tk):
             switch[0], ("yes", *no[1:]), ("no", *yes[1:])], command=self._on_heroes_change)
         Tip(row.winfo_children()[0], tr(self.language, "tavern_hint"))
         self._seg_field(box, tr(self.language, "blacksmith"), self.blacksmith, switch)
+        for key, var in (("town_bans", self.town_bans), ("neutral_variety", self.neutral_variety)):
+            row = self._seg_field(box, tr(self.language, key), var, switch)
+            Tip(row.winfo_children()[0], tr(self.language, key + "_hint"))
 
     def _build_missions(self, s):
         switch = [("random", tr(self.language, "random_adv")), *self._yes_no()]
@@ -2113,6 +2118,8 @@ class App(tk.Tk):
             arena_extra=[v.get() for v in self.arena_extra],
             single_hero=self.single_hero.get() if playable else "no",
             blacksmith=self.blacksmith.get(),
+            town_bans=self.town_bans.get(),
+            neutral_variety=self.neutral_variety.get(),
             biomes=[k for k, v in self.biomes.items() if v.get()],
             hero_level=int(self.hero_level.get()) if self.hero_level.get().strip() else "random",
             generator_mode=self.generator_mode.get(),

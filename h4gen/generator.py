@@ -28,7 +28,7 @@ from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, 
 from .heroes import load_heroes
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
 from .knowledge import Knowledge, load_knowledge
-from .alliances import shares, supplies, with_troops
+from .alliances import shares, spare_towns, supplies, with_troops
 from .altars import MIGHT, level_perks, suit_altars
 from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
@@ -54,6 +54,8 @@ from .objects import (
     hero_loss_event,
     make_quest_barrier,
     set_town_buildings,
+    start_buildings,
+    town_bans,
     arena_victory_event,
     make_army_object,
     make_town,
@@ -292,6 +294,9 @@ class Builder:
         self.kin_affinity: dict | None = None
         self.banned = tuple(n for n, off in (
             (TOWN_BLACKSMITH, not rc.blacksmith), (TOWN_TAVERN, rc.single_hero)) if off)
+        # What the players may not build adds up with those two.
+        self.player_banned = self.banned + (
+            town_bans(random.Random(rc.seed ^ 0x70A7)) if rc.town_bans else ())
         self.visitables = [t for t in VISITABLE_TYPES
                            if not (t == "blacksmith" and not rc.blacksmith)
                            # No heroes or armies for hire with a single hero.
@@ -773,7 +778,8 @@ class Builder:
                            key=lambda c: w.tile_distance(c, zone.core) + self.rng.random() * 2)
         for tmpl in self.town_templates(spec["faction"], spec.get("random_town", False),
                                         spec.get("any_size", False)):
-            raw = make_town(tmpl, 0, 0, zone.level, owner, banned=self.banned)
+            banned = self.banned if owner == 6 else self.player_banned
+            raw = make_town(tmpl, 0, 0, zone.level, owner, banned=banned)
             for c in cells[:800]:
                 x, y = c[0] - 3, c[1] - 3
                 acc = self.occ.fits(tmpl, x, y, zone.level, spacing=2)
@@ -786,10 +792,11 @@ class Builder:
                 self.town_owners[id(town)] = owner
                 # Only a town by the water may build a shipyard.
                 coast = _town_on_coast(self, town)
-                if owner == 6:
-                    town.raw = neutral_buildings(town.raw, tmpl.model, self.rng, self.banned, coast=coast)
-                elif coast:
-                    town.raw = set_town_buildings(town.raw, self.banned, coast=True)
+                if owner == 6 and self.rc.neutral_variety:
+                    town.raw = neutral_buildings(town.raw, tmpl.model, self.rng, banned, coast=coast)
+                else:
+                    town.raw = start_buildings(set_town_buildings(town.raw, banned, coast=coast),
+                                               "stronghold" in tmpl.model.lower())
                 if owner != 6:
                     self.starts.append((acc[0], acc[1], zone.level))
                     self.starts.append((x + 3, y + 3, zone.level))
@@ -1202,13 +1209,19 @@ def _generate(
     for spec in rc.player_specs:
         faction = spec["faction"]
         more = share.get(spec["color"], 1)
+        # Towns with heroes for whole missing allies, supplies for the rest
+        # (or for all of them on a map that has proved too small).
+        spare = 0 if rc.single_hero or attempt > 5 else spare_towns(more, rc.town_count)
+        settled = spare // max(1, rc.town_count)
+        more -= settled
         # An only hero is written into the map, so the faction has to be known
         # too; so has that of a player who gets the troops of missing allies.
         random_town = (faction == "random" and rc.faction_mode == "random_town"
                        and not rc.arena and not rc.single_hero and more == 1)
         if faction == "random":
             faction = rng.choice(FACTION_KEYS)
-        specs.append(dict(spec, faction=faction, random_town=random_town, share=more))
+        specs.append(dict(spec, faction=faction, random_town=random_town, share=more,
+                          spare=spare, settled=settled))
 
     b = Builder(rc, catalog, knowledge, rng, warnings)
     b.game_dir = game_dir
@@ -1339,11 +1352,13 @@ def _generate(
 
     for spec in specs:                 # smaller teams get what their allies would have
         c = spec["color"]
-        if not rc.arena and spec["share"] > 1:
-            texts = names.alliance_texts(rc.language)
-            b.global_events += supplies(c, spec["share"], texts)
+        if rc.arena:
+            continue
+        texts = names.alliance_texts(rc.language)
+        b.global_events += supplies(c, spec["share"], texts, spec["settled"])
+        if spec["share"] > 1:
             home = towns[c][0]
-            home.raw = with_troops(home.raw, spec["faction"], c, spec["share"], len(towns[c]),
+            home.raw = with_troops(home.raw, spec["faction"], c, spec["share"], rc.town_count,
                                    extras.creature_stats(b), texts)
 
     b.link_dwellings()
@@ -1503,6 +1518,40 @@ def _tent_zone(b: Builder, ps, zones):
     return best if exits[best.index] else None
 
 
+def _far_side(b: Builder, ps, zones, near):
+    """The zone behind a passage if players come from there as well: its key
+    or task must then be within reach on that side too."""
+    far = zones[ps.a + ps.b - near.index]
+    seen, stack = {far.index}, [far.index]
+    while stack:
+        i = stack.pop()
+        if zones[i].kind == "player" or i in b.closed.values():
+            return far
+        for q in b._passages:
+            if q is not ps and i in (q.a, q.b) and q.a + q.b - i not in seen:
+                seen.add(q.a + q.b - i)
+                stack.append(q.a + q.b - i)
+    return None
+
+
+def _tents(b: Builder, colour: str, ps, zones, near) -> bool:
+    """The keymaster of ``colour``, on both sides if players come from both."""
+    placed = []
+    for z in (near, _far_side(b, ps, zones, near)):
+        if z is None:
+            continue
+        tent = b.place(extras.tent_of(b, colour), z, guarded=True)
+        if tent is None:
+            for p in placed:
+                b.remove(p)
+            return False
+        placed.append(tent)
+    for tent in placed:
+        b.guard(tent, 3)
+    b.key_colours.append(colour)
+    return True
+
+
 def _narrow(b: Builder, ps, zones) -> bool:
     """Leave a path one tile wide through an opening, straight at the guard's
     cell, so the guard cannot be walked round."""
@@ -1591,7 +1640,8 @@ def _border_guard(b: Builder, ps, zones) -> bool:
         greys = extras.by_model(b, "quest_guard")
         name = ("miscellaneous.evil_quest_guard" + ("" if along_y else "_r") if evil
                 else "miscellaneous.quest guard" + ("" if along_y else " r"))
-        task = extras.quest_task(b, tz, guard=True, tier=ps.strength) if name in greys else None
+        task = extras.quest_task(b, tz, guard=True, tier=ps.strength,
+                                 other=_far_side(b, ps, zones, tz)) if name in greys else None
         if task:
             raw = make_quest_barrier(greys[name], *task)
             b.occ.put(greys[name], x, y, 0, None, raw=raw, zone=za.index)
@@ -1604,11 +1654,8 @@ def _border_guard(b: Builder, ps, zones) -> bool:
     g = extras.border_guard_model(b, colour, evil, along_y)
     if g is None:
         return False
-    tent = b.place(extras.tent_of(b, colour), tz, guarded=True)
-    if tent is None:
+    if not _tents(b, colour, ps, zones, tz):
         return False
-    b.guard(tent, 3)
-    b.key_colours.append(colour)
     b.occ.put(g, x, y, 0, None, zone=za.index)
     b.occ.blocked[0].discard((x, y))              # opens for whoever has the password
     return True
@@ -1863,14 +1910,12 @@ def _fortify(b: Builder, passages, zones) -> None:
             stacks = [(kind, 0) for kind, _ in stacks]
         if colour:
             tent_zone = _tent_zone(b, ps, zones)
-            tent = b.place(extras.tent_of(b, colour), tent_zone, guarded=True) if tent_zone else None
-            if tent is None:
+            if tent_zone is None or not _tents(b, colour, ps, zones, tent_zone):
                 continue
-            b.guard(tent, 3)
-            b.key_colours.append(colour)
             raw = None
         elif quest:
-            task = extras.quest_task(b, _tent_zone(b, ps, zones), guard=False, tier=tier)
+            task = extras.quest_task(b, tent_side, guard=False, tier=tier,
+                                     other=_far_side(b, ps, zones, tent_side))
             if task is None:
                 continue
             raw = make_quest_barrier(tmpl, *task)
@@ -2245,6 +2290,7 @@ def _extra_towns(b: Builder, zones, specs, player_zone, towns) -> None:
                                        if h != (hero.x, hero.y, hero.level)]
             del lst[keep_n:]
         b.warn.append(f"Not enough room: {keep_n} town(s) per player.")
+    _allied_towns(b, zones, specs, player_zone, towns, taken)
     centre = [z for z in zones if z.kind == "neutral" and z.richness >= 3 and z.cells]
     if centre and rc.size >= 152:
         b.place_town(centre[0], _neutral_town(b, centre[0]), 6)
@@ -2253,6 +2299,31 @@ def _extra_towns(b: Builder, zones, specs, player_zone, towns) -> None:
         if spare and rng.random() < 0.7:
             z = rng.choice(spare)
             b.place_town(z, _neutral_town(b, z), 6)
+
+
+def _allied_towns(b: Builder, zones, specs, player_zone, towns, taken: set) -> None:
+    """The towns of missing allies, each with its hero: in the player's own
+    land, or in the free zone nearest to it."""
+    w = b.world
+    for turn in range(max((s["spare"] for s in specs), default=0)):
+        for spec in specs:
+            if turn >= spec["spare"]:
+                continue
+            c = spec["color"]
+            home = player_zone[c]
+            free = [z for z in zones if z.kind == "neutral" and z.cells and z.richness < 3
+                    and z.index not in taken]
+            free.sort(key=lambda z: math.dist(z.center, home.center))
+            town = None
+            for z in [home, *free[:2]]:
+                town = b.place_town(z, spec, c, far_from=towns[c][-1].access)
+                if town is not None:
+                    taken.add(z.index)
+                    break
+            if town is None:
+                raise _Retry(f"no room for the towns of the missing allies of player {c}")
+            towns[c].append(town)
+            b.place_hero(spec, town.access)
 
 
 def _cave_towns(b: Builder, caves) -> None:

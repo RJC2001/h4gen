@@ -26,7 +26,7 @@ from .h4map import p16, pi32, ps16
 from .objects import (
     GOODS_VALUE, HERO_REWARDS, MISSION_HUTS, STEADY_HIRES, hut_hires, pick_outsiders,
     PANDORA_MODEL, _action_give_artifact, _action_give_creature, _action_give_material,
-    _action_inc_exp, _action_text, _if, both, dwelling_visit, give_hero_bonus, has_creatures,
+    _action_inc_exp, _action_text, _if, both, either, dwelling_visit, give_hero_bonus, has_creatures,
     has_hero, has_level, has_material, has_won, make_army_object, make_event_trigger,
     make_mission_guard, make_pandora_box, make_quest_barrier, make_service_hut, make_sign,
     mission_guard_army, mission_hut_kind, mission_visit, placed_event,
@@ -147,16 +147,20 @@ def gate_tasks(b, tent_zone, *, guard: bool) -> list[str]:
     return [k for k in kinds if k != "level" or b.rc.hero_level + 2 <= TOP_LEVEL] or kinds
 
 
-def quest_task(b, tent_zone, *, guard: bool, tier: int = 2):
-    """``(texts, condition, offer, price)`` of a grey gate or guard."""
+def quest_task(b, tent_zone, *, guard: bool, tier: int = 2, other=None):
+    """``(texts, condition, offer, price)`` of a grey gate or guard.
+
+    ``other`` is the zone behind it when players come from there too: a hunt
+    then has a band on either side, and each player needs to beat but one."""
     rng = b.rng
     lang = b.rc.language
     kinds = gate_tasks(b, tent_zone, guard=guard)
     rng.shuffle(kinds)
-    band = _hunt(b, tent_zone) if kinds[:1] == ["hunt"] else None
-    if band:
+    bands = _hunts(b, tent_zone, other) if kinds[:1] == ["hunt"] else []
+    if bands:
         t = names.quest_barrier_texts(lang, "hunt")
-        return t[:4], has_won(band[0]), t[4], []
+        won = [has_won(var) for var in bands]
+        return t[:4], won[0] if len(won) == 1 else either(*won), t[4], []
     kind = next((k for k in kinds if k != "hunt"), None)
     if kind is None:
         return None
@@ -180,11 +184,19 @@ def quest_task(b, tent_zone, *, guard: bool, tier: int = 2):
     return t[:4], has_level(level), t[4], []
 
 
-def _hunt(b, zone, times: float = 1.0) -> tuple[str, int, int] | None:
+def _hunts(b, zone, other=None) -> list[str]:
+    """The variables of a band in ``zone`` and of one in ``other``, if any."""
+    spots = [(z, open_spot(b, z, guarded=True)) for z in (zone, other) if z is not None]
+    if any(spot is None for _, spot in spots):
+        return []
+    return [_hunt(b, z, spot=spot)[0] for z, spot in spots]
+
+
+def _hunt(b, zone, times: float = 1.0, spot=None) -> tuple[str, int, int] | None:
     """A band of creatures to beat somewhere in ``zone``, ``times`` the usual
     size: ``(variable it sets, creature, count)``.  The level chosen at the
     start changes the count, so no text may name it."""
-    spot = open_spot(b, zone, guarded=True)
+    spot = spot or open_spot(b, zone, guarded=True)
     if spot is None:
         return None
     b.var_index += 1

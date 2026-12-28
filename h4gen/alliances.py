@@ -1,10 +1,12 @@
 """Alliances of unequal size with equal forces.
 
 A player of a smaller team stands for several of a larger one: against a team
-of five, one alone counts for five.  What the missing allies would have had
-comes on top of the common start: a larger army at once, a stock of materials
-on the first day and, every week, their materials and the troops their towns
-would have raised.  The original maps strengthen a side with the same events.
+of five, one alone counts for five.  A whole missing ally leaves a town with a
+hero (two towns at most) and the materials of the mines by it.  What is left, a
+part of an ally or a third one, comes on top of the common start: a larger army
+at once, a stock of materials on the first day and, every week, their materials
+and the troops their towns would have raised.  The original maps strengthen a
+side with the same events.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ TROOPS = {
 FIRST_DAY = (8, 8, 8, 15, 29)
 # Gold, wood, ore, crystal, sulfur, mercury, gems of one missing ally.
 STOCK = (10000, 20, 20, 10, 10, 10, 10)
+MOST_TOWNS = 2
 WEEKLY = (2000, 14, 14, 2, 2, 2, 2)      # as the mines by one home bring
 
 
@@ -36,6 +39,12 @@ def shares(teams: list[int]) -> dict[int, float]:
     return {c: most / n for t, n in size.items() for c in range(6) if t >> c & 1}
 
 
+def spare_towns(share: float, towns: int) -> int:
+    """How many towns of missing allies a player of that share starts with.
+    Allies get the same, so only a whole ally for each of them counts."""
+    return min(int(share + 1e-9) - 1, MOST_TOWNS // max(1, towns)) * towns
+
+
 def _event(name: str, text: str, colour: int, day: int, every: int,
            materials=(0,) * 7, actions: tuple = ()) -> bytes:
     """A timed event for one colour, whoever plays it."""
@@ -44,14 +53,14 @@ def _event(name: str, text: str, colour: int, day: int, every: int,
             + ps16(name) + p16(day) + p16(every) + p8(1 << colour) + p8(3))
 
 
-def supplies(colour: int, share: float, texts: dict) -> list[bytes]:
-    """Map events with the materials of the missing allies."""
-    missing = share - 1
-    if missing <= 0:
-        return []
+def supplies(colour: int, share: float, texts: dict, settled: float = 0) -> list[bytes]:
+    """Map events with the materials of the missing allies; ``settled`` more
+    have left a town and only lack their mines."""
     return [_event(f"H4Gen {name} {colour}", texts[name], colour, day, every,
                    [round(n * missing) for n in what])
-            for name, day, every, what in (("stock", 1, 0, STOCK), ("weekly", 8, 7, WEEKLY))]
+            for name, day, every, what, missing in (("stock", 1, 0, STOCK, share - 1),
+                                                    ("weekly", 8, 7, WEEKLY, share - 1 + settled))
+            if missing > 0]
 
 
 def with_troops(raw: bytes, faction: str, colour: int, share: float, towns: int,

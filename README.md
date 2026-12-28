@@ -56,8 +56,11 @@ informacji*, a potem *Uruchom mimo to*.
   when the game starts; any other slot is played by the computer only, as
   in the original scenario maps (at least one slot always stays open); there are always at
   least two teams. Teams of unequal size are made equal in force: a player of
-  the smaller one starts with the army and supplies of the missing allies and
-  gets their materials and troops every week. Player colours
+  the smaller one starts with extra towns, each with its hero, for every whole
+  missing ally (two at most: in 3 against 2 against 1 the lone player has three
+  towns), and with materials every week. What is left over, and everything on
+  maps with a single hero or no room for more towns, comes as a larger army,
+  supplies and weekly troops. Player colours
   are rolled at random for the chosen player count, and any player may pin a
   concrete in-game colour instead. Per-player settings appear only for a
   concrete player count.
@@ -90,6 +93,12 @@ informacji*, a potem *Uruchom mimo to*.
   grounds, shown with the game's own textures. Creature banks, dwellings,
   huts and movement modifiers appear only on ground they belong to, so a swamp
   hut never stands in the snow.
+- Forbidden buildings: off by default. Switched on, two to four buildings cannot be
+  built in the players' towns, the same for everybody. The tavern and the
+  blacksmith are never among them: they have switches of their own.
+- Neutral towns: random buildings, some of them forbidden (the default), or the plain
+  fort the players start with. The game itself garrisons them with creatures of
+  their own faction.
 - Tavern: with it players hire many heroes; without it everybody has a single
   hero. In single-hero mode there is no
   tavern in any town, no tavern, prison or neutral hero on the map, and losing

@@ -269,6 +269,10 @@ class GenerationConfig:
     # Arsenals: the town building that sells potions (each faction has its own
     # name for it) and its adventure-map version.  yes / no / random
     blacksmith: Any = "yes"
+    # Some buildings forbidden in the towns of all players, the same for each.
+    town_bans: Any = "no"
+    # Neutral towns with random buildings, some forbidden; else the default ones.
+    neutral_variety: Any = "yes"
     protect_events: bool = True
     # "game" leaves the size of the armies to the game, which draws it at every
     # start by the level the players choose; a number and "random" (one of
@@ -292,6 +296,8 @@ class GenerationConfig:
         self.quest_gates = tri(self.quest_gates, "yes")
         self.pandora = tri(self.pandora, "yes")
         self.blacksmith = tri(self.blacksmith, "yes")
+        self.town_bans = tri(self.town_bans, "no")
+        self.neutral_variety = tri(self.neutral_variety, "yes")
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -336,7 +342,8 @@ class GenerationConfig:
             chosen = getattr(self, key)
             if not isinstance(chosen, (list, tuple)) or not chosen or set(chosen) - set(known):
                 errors.append(f"{key} must list some of: {', '.join(known)}")
-        for key in ("single_hero", "quest_gates", "pandora", "blacksmith", "mission_huts"):
+        for key in ("single_hero", "quest_gates", "pandora", "blacksmith", "mission_huts",
+                    "town_bans", "neutral_variety"):
             value = tri(getattr(self, key))
             setattr(self, key, value)
             if value not in TRI_STATES:
@@ -478,6 +485,8 @@ class ResolvedConfig:
     hut_kinds: tuple
     hut_rewards: tuple
     blacksmith: bool
+    town_bans: bool
+    neutral_variety: bool
     biomes: tuple                   # chosen (ground or None, biome) pairs, none = any
     protect_events: bool
     monster_strength: float
@@ -526,6 +535,10 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     if faction_mode == "random":
         faction_mode = dice.choice(("random_town", "concrete"))
     mission_huts = _roll(tri(cfg.mission_huts), dice)
+    # The later switches roll last, for the same reason.
+    late = random.Random(seed ^ 0x5B1D9C27)
+    town_bans, neutral_variety = (_roll(tri(getattr(cfg, key)), late)
+                                  for key in ("town_bans", "neutral_variety"))
 
     size_key = cfg.size
     if size_key == "random":
@@ -766,6 +779,8 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         hut_kinds=tuple(k for k in HUT_KINDS if k in cfg.hut_kinds),
         hut_rewards=tuple(k for k in HUT_REWARDS if k in cfg.hut_rewards),
         blacksmith=rolled["blacksmith"],
+        town_bans=town_bans,
+        neutral_variety=neutral_variety,
         # Left to chance, caves are made of cave floor and not of a meadow.
         biomes=tuple(GROUNDS.get(key, (None, key)) for key in (cfg.biomes if cave_only else chosen)),
         protect_events=cfg.protect_events,
