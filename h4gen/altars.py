@@ -275,9 +275,40 @@ def level_perks(path: str, catalog, knowledge, colours=None) -> int:
             full.add(c)
             continue
         got[c] += 1
-    if any(got.values()):
+    gone = _thin(field, colours, rng)
+    if gone or any(got.values()):
         _write(path, field.m, [o["raw"] for o in field.objs])
-    return sum(got.values())
+    return sum(got.values()) + gone
+
+
+# What a player with more of everything may lose first.
+SPARED = ("artifact", "random_artifact", "tree_of_knowledge", "teacher", "random_teacher", "school")
+
+
+def _thin(field: _Field, colours, rng) -> int:
+    """Where a poor one has no room for another altar, the richest loses a
+    place near home, with the monsters that keep only it."""
+    from .starts import _keepers
+
+    gone = 0
+    while True:
+        sums = _perks(field, colours)
+        if _even(sums):
+            return gone
+        rich = max(sums, key=sums.get)
+        gap = sums[rich] - min(sums.values())
+        things = [o for o in field.objs if o["type"] in PERKS and b"H4Gen" not in o["raw"]
+                  and PERKS[o["type"]] <= gap and (lambda s, c: s <= NEAR and c == rich)(*_nearest(field, o))]
+        things = [o for o in things if o["type"] not in SPARED] or [
+            o for o in things if o["type"] in SPARED[3:]]
+        if not things:
+            return gone
+        o = rng.choice(things)
+        out = {id(o), *map(id, _keepers(field, o))}
+        field.objs = [q for q in field.objs if id(q) not in out]
+        field.__dict__.pop("kept", None)
+        field.update()
+        gone += 1
 
 
 def uneven_perks(path: str, knowledge, colours=None) -> dict | None:

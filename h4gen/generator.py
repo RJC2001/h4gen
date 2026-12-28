@@ -1142,6 +1142,10 @@ class Builder:
 
 
 CHAIN_ONLY = ("walls.", "farms.")
+# Parts of the free ground that get scenery, and plants to walk through.
+# "normal" covers as much of the land as the original maps do (54 %).
+SCENERY_DENSITY = {"none": 0.0, "sparse": 0.03, "normal": 0.085, "dense": 0.13}
+COVER_DENSITY = {"none": 0.0, "sparse": 0.05, "normal": 0.18, "dense": 0.24}
 SAFE_RADIUS = 9
 GROUPED_FAMILIES = ("mountains.", "trees.snow", "trees.pine",
                     "rocks.swamp", "lava flows-mud", "water falls")
@@ -1355,6 +1359,7 @@ def _generate(
             extras.finds(b, zones)
         if rc.water in ("normal", "islands") and rc.water_percent > 0:
             extras.fill_sea(b, zones)
+        extras.hoards(b, [*zones, *caves])
         extras.litter(b, zones, caves)
         extras.roamers(b, [*zones, *caves])
 
@@ -1413,7 +1418,7 @@ def _generate(
         if wrong:
             raise _Retry(wrong)
     else:
-        b.decorate(density)
+        b.decorate(SCENERY_DENSITY.get(rc.decoration, 0.12))
         for lv in range(w.levels):
             if w.dark[lv]:
                 _unplug(b, lv)
@@ -1424,7 +1429,7 @@ def _generate(
     elif rc.arena_water or b.scene.ring == "sea":
         extras.animals(b, 0.05)       # none of the swimmers bars the way
     if not (b.scene and (b.scene.wall or b.scene.road)):    # nothing grows on the pavement of a town
-        extras.ground_cover(b, 0.04 if rc.arena else density)
+        extras.ground_cover(b, 0.04 if rc.arena else COVER_DENSITY.get(rc.decoration, 0.2))
     if b.scene:
         tidy(b)
     if not rc.arena:
@@ -1491,9 +1496,10 @@ def _generate(
         suit_altars(output_path, catalog, knowledge)
         # Gems and trees of knowledge last for good: as many for everybody.
         level_gems(output_path, catalog, knowledge)
-        level_perks(output_path, catalog, knowledge)
-        # Nobody has clearly better artifacts within reach.
+        # Nobody has clearly better artifacts within reach.  Those near home
+        # count among the places there, so these come after.
         level_artifacts(output_path, catalog, knowledge)
+        level_perks(output_path, catalog, knowledge)
         # Nor does anybody find much more around home than the others.
         level_loot(output_path, knowledge)
     # Then no monster may stand within a few steps of a player's start.

@@ -163,13 +163,14 @@ def _kept(field: _Field, lv: int) -> dict:
 
 def _keepers(field: _Field, o: dict) -> list[dict]:
     """The monsters by ``o`` that keep nothing else, neither a thing nor a way."""
+    at = _kept(field, o["level"]).get(id(o)) or {(o["x"], o["y"])}
     lv, out = o["level"], []
     for (level, x, y), guard in field.guards.items():
         def by(a: int, b: int) -> bool:
             return max(abs(x - a), abs(y - b)) <= GUARDED
-        if level != lv or not by(o["x"], o["y"]):
+        if level != lv or not any(by(*c) for c in at):
             continue
-        if (any(by(*c) for spots in _kept(field, lv).values() for c in spots)
+        if (any(by(*c) for i, spots in _kept(field, lv).items() if i != id(o) for c in spots)
                 or any(q is not o and q["type"] in LOOT and q["level"] == lv and by(q["x"], q["y"])
                        for q in field.objs)):
             continue
@@ -258,22 +259,25 @@ def level_loot(path: str, knowledge, colours=None) -> int:
             else:
                 refused.add((poor, o["model"] if done is None else id(o)))
     # Where a poor one has no room for more, the others go without.
-    for _ in range(300):
-        loot = _loot(field, colours)
-        sums = _sums(field, loot, colours)[1]
-        if _even(sums, AIM):
-            break
-        rich = max(sums, key=sums.get)
-        things = [o for o in loot[1, rich] if b"H4Gen" not in o["raw"]]
-        if not things:
-            break
-        o = rng.choice(things)
-        gone = [o, *_keepers(field, o)]
-        for q in gone:
-            field.guards.pop((q["level"], q["x"], q["y"]), None)
-            field.busy[q["level"]].discard((q["x"], q["y"]))
-        field.objs = [q for q in field.objs if not any(q is g for g in gone)]
-        moved += 1
+    for ring in range(len(RINGS)):
+        for _ in range(300):
+            loot = _loot(field, colours)
+            sums = _sums(field, loot, colours)[ring]
+            if _even(sums, AIM):
+                break
+            rich = max(sums, key=sums.get)
+            gap = sums[rich] - min(sums.values())
+            things = [o for o in loot[ring, rich] if b"H4Gen" not in o["raw"]]
+            things = [o for o in things if LOOT[o["type"]] <= gap] or things
+            if not things:
+                break
+            o = rng.choice(things)
+            gone = [o, *_keepers(field, o)]
+            for q in gone:
+                field.guards.pop((q["level"], q["x"], q["y"]), None)
+                field.busy[q["level"]].discard((q["x"], q["y"]))
+            field.objs = [q for q in field.objs if not any(q is g for g in gone)]
+            moved += 1
     if moved:
         _write(path, field.m, [o["raw"] for o in field.objs])
     return moved

@@ -1321,6 +1321,10 @@ def grounds_of(b, model: str, level: int = 0) -> list[tuple[str, int]]:
 GREEN = ("flowers", "shrubs.", "moss", "mushrooms")
 
 
+# Many flowers, few bones and cracks, as in the original maps.
+COVER_SHARE = {"flowers": 2.5, "skeletons": 0.3, "cracks-holes": 0.3, "moss": 0.5}
+
+
 def ground_cover(b, density: float) -> None:
     """Flowers, grass, mushrooms, reeds and fields: scenery to walk through."""
     if density <= 0:
@@ -1342,7 +1346,8 @@ def ground_cover(b, density: float) -> None:
             if key.startswith(("4.", "15.", "16.")) and model.startswith(GREEN):
                 continue               # nothing green grows on lava
             if suits(model, int(key.split(".")[0])):
-                pools.setdefault(key, []).append((t, shape, share * min(30, n) ** 0.5))
+                pools.setdefault(key, []).append(
+                    (t, shape, share * min(30, n) ** 0.5 * COVER_SHARE.get(model.split(".")[0], 1)))
     families: dict[tuple, list] = {}
     for key, pool in pools.items():
         for item in pool:
@@ -1709,8 +1714,32 @@ def more(b, zones, step: int = 8) -> int:
 LITTER = (("pile", 28), ("treasure", 16), ("campfire", 6), ("random_potion", 2))
 WAYSIDE = ("movement_booster", "fountain", "mana_recharger", "corpse", "medicine_wagon",
            "pathfinder", "windmill", "weekly_material_generator")
-LITTER_ROOM = 120       # tiles of a zone for each find
-WAYSIDE_ROOM = 600      # and for each place
+LITTER_ROOM = 58        # tiles of a zone for each find
+WAYSIDE_ROOM = 180      # and for each place
+HOARD_ROOM = 700        # tiles of a zone for each guarded artifact
+
+
+def hoards(b, zones) -> int:
+    """Guarded artifacts of the lesser classes, more of them in wider lands."""
+    made = 0
+    for z in zones:
+        if not z.cells or z.kind in ("player", "water"):
+            continue
+        for _ in range(round(len(b.zone_cells(z)) / HOARD_ROOM)):
+            grade = b.rng.choices(("item", "treasure", "minor"), (3, 3, 2))[0]
+            p = b.place(b.artifact(grade), z, guarded=True)
+            if p and _by_home(b, p):
+                b.remove(p)
+            elif p:
+                b.guard(p, 2 if grade == "minor" else 1)
+                made += 1
+    return made
+
+
+def _by_home(b, p) -> bool:
+    """Whether ``p`` counts among what a player has near home."""
+    return any(lv == p.level and b.world.tile_distance((x, y), (p.x, p.y)) <= NEAR
+               for x, y, lv in b.starts)
 
 
 def litter(b, zones, caves) -> int:
@@ -1721,6 +1750,8 @@ def litter(b, zones, caves) -> int:
     # and then there is nothing by any town.
     most = min(homes, default=0) // LITTER_ROOM
     at_home = b.rng.choices(kinds, shares, k=round(most * b.rng.uniform(0, 1.5)))
+    at_home += [(what,) for what in b.rng.sample([k for k in WAYSIDE if k not in PERKS],
+                                                 k=min(3, min(homes, default=0) // WAYSIDE_ROOM))]
     made = 0
     for z in [*zones, *caves]:
         if not z.cells or z.kind == "water":
@@ -1734,13 +1765,11 @@ def litter(b, zones, caves) -> int:
             todo += ["wayside"] * round(room / WAYSIDE_ROOM)
         for what in todo:
             types = (("material_pile", "random_material_pile") if what == "pile"
-                     else WAYSIDE if what == "wayside" else (what,))
+                     else WAYSIDE if what == "wayside" else what if isinstance(what, tuple) else (what,))
             p = b.place(b.pick(types, zone=z), z)
-            if p and p.type in PERKS and any(
-                    lv == p.level and b.world.tile_distance((x, y), (p.x, p.y)) <= NEAR
-                    for x, y, lv in b.starts):
+            if p and p.type in PERKS and _by_home(b, p):
                 b.remove(p)            # what counts around a home is shared out evenly
-                p = None
+                p = b.place(b.pick([k for k in types if k not in PERKS], zone=z), z)
             made += p is not None
     return made
 
