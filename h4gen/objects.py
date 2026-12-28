@@ -220,7 +220,7 @@ def player_link(colour: int) -> bytes:
 
 
 def with_random_link(raw: bytes, link: bytes) -> bytes | None:
-    """``raw`` with its trailing random-kind link replaced by ``link``."""
+    """``raw`` with its random-kind link replaced by ``link``."""
     r = h4map.R(raw)
     r.pos = 13
     at = {}
@@ -228,7 +228,9 @@ def with_random_link(raw: bytes, link: bytes) -> bytes | None:
 
     def hook(rr):
         at.setdefault("pos", rr.pos)
-        return orig(rr)
+        kind = orig(rr)
+        at.setdefault("end", rr.pos)
+        return kind
     h4map.read_random_kind = hook
     try:
         h4map.read_placed(r)
@@ -238,7 +240,7 @@ def with_random_link(raw: bytes, link: bytes) -> bytes | None:
         h4map.read_random_kind = orig
     if "pos" not in at or r.pos != len(raw):
         return None
-    return raw[:at["pos"]] + link
+    return raw[:at["pos"]] + link + raw[at["end"]:]
 
 
 def with_patrol(raw: bytes, reach: int) -> bytes | None:

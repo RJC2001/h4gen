@@ -63,11 +63,11 @@ STRINGS = {
         "ground_magic_chaos": "Wypalona ziemia", "ground_magic_nature": "Magiczny Ogród",
         "ground_magic_might": "Pole Chwały",
         "blacksmith": "Kowal",
-        "town_bans": "Blokady w miastach",
+        "town_bans": "Gracze: blokady budynków",
         "town_bans_hint": "Tak: kilku budynków nie postawisz, u każdego gracza tych samych.\n"
                           "Karczmy i kowala to nie dotyczy, mają własne opcje.",
-        "neutral_variety": "Losowe miasta neutralne",
-        "neutral_variety_hint": "Tak: losowe budynki, niektóre zablokowane.\n"
+        "neutral_variety": "Neutralne: losowe budynki",
+        "neutral_variety_hint": "Tak: losowo postawione i losowo zablokowane.\n"
                                 "Nie: domyślny fort, jak u graczy.",
         "random_adv": "Losowo",
         "arena_section": "Armie na arenie",
@@ -353,11 +353,11 @@ STRINGS = {
         "ground_magic_chaos": "Scorched Earth", "ground_magic_nature": "Magic Garden",
         "ground_magic_might": "Field of Glory",
         "blacksmith": "Blacksmith",
-        "town_bans": "Forbidden buildings",
+        "town_bans": "Players: forbidden buildings",
         "town_bans_hint": "Yes: a few buildings cannot be built, the same for every player.\n"
                           "Never the tavern or the blacksmith, they have their own options.",
-        "neutral_variety": "Random neutral towns",
-        "neutral_variety_hint": "Yes: random buildings, some of them forbidden.\n"
+        "neutral_variety": "Neutral: random buildings",
+        "neutral_variety_hint": "Yes: some built and some forbidden, at random.\n"
                                 "No: the default fort, as the players have.",
         "random_adv": "Random",
         "arena_section": "Arena armies",

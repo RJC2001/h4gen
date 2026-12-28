@@ -765,16 +765,37 @@ class Builder:
             if raw is not None:
                 p.raw = raw
 
-    def place_town(self, zone, spec: dict, owner: int, far_from=None) -> Placed | None:
+    def town_gap(self) -> int:
+        """Tiles between any two towns, where the land allows: a second town
+        is a place to travel to, not a house next door."""
+        return {76: 24, 152: 34, 228: 44}.get(self.rc.size, 52)
+
+    def place_town(self, zone, spec: dict, owner: int, far_from=None, gaps=None) -> Placed | None:
+        """A town, by default as near the middle of its zone as possible; with
+        ``gaps``, that many tiles from every other town, the first gap that
+        finds room."""
+        if gaps:
+            towns = [t.access for t in self.occ.objects
+                     if t.level == zone.level and t.access and id(t) in self.town_owners]
+            for gap in gaps:
+                town = self._town_at(zone, spec, owner, far_from, [
+                    c for c in self.zone_cells(zone)
+                    if all(self.world.tile_distance(c, t) >= gap for t in towns)])
+                if town is not None:
+                    return town
+            return None
+        return self._town_at(zone, spec, owner, far_from, self.zone_cells(zone))
+
+    def _town_at(self, zone, spec: dict, owner: int, far_from, open_cells) -> Placed | None:
         w = self.world
         border = w.border[zone.level]
         if far_from is not None and w.zone_of[zone.level].get(far_from) == zone.index:
             # A second town in the same zone goes as far from the first as
             # the zone allows, but not against its edge.
-            cells = [c for c in self.zone_cells(zone) if w.tile_distance(c, far_from) >= 12]
+            cells = [c for c in open_cells if w.tile_distance(c, far_from) >= 12]
             cells.sort(key=lambda c: abs(w.tile_distance(c, zone.core) - 6) + self.rng.random() * 2)
         else:
-            cells = sorted(self.zone_cells(zone),
+            cells = sorted(open_cells,
                            key=lambda c: w.tile_distance(c, zone.core) + self.rng.random() * 2)
         for tmpl in self.town_templates(spec["faction"], spec.get("random_town", False),
                                         spec.get("any_size", False)):
@@ -797,6 +818,11 @@ class Builder:
                 else:
                     town.raw = start_buildings(set_town_buildings(town.raw, banned, coast=coast),
                                                "stronghold" in tmpl.model.lower())
+                if owner != 6 and tmpl.type == "random_town" and any(
+                        o == owner and i != id(town) for i, o in self.town_owners.items()):
+                    # The next towns are of the first one's faction, as in the
+                    # original maps; on its own each would draw another.
+                    town.raw = with_random_link(town.raw, player_link(owner)) or town.raw
                 if owner != 6:
                     self.starts.append((acc[0], acc[1], zone.level))
                     self.starts.append((x + 3, y + 3, zone.level))
@@ -2259,9 +2285,14 @@ def _extra_towns(b: Builder, zones, specs, player_zone, towns) -> None:
             # town in the home zone, so the counts stay equal.
             for spec in order:
                 assigned.append((player_zone[spec["color"]], spec))
+    gap = b.town_gap()
     for z, spec in assigned:
-        town = b.place_town(z, spec, spec["color"], far_from=towns[spec["color"]][0].access)
         home = player_zone[spec["color"]]
+        far, near = ([round(gap * k / 10) for k in ks] for ks in ((10, 9, 8), (7, 6, 5, 4)))
+        town = (b.place_town(z, spec, spec["color"], gaps=far)
+                or b.place_town(home, spec, spec["color"], gaps=far)
+                or b.place_town(z, spec, spec["color"], gaps=near)
+                or b.place_town(z, spec, spec["color"], far_from=towns[spec["color"]][0].access))
         if town is None and z is not home:
             town = b.place_town(home, spec, spec["color"], far_from=towns[spec["color"]][0].access)
         if town is None:
@@ -2293,18 +2324,19 @@ def _extra_towns(b: Builder, zones, specs, player_zone, towns) -> None:
     _allied_towns(b, zones, specs, player_zone, towns, taken)
     centre = [z for z in zones if z.kind == "neutral" and z.richness >= 3 and z.cells]
     if centre and rc.size >= 152:
-        b.place_town(centre[0], _neutral_town(b, centre[0]), 6)
+        town = _neutral_town(b, centre[0])
+        b.place_town(centre[0], town, 6, gaps=(round(gap * 0.6),)) or b.place_town(centre[0], town, 6)
     if rc.size >= 228 and neutral:
         spare = [z for z in neutral if z.index not in taken]
         if spare and rng.random() < 0.7:
             z = rng.choice(spare)
-            b.place_town(z, _neutral_town(b, z), 6)
+            b.place_town(z, _neutral_town(b, z), 6, gaps=(round(gap * 0.6),))
 
 
 def _allied_towns(b: Builder, zones, specs, player_zone, towns, taken: set) -> None:
     """The towns of missing allies, each with its hero: in the player's own
-    land, or in the free zone nearest to it."""
-    w = b.world
+    land, or in the nearest free zone, but always far from every other town."""
+    gap = b.town_gap()
     for turn in range(max((s["spare"] for s in specs), default=0)):
         for spec in specs:
             if turn >= spec["spare"]:
@@ -2313,12 +2345,18 @@ def _allied_towns(b: Builder, zones, specs, player_zone, towns, taken: set) -> N
             home = player_zone[c]
             free = [z for z in zones if z.kind == "neutral" and z.cells and z.richness < 3
                     and z.index not in taken]
-            free.sort(key=lambda z: math.dist(z.center, home.center))
+            # Nearer to home than to anybody else, if there is such a zone.
+            free.sort(key=lambda z: (math.dist(z.center, home.center) > min(
+                (math.dist(z.center, q.center) for d, q in player_zone.items() if d != c),
+                default=9), math.dist(z.center, home.center)))
             town = None
-            for z in [home, *free[:2]]:
-                town = b.place_town(z, spec, c, far_from=towns[c][-1].access)
+            for apart in (gap, round(gap * 0.8)):
+                for z in [home, *free]:
+                    town = b.place_town(z, spec, c, gaps=(apart,))
+                    if town is not None:
+                        taken.add(z.index)
+                        break
                 if town is not None:
-                    taken.add(z.index)
                     break
             if town is None:
                 raise _Retry(f"no room for the towns of the missing allies of player {c}")
@@ -2336,7 +2374,7 @@ def _cave_towns(b: Builder, caves) -> None:
     for z in halls:
         if not wanted:
             return
-        town = b.place_town(z, _neutral_town(b, z), 6)
+        town = b.place_town(z, _neutral_town(b, z), 6, gaps=(round(b.town_gap() * 0.6),))
         if town is None:
             continue
         if not b.fair(town, 20) or not b.link(z, town.access):

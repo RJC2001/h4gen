@@ -58,7 +58,7 @@ informacji*, a potem *Uruchom mimo to*.
   least two teams. Teams of unequal size are made equal in force: a player of
   the smaller one starts with extra towns, each with its hero, for every whole
   missing ally (two at most: in 3 against 2 against 1 the lone player has three
-  towns), and with materials every week. What is left over, and everything on
+  towns), all of one faction and far apart, and with materials every week. What is left over, and everything on
   maps with a single hero or no room for more towns, comes as a larger army,
   supplies and weekly troops. Player colours
   are rolled at random for the chosen player count, and any player may pin a
