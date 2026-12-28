@@ -22,7 +22,7 @@ from .objects import patch_position
 from .passages import N8
 from .placement import is_water_model
 
-RINGS = ((0, 15), (16, 30))     # steps from the town
+RINGS = ((0, 15), (16, 30), (31, 60))     # steps from the town
 LOOT = {"material_pile": 1, "random_material_pile": 1, "campfire": 1, "treasure": 2,
         "random_potion": 1}
 SPREAD = 0.25       # the poorest may lack this part of what the richest has
@@ -300,3 +300,47 @@ def uneven_gems(path: str, knowledge, colours=None) -> list[str]:
     have = _lasting(field, [c for c in field.colours if colours is None or c in colours])
     return [f"{kind}: { {c: len(v) for c, v in by.items()} }" for kind, by in have.items()
             if len({len(v) for v in by.values()}) > 1]
+
+
+# -- artifacts ----------------------------------------------------------------
+ARTIFACTS = {"treasure": 1, "minor": 2, "major": 4, "relic": 6}
+FOUND = ("random_artifact", "artifact", "random_staff", "random_tome", "shipwreck_survivor")
+AHEAD = 20          # with a way so much longer a player gets to an artifact far less often
+MARGIN = 3          # a difference up to this, about one minor artifact and a half, stays
+
+
+def _artifacts(field: _Field, colours) -> list[tuple]:
+    """``(worth, {colour: chance to be the first there}, thing)`` of every artifact on the map."""
+    homes = {c: [(o["level"], o["x"], o["y"]) for o in field.objs
+                 if o["type"] in ("town", "random_town") and o["owner"] == c] for c in field.colours}
+    out = []
+    for o in field.objs:
+        if o["type"] not in FOUND or b"H4Gen" in o["raw"]:
+            continue
+        cells = [(o["level"], o["x"], o["y"]), *field.doors(o)]
+        way = {}
+        for c in field.colours:
+            steps = min(field.dist[c].get(cell, LAND + 1) for cell in cells)
+            if steps > LAND:        # by ship: as the crow flies
+                steps = min((max(abs(o["x"] - x), abs(o["y"] - y)) + 30 * (lv != o["level"])
+                             for lv, x, y in homes[c]), default=LAND)
+            way[c] = steps
+        best = min(way.values())
+        share = {c: 2.718 ** ((best - s) / AHEAD * 2) for c, s in way.items()}
+        whole = sum(share.values())
+        worth = ARTIFACTS.get(o["major"], 2 if o["type"] == "shipwreck_survivor" else 4)
+        out.append((worth, {c: share[c] / whole for c in colours}, o))
+    return out
+
+
+def _riches(things: list, colours) -> dict:
+    return {c: round(sum(worth * share[c] for worth, share, _o in things), 1) for c in colours}
+
+
+def uneven_artifacts(path: str, knowledge, colours=None) -> dict | None:
+    """What the artifacts within everybody's reach are worth if that is uneven, for checks."""
+    field = _Field(h4map.parse(path), knowledge)
+    colours = [c for c in field.colours if colours is None or c in colours]
+    sums = _riches(_artifacts(field, colours), colours)
+    return sums if len(sums) > 1 and max(sums.values()) - min(sums.values()) > MARGIN else None
+
