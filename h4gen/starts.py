@@ -32,6 +32,8 @@ LOOT = {"material_pile": 1, "random_material_pile": 1, "campfire": 1, "treasure"
 SPREAD = 0.25       # the poorest may lack this part of what the richest has
 AIM = 0.2           # aimed at, for what the later steps still change
 SMALL = 3           # and this much is never worth a change
+APART = 5           # things this close lie together
+HEAP = 2            # with more than so many others it is a heap
 GUARDED = 2         # loot this close to a monster is guarded
 LAND = 998          # further than this from everybody lies across the sea
 CLOSE = 30          # gems this close are taken in the first days
@@ -122,8 +124,23 @@ def _place(field: _Field, o: dict, colour: int, low: int, high: int, rng) -> tup
             spots.append(cell)
         elif len(around & field.ground[lv]) >= 5:
             tight.append(cell)
-    # In the open if there is room, else beside a tree or another pile.
-    return rng.choice(sorted(spots or tight)) if spots or tight else None
+    # In the open if there is room, else beside a tree or another pile, and
+    # where the fewest other things lie: no heaps.
+    lying = [(q["level"], q["x"], q["y"]) for q in field.objs if q["type"] in LOOT and q is not o]
+
+    def crowd(cell: tuple) -> int:
+        lv, x, y = cell
+        return sum(level == lv and max(abs(a - x), abs(b - y)) <= APART for level, a, b in lying)
+
+    few: list = []
+    for cells in (spots, tight):
+        if cells and not few:
+            some = rng.sample(sorted(cells), min(len(cells), 60))
+            crowds = {cell: crowd(cell) for cell in some}
+            least = min(crowds.values())
+            if least <= HEAP or cells is tight or not tight:
+                few = [cell for cell in some if crowds[cell] == least]
+    return rng.choice(few) if few else None
 
 
 def _kept(field: _Field, lv: int) -> dict:
