@@ -43,7 +43,7 @@ from .sailing import open_seas, seas
 from .scenery import settle
 from .scenes import SCENES, fault, lay_ground, paint, tidy
 from .startsafety import clear_starts
-from .starts import ARMY, even_army, level_gems, level_loot
+from .starts import ARMY, even_army, level_artifacts, level_gems, level_loot
 from .objects import (
     FACTION_WORDS,
     _hero_string_offsets,
@@ -1490,6 +1490,8 @@ def _generate(
         # Gems and trees of knowledge last for good: as many for everybody.
         level_gems(output_path, catalog, knowledge)
         level_perks(output_path, catalog, knowledge)
+        # Nobody has clearly better artifacts within reach.
+        level_artifacts(output_path, catalog, knowledge)
         # Nor does anybody find much more around home than the others.
         level_loot(output_path, knowledge)
     # Then no monster may stand within a few steps of a player's start.

@@ -4,6 +4,7 @@ Towns start with the same buildings (:data:`objects.START_BUILT`), armies are
 equally strong (:func:`even_army`), and :func:`level_loot` shares out the
 piles and chests around the homes of a finished map: where one player
 has clearly more within reach than another, some of it moves over.
+:func:`level_artifacts` weakens artifacts that lie clearly nearer to one player.
 :func:`level_gems` counts exactly: gems and trees of knowledge make heroes
 stronger for good, so everybody has as many of each kind on their land.  Mines
 are the business of :mod:`mines`.
@@ -12,6 +13,7 @@ are the business of :mod:`mines`.
 from __future__ import annotations
 
 import random
+from math import exp
 
 from . import h4map
 from .biomes import suits
@@ -303,20 +305,26 @@ def uneven_gems(path: str, knowledge, colours=None) -> list[str]:
 
 
 # -- artifacts ----------------------------------------------------------------
-ARTIFACTS = {"treasure": 1, "minor": 2, "major": 4, "relic": 6}
-FOUND = ("random_artifact", "artifact", "random_staff", "random_tome", "shipwreck_survivor")
-AHEAD = 20          # with a way so much longer a player gets to an artifact far less often
+ARTIFACTS = {"item": 0.5, "treasure": 1, "minor": 2, "major": 4, "relic": 6}
+FOUND = {"random_artifact": None, "artifact": "major", "random_staff": "major",
+         "random_tome": "relic", "shipwreck_survivor": "minor"}
+AHEAD = 10, 3       # so many steps more, or this part of the way if that is longer,
+                    # and a player is first there about a third as often
 MARGIN = 3          # a difference up to this, about one minor artifact and a half, stays
 
 
-def _artifacts(field: _Field, colours) -> list[tuple]:
-    """``(worth, {colour: chance to be the first there}, thing)`` of every artifact on the map."""
+def _artifacts(field: _Field, catalog, colours) -> list[tuple]:
+    """``(level, {colour: chance to be the first there}, thing)`` of every artifact on the map."""
+    levels = {t.major: (t.artifact_level or "").lower() for t in catalog.of_type("artifact")}
     homes = {c: [(o["level"], o["x"], o["y"]) for o in field.objs
                  if o["type"] in ("town", "random_town") and o["owner"] == c] for c in field.colours}
     out = []
     for o in field.objs:
         if o["type"] not in FOUND or b"H4Gen" in o["raw"]:
             continue
+        level = levels.get(o["major"]) if o["type"] == "artifact" else o["major"]
+        if level not in ARTIFACTS:
+            level = FOUND[o["type"]] or "major"
         cells = [(o["level"], o["x"], o["y"]), *field.doors(o)]
         way = {}
         for c in field.colours:
@@ -326,21 +334,84 @@ def _artifacts(field: _Field, colours) -> list[tuple]:
                              for lv, x, y in homes[c]), default=LAND)
             way[c] = steps
         best = min(way.values())
-        share = {c: 2.718 ** ((best - s) / AHEAD * 2) for c, s in way.items()}
+        ahead = max(AHEAD[0], best / AHEAD[1])
+        share = {c: exp((best - s) / ahead) for c, s in way.items()}
         whole = sum(share.values())
-        worth = ARTIFACTS.get(o["major"], 2 if o["type"] == "shipwreck_survivor" else 4)
-        out.append((worth, {c: share[c] / whole for c in colours}, o))
+        out.append((level, {c: share[c] / whole for c in colours}, o))
     return out
 
 
 def _riches(things: list, colours) -> dict:
-    return {c: round(sum(worth * share[c] for worth, share, _o in things), 1) for c in colours}
+    return {c: round(sum(ARTIFACTS[level] * share[c] for level, share, _o in things), 1)
+            for c in colours}
 
 
-def uneven_artifacts(path: str, knowledge, colours=None) -> dict | None:
+def _fair(sums: dict) -> bool:
+    gap = max(sums.values()) - min(sums.values())
+    return gap <= max(MARGIN, SPREAD * max(sums.values()))
+
+
+def level_artifacts(path: str, catalog, knowledge, colours=None) -> int:
+    """Even out the artifacts within the players' reach.
+
+    What lies nearer to a rich player goes down a level (a treasure turns
+    into a chest) and, as long as something was taken, a thing of a poor one
+    goes up a level, once each.  Places and guards stay.  Certain artifacts
+    may be what a hut asks for, so of these only relics change.  Tells how
+    many steps were made.
+    """
+    field = _Field(h4map.parse(path), knowledge)
+    colours = [c for c in field.colours if colours is None or c in colours]
+    kinds = {t.major: t for t in catalog.of_type("random_artifact")}
+    chest = next((t for t in catalog.of_type("treasure") if not is_water_model(t)), None)
+    down = {"relic": kinds.get("major"), "major": kinds.get("minor"),
+            "minor": kinds.get("treasure"), "treasure": chest}
+    up = {"item": kinds.get("treasure"), "treasure": kinds.get("minor"), "minor": kinds.get("major")}
+    things, touched = _artifacts(field, catalog, colours), set()
+    taken = changed = 0
+
+    def unevenness(sums: dict) -> float:
+        mean = sum(sums.values()) / len(sums)
+        return sum((v - mean) ** 2 for v in sums.values())
+
+    def best(steps: dict, raising: bool):
+        """The step after which everybody is the most even, if any helps."""
+        now, out = unevenness(sums) - 0.01, None
+        for i, (level, share, o) in enumerate(things):
+            tmpl = steps.get(level)
+            if tmpl is None or raising and (id(o) in touched or o["type"] != "random_artifact"):
+                continue
+            if o["type"] == "shipwreck_survivor" or o["type"] == "artifact" and level != "relic":
+                continue
+            more = ARTIFACTS.get(tmpl.major, 0) - ARTIFACTS[level]
+            left = unevenness({c: sums[c] + more * share[c] for c in colours})
+            if left < now:
+                now, out = left, (i, tmpl, more)
+        return out
+
+    while len(colours) > 1:
+        sums = {c: sum(ARTIFACTS[level] * share[c] for level, share, _o in things) for c in colours}
+        if _fair(sums):
+            break
+        step = (best(up, True) if taken > 0 else None) or best(down, False)
+        if step is None:
+            break
+        i, tmpl, more = step
+        _level, share, o = things.pop(i)
+        touched.add(id(o))
+        _become(o, tmpl)
+        if tmpl.type == "random_artifact":
+            things.append((tmpl.major, share, o))
+        taken -= more
+        changed += 1
+    if changed:
+        _write(path, field.m, [o["raw"] for o in field.objs])
+    return changed
+
+
+def uneven_artifacts(path: str, catalog, knowledge, colours=None) -> dict | None:
     """What the artifacts within everybody's reach are worth if that is uneven, for checks."""
     field = _Field(h4map.parse(path), knowledge)
     colours = [c for c in field.colours if colours is None or c in colours]
-    sums = _riches(_artifacts(field, colours), colours)
-    return sums if len(sums) > 1 and max(sums.values()) - min(sums.values()) > MARGIN else None
-
+    sums = _riches(_artifacts(field, catalog, colours), colours)
+    return None if len(sums) < 2 or _fair(sums) else sums
