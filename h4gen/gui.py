@@ -1441,7 +1441,7 @@ class App(tk.Tk):
             switch[0], ("yes", *no[1:]), ("no", *yes[1:])], command=self._on_heroes_change)
         Tip(row.winfo_children()[0], tr(self.language, "tavern_hint"))
         self._seg_field(box, tr(self.language, "blacksmith"), self.blacksmith, switch)
-        for key, var in (("town_bans", self.town_bans), ("neutral_variety", self.neutral_variety)):
+        for key, var in (("neutral_variety", self.neutral_variety), ("town_bans", self.town_bans)):
             row = self._seg_field(box, tr(self.language, key), var, switch)
             Tip(row.winfo_children()[0], tr(self.language, key + "_hint"))
 
