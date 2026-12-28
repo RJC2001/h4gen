@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from . import h4map
 from .cavewalls import bare_edges
 from .data import NO_BOAT, SWIMMERS, Template
@@ -41,6 +43,15 @@ def grid_from_map(m: dict) -> TerrainMap:
     return grid
 
 
+def spaced_variables(data: bytes) -> set[str]:
+    out = set()
+    for found in re.finditer(rb"(?:\x07\x00set_num|\x08\x00set_bool|\x03\x00var)(..)", data, re.S):
+        name = data[found.end():found.end() + int.from_bytes(found[1], "little")]
+        if b" " in name and len(name) < 60:
+            out.add(name.decode("latin-1"))
+    return out
+
+
 def validate_map(path: str) -> list[str]:
     issues: list[str] = []
     try:
@@ -62,6 +73,10 @@ def validate_map(path: str) -> list[str]:
             issues.append(f"colour {c} is not in exactly one team")
     if len(m["players"]) > 1 and len(m["teams"]) < 2:
         issues.append("all players are in one team")
+
+    # The map editor crashes on a variable with a space in its name.
+    for name in sorted(spaced_variables(m["data"])):
+        issues.append(f"variable with a space in its name: {name}")
 
     expected_tiles = h4map.tile_count(m["size"], m["levels"])
     if len(m["tiles"]) != expected_tiles:

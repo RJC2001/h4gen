@@ -529,7 +529,7 @@ def _action_give_creature(army: int, kind: int, count: int) -> bytes:
 def recruits(name: str, kinds: list[tuple[int, int]]) -> bytes:
     """An event of a garrison: every Monday one of ``kinds``, ``(creature,
     count)``, drawn by lot, joins the troops of whoever holds it, without a word."""
-    var = "h4gen recruit"
+    var = "H4GenRecruit"        # a space in the name crashes the map editor
     action = b""
     for n, (kind, count) in reversed(list(enumerate(kinds, 1))):
         come = [_action_give_creature(1, kind, count)]

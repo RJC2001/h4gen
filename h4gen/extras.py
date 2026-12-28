@@ -1628,10 +1628,13 @@ def wagon_camp(b, zones) -> None:
 # Who joins the dark castle, one of these a week: the creatures of The
 # Gathering Storm, half as many as a dwelling of theirs raises.
 RECRUITS = ("goblin knight", "dark champion", "evil sorceress", "gargantuan")
+# Who holds it until then: the dead, one group in each of the seven places.
+UNDEAD = (("skeleton", 1), ("zombie", 1), ("ghost", 2), ("mummy", 2), ("gargoyle", 2),
+          ("vampire", 3), ("bone dragon", 4))
 
 
 def dark_castle(b, zones) -> None:
-    """A black castle on evil ground, held by a garrison: whoever takes it may
+    """A black castle on evil ground, held by the dead: whoever takes it may
     leave troops there, and every week one more joins them.  One of a kind,
     and as far from every player.  Its creatures come by an event, so it is
     there only when wanted."""
@@ -1644,14 +1647,12 @@ def dark_castle(b, zones) -> None:
              and b.grounds(z) & set(EVIL_GROUND)]
     if tmpl is None or not lands or not _unique(b, 0.08, 0.15):
         return
-    levels = CREATURES_BY_FACTION_LEVEL[rng.choice(("death", "chaos"))]
-    stacks = []
-    for lvl, many in ((2, 2), (3, 2), (4, 1)):
-        for kind in rng.sample(levels[lvl - 1], min(many, len(levels[lvl - 1]))):
-            if kind not in SEA_CREATURES:
-                weeks = rng.uniform(4.5, 6.0) * b.rc.monster_strength
-                stacks.append((kind, 0 if b.rc.game_counts
-                               else even_count(b, kind, CREATURE_GROWTH[lvl] * weeks)))
+    # Counted even where the game counts the rest: seven groups of any size
+    # could be far too much.  The level chosen at the start still scales them.
+    weeks = rng.uniform(4.5, 6.0) * b.rc.monster_strength
+    stacks = [(CREATURE_NAMES.index(name), even_count(b, CREATURE_NAMES.index(name),
+                                                      CREATURE_GROWTH[lvl] * weeks))
+              for name, lvl in UNDEAD]
     stats = creature_stats(b)
     raw = _garrison_raw(tmpl, stacks, [recruits("H4Gen recruits", [
         (CREATURE_NAMES.index(name), max(1, int(stats.get(name, {}).get("growth", 2)) // 2))
