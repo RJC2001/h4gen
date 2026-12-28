@@ -232,6 +232,8 @@ informacji*, a potem *Uruchom mimo to*.
   the way round is long, wrecks with the bow on the shore, lighthouses,
   cartographers, ports, sea treasure and ships: pirates mostly, now and
   then a crew of another faction or a mixed one, by the treasures and on the open sea.
+  Flotsam, chests and castaways also drift in hoards of two to five; the better
+  the find, the stronger the guard, and sea monsters keep to the best.
 - Zone-based layout: every player has a home zone, neutral zones in between
   and guarded passages; some passages are held by a garrison (or a keyed
   border gate) with walls running to the mountains and ending in a tower,

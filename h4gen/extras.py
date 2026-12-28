@@ -430,7 +430,8 @@ def ship_crew(rng, level: int) -> list[str]:
 def sea_army(b, cell, level: int = 1) -> None:
     """Sailors and sea creatures lying in wait on the water."""
     rng = b.rng
-    kind = rng.choice({1: ("ship",), 2: ("mermaid", "ship"), 3: ("mermaid", "ship", "sea monster")}[level])
+    kind = rng.choice({1: ("ship",), 2: ("mermaid", "ship"),
+                       3: ("mermaid", "ship", "sea monster", "sea monster")}[level])
     crew = ship_crew(rng, level) if kind == "ship" else [kind]
     # As strong as 8, 22 or 42 mermaids together, whoever they are.
     stats = creature_stats(b)
@@ -440,6 +441,59 @@ def sea_army(b, cell, level: int = 1) -> None:
     raw = make_army_object(cell[0], cell[1], 0, NEUTRAL, stacks, boat=boat_for([k for k, _ in stacks]))
     b.occ.put_raw(raw, "__army__", "sea monsters", cell[0], cell[1], 0, blocking=False, keep=True)
     b.guard_spots.append((cell[0], cell[1], 0))
+
+
+def sea_guard(b, pieces: list) -> bool:
+    """Somebody lies in wait beside sea treasure: the better the find, the
+    stronger.  Of a hoard, next to as many pieces of it as possible."""
+    w, occ = b.world, b.occ
+    worth = sum(SEA_WORTH.get(p.type, 0) for p in pieces)
+    level = b.rng.choices((1, 2, 3), next(odds for least, odds in SEA_ODDS if worth >= least))[0]
+    spots = Counter(c for p in pieces for q in p.cells for c in w.neighbours8(q)
+                    if w.is_water(0, c) and c not in w.rim and c not in occ.used[0]
+                    and c not in occ.blocked[0] and not b.safe_area(c, 0))
+    if not spots:
+        return False
+    ways = {p.access for p in pieces}
+    most = max(spots.values())
+    best = sorted(c for c, n in spots.items() if n == most)
+    sea_army(b, b.rng.choice([c for c in best if c in ways] or best), level)
+    return True
+
+
+def sea_find(b, spots: list, wide: bool, guarded: bool = True) -> list:
+    """One thing afloat, or now and then a hoard of flotsam, chests and a
+    castaway close together, as on the original maps.  Hoards lie on ``wide``
+    water alone and never by a start, where nobody could guard them."""
+    occ, rng = b.occ, b.rng
+    pool = {}
+    for t in b.cat.of_type(*SEA_FINDS):
+        if is_water_model(t):
+            pool.setdefault(t.type, []).append(t)
+
+    def lay(types, **where):
+        types = [t for t in types if t in pool]
+        if not types:
+            return None
+        type_ = rng.choices(types, [SEA_FINDS[t] for t in types])[0]
+        looks = [t for t in pool[type_] if t.model not in {p.model for p in found}] or pool[type_]
+        return occ.place_in(rng.choice(looks), spots, 0, water=True, **where)
+
+    found: list = []
+    size = rng.choices((1, 2, 3, 4, 5), HOARDS)[0] if wide else 1
+    first = lay(SEA_WORTH if size > 1 else SEA_FINDS)
+    if first is None:
+        return found
+    found.append(first)
+    for _ in range(0 if b.safe_area((first.x, first.y), 0) else size - 1):
+        types = [t for t in SEA_WORTH if t != "shipwreck_survivor" or all(p.type != t for p in found)]
+        p = lay(types, near=(first.x, first.y), min_dist=1, max_dist=2, spacing=0)
+        if p:
+            found.append(p)
+    chance = (SEA_GUARDED.get(first.type, 0) if guarded else 0) if len(found) == 1 else HOARD_GUARDED[len(found)]
+    if wide and rng.random() < chance:
+        sea_guard(b, found)
+    return found
 
 
 def patrols(b, sea: set) -> None:
@@ -466,7 +520,7 @@ def fill_sea(b, zones) -> None:
     size = len(sea)
     cells = sorted(sea)
     water = {}
-    for t in b.cat.of_type(*SEA_TREASURE, "creature_bank", "creature_dwelling", "cartographer",
+    for t in b.cat.of_type("creature_bank", "creature_dwelling", "cartographer",
                            "port", "whirlpool"):
         if is_water_model(t):
             water.setdefault(t.type, []).append(t)
@@ -497,24 +551,20 @@ def fill_sea(b, zones) -> None:
             _shipwreck(b, bank, sea)
         else:
             occ.place_in(bank, cells, 0, water=True)
-    types = [t for t in SEA_TREASURE if t in water]
-    laid = Counter()
     for body in bodies:
         spots = sorted(body - b.closed_water)
         for _ in range(max(1, len(spots) // 450)):
-            p = occ.place_in(rng.choice(water[varied(rng, types, laid)]), spots, 0, water=True)
-            if (p and p.access and len(body) >= 150
-                    and rng.random() < SEA_GUARDED.get(p.type, 0)):
-                sea_army(b, p.access, rng.choice((1, 2, 2, 3)))
+            sea_find(b, spots, len(body) >= 150)
     # Nobody sails half a sea and finds nothing.
     for body in bodies:
         near = within(w, body & occ.used[0], 13)
-        for c in rng.sample(spots := sorted(body - b.closed_water), len(spots)):
+        open_water = sorted(body - b.closed_water)
+        for c in rng.sample(open_water, len(open_water)):
             if c in near:
                 continue
-            around = [q for q in spots if w.tile_distance(c, q) <= 3]
-            p = occ.place_in(rng.choice(water[varied(rng, types, laid)]), around, 0, water=True)
-            near |= within(w, p.cells if p else [c], 13)
+            around = [q for q in open_water if w.tile_distance(c, q) <= 3]
+            found = sea_find(b, around, len(body) >= 150, guarded=False)
+            near |= within(w, [q for p in found for q in p.cells] or [c], 13)
     if b.rc.mission_huts and size >= 300 and rng.random() < 0.6:
         _houseboat(b, cells)
     patrols(b, sea)
@@ -522,8 +572,15 @@ def fill_sea(b, zones) -> None:
 
 # How often somebody lies in wait beside each.
 SEA_GUARDED = {"treasure": 0.6, "shipwreck_survivor": 0.4, "flotsam": 0.3}
-SEA_TREASURE = ("flotsam", "ocean_bottle", "shipwreck_survivor", "buoy", "treasure",
-                "dolphin_school", "oyster")
+# About as often as on the original maps, where flotsam, the wood and gold of
+# the sea, is the commonest and bottles are rare.
+SEA_FINDS = {"flotsam": 10, "treasure": 5, "shipwreck_survivor": 2.5, "buoy": 2, "dolphin_school": 1.5,
+             "oyster": 1, "ocean_bottle": 0.6}
+SEA_WORTH = {"flotsam": 1, "treasure": 2, "shipwreck_survivor": 3}
+# Chances of a weak, middling and strong guard, by the least worth they apply to.
+SEA_ODDS = ((4, (0, 60, 40)), (3, (5, 70, 25)), (2, (20, 55, 25)), (0, (60, 40, 0)))
+HOARDS = 78, 11, 6, 3, 2        # chances of one to five things together
+HOARD_GUARDED = {2: 0.5, 3: 0.65, 4: 0.85, 5: 1}
 
 
 def _shipwreck(b, tmpl, sea: set):
