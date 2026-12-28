@@ -73,12 +73,56 @@ CREATURE_NAMES_PL = {
     "catapult": "katapulta", "frenzied gnasher": "dziki zębacz",
 }
 
+# Many of a kind, in the words of the Polish game.
+CREATURE_PLURALS_PL = {
+    "air elemental": "żywiołaki powietrza", "archangel": "anioły", "ballista": "balisty",
+    "bandit": "bandyci", "behemoth": "behemoty", "beholder": "obserwatorzy",
+    "black dragon": "czarne smoki", "bone dragon": "kościane smoki", "centaur": "centaurzy",
+    "cerberus": "cerbery", "champion": "czempioni", "crossbowman": "kusznicy", "crusader": "krzyżowcy",
+    "cyclops": "cyklopi", "venom spawn": "jadowite pomioty", "archdevil": "diabły",
+    "dragon golem": "smocze golemy", "dwarf": "krasnoludy", "earth elemental": "żywiołaki ziemi",
+    "efreet": "ifrity", "elf": "elfy", "faerie dragon": "czarodziejskie smoki",
+    "fire elemental": "żywiołaki ognia", "gargoyle": "gargulce", "genie": "dżinny", "ghost": "duchy",
+    "berserker": "berserkerzy", "gold golem": "złote golemy", "griffin": "gryfy",
+    "halfling": "niziołki", "harpy": "harpie", "hydra": "hydry", "ice demon": "lodowe demony",
+    "imp": "chochliki", "leprechaun": "leprekauny", "mage": "magowie", "mantis": "modliszki",
+    "medusa": "meduzy", "mermaid": "syreny", "minotaur": "minotaury", "monk": "mnisi", "mummy": "mumie",
+    "naga": "nagi", "nightmare": "zmory", "nomad": "nomadzi", "ogre mage": "ogrzy magowie",
+    "orc": "orkowie", "peasant": "chłopi", "phoenix": "feniksy", "pikeman": "pikinierzy",
+    "pirate": "piraci", "satyr": "satyrzy", "sea monster": "potwory morskie", "skeleton": "szkielety",
+    "squire": "giermkowie", "sprite": "rusałki", "thunderbird": "ptaki gromu", "titan": "tytani",
+    "troglodyte": "troglodyci", "troll": "trolle", "unicorn": "jednorożce", "vampire": "wampiry",
+    "water elemental": "żywiołaki wody", "white tiger": "białe tygrysy", "wolf": "wilki",
+    "zombie": "zombie", "waspwort": "osetnice", "goblin knight": "goblińscy rycerze",
+    "evil sorceress": "złe czarownice", "gargantuan": "gargantuanie",
+    "dark champion": "mroczni czempioni", "catapult": "katapulty", "frenzied gnasher": "dzikie zębacze",
+    "mega dragon": "demosmoki",
+}
+# English names that do not simply take an "s".
+CREATURE_PLURALS_EN = {
+    "cyclops": "cyclopes", "cerberus": "cerberi", "ogre mage": "ogre magi", "wolf": "wolves",
+    "elf": "elves", "dwarf": "dwarves", "mummy": "mummies", "harpy": "harpies",
+    "crossbowman": "crossbowmen", "pikeman": "pikemen", "evil sorceress": "evil sorceresses",
+    "phoenix": "phoenixes", "mantis": "mantises", "venom spawn": "venom spawn",
+}
+
 
 def creature_label(kind: int, language: str) -> str:
     name = CREATURE_NAMES[kind]
     if language == "pl":
         name = CREATURE_NAMES_PL.get(name, name)
     return name[:1].upper() + name[1:]
+
+
+def creatures_label(kind: int, language: str, count: int = 0) -> str:
+    """Name of so many creatures, ``Harpie (24)``; without a number when
+    ``count`` is 0, because the game draws it."""
+    if count == 1:
+        return f"{creature_label(kind, language)} (1)"
+    name = CREATURE_NAMES[kind]
+    name = (CREATURE_PLURALS_PL.get(name, name) if language == "pl" else
+            CREATURE_PLURALS_EN.get(name, name + "s"))
+    return name[:1].upper() + name[1:] + (f" ({count})" if count else "")
 
 
 def creature_pool(faction: str, level: int) -> list[int]:

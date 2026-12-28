@@ -120,28 +120,42 @@ _MATERIALS = {
 }
 
 
+def _counted(one: str, few: str, many: str):
+    """The Polish form for an amount: 1 kryształ, 3 kryształy, 5 kryształów."""
+    return lambda n: (one if n == 1 else
+                      few if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else many)
+
+
+_COUNTED = {
+    "pl": {3: _counted("kryształ", "kryształy", "kryształów"),
+           6: _counted("klejnot", "klejnoty", "klejnotów")},
+    "en": {6: lambda n: "gem" if n == 1 else "gems"},
+}
+
+
 def cost_text(language: str, price: dict[int, int]) -> str:
     """``{0: 16000, 4: 8}`` in words."""
     words = _MATERIALS.get(language, _MATERIALS["en"])
-    parts = [f"{amount} {words[kind]}" for kind, amount in sorted(price.items()) if amount]
+    parts = [f"{amount} {_COUNTED[language][kind](amount) if kind in _COUNTED.get(language, ()) else words[kind]}"
+             for kind, amount in sorted(price.items()) if amount]
     return (" i " if language == "pl" else " and ").join(parts)
 
 
-def dwelling_texts(language: str, creature: str, count: int, price: dict[int, int],
+def dwelling_texts(language: str, creatures: str, group: str, price: dict[int, int],
                    days: int = 0) -> dict:
-    """``days`` until the next group; 0 when there is only one."""
+    """``creatures`` in general, a ``group`` with its number, ``days`` until the next group; 0 when there is only one."""
     cost = cost_text(language, price)
     if language == "pl":
         return {
-            "title": f"Najem: {creature}",
-            "offer": f"{creature} ({count}) za {cost}. {'' if days else 'Tylko raz. '}Nająć?",
+            "title": f"Najem: {creatures}",
+            "offer": f"{group} za {cost}. {'' if days else 'Tylko raz. '}Nająć?",
             "poor": f"Nie stać cię. Cena: {cost}.",
             "empty": (f"Na razie nie ma tu nikogo do najęcia. Następni przychodzą {days} dni po zakupie."
                       if days else "Nie ma tu już nikogo do najęcia."),
         }
     return {
-        "title": f"For hire: {creature}",
-        "offer": f"{creature} ({count}) for {cost}. {'' if days else 'Only once. '}Hire them?",
+        "title": f"For hire: {creatures}",
+        "offer": f"{group} for {cost}. {'' if days else 'Only once. '}Hire?",
         "poor": f"You cannot afford it. Price: {cost}.",
         "empty": (f"There is nobody to hire for now. The next come {days} days after a purchase."
                   if days else "There is nobody left to hire."),
@@ -241,17 +255,16 @@ def arena_victory_text(language: str = "pl") -> str:
     return "Defeat your opponent in the arena."
 
 
-def mission_texts(language: str, guard: str, count: int) -> dict:
-    """Texts of a mission hut with its guards inside; ``count`` is 0 where
-    the game draws it."""
-    many = f" ({count})" if count else ""
+def mission_texts(language: str, guards: str, group: str) -> dict:
+    """Texts of a mission hut with its ``guards`` inside, ``group`` with their
+    number where it is known."""
     if language == "pl":
-        return {"title": f"Kryjówka: {guard}",
-                "offer": f"Wnętrza strzegą: {guard}{many}. Walczyć?",
+        return {"title": f"Kryjówka: {guards}",
+                "offer": f"Straż: {group}. Walczyć?",
                 "won": "Strażnicy pokonani.",
                 "empty": "Wnętrze jest puste. Strażnicy zostali już pokonani."}
-    return {"title": f"Hideout: {guard}",
-            "offer": f"Guards inside: {guard}{many}. Fight them?",
+    return {"title": f"Hideout: {guards}",
+            "offer": f"Guards: {group}. Fight?",
             "won": "The guards are defeated.",
             "empty": "Nobody is inside. The guards have been defeated."}
 

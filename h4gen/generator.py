@@ -961,6 +961,10 @@ class Builder:
                 continue
             for key, n in extras.grounds_of(self, model, level):
                 pools.setdefault(key, []).append((t, shape, (n * len(shape.blocked)) ** 0.5))
+        if level:                          # cave rock on the magic grounds too
+            rock = [p for p in pools.get("8.0", []) if ".subterranean" in p[0].model.lower()]
+            for key in (f"{t}.{s}" for t in range(12, 19) for s in (0, 1)):
+                pools[key] = pools.get(key, []) + rock
         return pools
 
     def _crags(self, pools: dict, water_pool: list, key_of, try_at) -> None:

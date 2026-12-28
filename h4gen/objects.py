@@ -609,8 +609,9 @@ def take_creatures(kind: int, count: int) -> bytes:
 
 
 def has_hero() -> bytes:
-    """The visiting army is led by a hero."""
-    return ps16(">=") + ps16("total_heroes") + p8(0) + _lit(1)
+    """The visiting army is led by a living hero: the game counts the fallen
+    among ``total_heroes``, but they have no level."""
+    return has_level(1)
 
 
 def both(first: bytes, second: bytes) -> bytes:
@@ -851,9 +852,10 @@ def _fight(army: list[tuple[int, int]], won: list[bytes]) -> bytes:
     slots += [p8(0xFF)] * (7 - len(slots))
     # The game runs the battle's second action whatever the result (seen in
     # game: after a win, a defeat and a flight), so it asks whether anyone of
-    # the visiting army is still standing there.
+    # the visiting army is still standing there.  A fallen hero still counts
+    # among the heroes, so it is the level of a living one that tells.
     standing = (ps16(">=") + ps16("+") + ps16("total_creatures") + p8(0)
-                + ps16("total_heroes") + p8(0) + _lit(1))
+                + ps16("exp_level") + p8(4) + _lit(1))
     return ps16("combat") + p8(0) + p16(0) + b"".join(slots) + _seq([]) + _if(standing, won, [])
 
 

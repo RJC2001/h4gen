@@ -15,7 +15,7 @@ import struct
 from collections import Counter
 
 from . import h4map, names
-from .arena import creature_label
+from .arena import creatures_label
 from .biomes import climate, scenery_suits, suits
 from .altars import NEAR, PERKS
 from .config import HUT_SERVICES
@@ -632,7 +632,7 @@ def _task_prize(b, hut: str, value: float, *, bar: str = "") -> tuple[list[bytes
                           or [min(price, key=price.get)])
     count, creature = max(1, round(value / price[name])), CREATURE_NAMES.index(name)
     return ([_action_give_creature(0, creature, count)],
-            f"{creature_label(creature, lang)} ({count})", False)
+            creatures_label(creature, lang, count), False)
 
 
 def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
@@ -644,7 +644,7 @@ def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
         if band is None:
             return None
         var, creature, count = band
-        condition, what = has_won(var), creature_label(creature, lang)
+        condition, what = has_won(var), creatures_label(creature, lang)
         value = 2.5 * count * creature_stats(b)[CREATURE_NAMES[creature]]["exp"]
     elif kind == "find":
         lost = _lost_artifact(b, zone)
@@ -661,7 +661,7 @@ def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
         weeks = {1: (6, 9), 2: (4, 7), 3: (3, 5)}[creature_stats(b)[CREATURE_NAMES[creature]]["level"]]
         count = growth * rng.randint(*weeks)
         condition, price = has_creatures(creature, count), [take_creatures(creature, count)]
-        what = f"{creature_label(creature, lang)} ({count})"
+        what = creatures_label(creature, lang, count)
         value = 2 * count * cost.get(0, 0)
     elif kind in ("tribute", "goods"):
         # Nobody pays gold for gold, nor goods for goods.
@@ -754,7 +754,7 @@ def _pay(b, lead: str, kind: str, value, spare: int = 3000) -> list[bytes]:
         words = b.artifact_name(next(t for t in b.cat.of_type("artifact") if t.artifact_id == value))
         give = _action_give_artifact(1, [value])
     elif kind == "troops":
-        words, give = f"{creature_label(value[0], lang)} ({value[1]})", _action_give_creature(0, *value)
+        words, give = creatures_label(value[0], lang, value[1]), _action_give_creature(0, *value)
     else:
         goods = [value] if kind == "gold" else value
         words, give = names.cost_text(lang, dict(enumerate(goods))), _action_give_material(1, goods)
@@ -779,7 +779,9 @@ def fight_hut(b, tmpl) -> bytes | None:
     category = rng.choice(categories)
     b.hut_holds = {category}
     army = by_game(b, army)
-    texts = names.mission_texts(lang, creature_label(army[0][0], lang), sum(n for _, n in army))
+    guard = army[0][0]
+    texts = names.mission_texts(lang, creatures_label(guard, lang),
+                                creatures_label(guard, lang, sum(n for _, n in army)))
     gold = max(5000, min(40000, round(worth * 2.5 / 500) * 500))
     if category in HERO_REWARDS:
         what = "bonus", hero_bonus(category, worth * 2.5, rng)
@@ -845,7 +847,9 @@ def _hire_hut(b, tmpl, creature: str) -> bytes:
     price = hire_price(creature, count, _costs(b))
     b.var_index += 1
     kind = CREATURE_NAMES.index(creature)
-    texts = names.dwelling_texts(b.rc.language, creature_label(kind, b.rc.language), count, price, days)
+    lang = b.rc.language
+    texts = names.dwelling_texts(lang, creatures_label(kind, lang), creatures_label(kind, lang, count),
+                                 price, days)
     return make_service_hut(tmpl, 0, 0, 0, texts["title"],
                             dwelling_visit(f"H4GenHire{b.var_index}", kind, count, price, texts, days))
 
@@ -1350,7 +1354,8 @@ def grounds_of(b, model: str, level: int = 0) -> list[tuple[str, int]]:
     aff = affinity_of(b, model)
     if climate(model) is None:
         total = sum(aff.values())
-        return [(k, n) for k, n in aff.items() if n >= 0.05 * total]
+        return [(k, n) for k, n in aff.items() if n >= 0.05 * total
+                and scenery_suits(model, int(k.split(".")[0]), level)]
     if aff and not any(suits(model, int(k.split(".")[0])) for k in aff):
         aff = {f"{climate(model)[0]}.0": 1}        # only ever used out of its place
     return [(k, n) for k, n in aff.items() if scenery_suits(model, int(k.split(".")[0]), level)]
@@ -1418,7 +1423,9 @@ def ground_cover(b, density: float) -> None:
             tries += 1
             c = rng.choice(free)
             t, sub = w.terrain[lv][c]
-            pool = pools.get(f"{t}.{sub}") or pools.get(f"{t}.0") or pools.get(f"{t}.1")
+            pool = pools.get(f"{t}.{sub}") or pools.get(f"{t}.0") or pools.get(f"{t}.1") or []
+            if w.dark[lv]:                 # no flowers without the sun
+                pool = [p for p in pool if scenery_suits(p[0].model, t, 1)]
             if not pool:
                 continue
             tmpl, shape, _ = rng.choices(pool, [p[2] for p in pool])[0]
@@ -1644,9 +1651,10 @@ def wagon_camp(b, zones) -> None:
 # Who joins the dark castle, one of these a week: the creatures of The
 # Gathering Storm, half as many as a dwelling of theirs raises.
 RECRUITS = ("goblin knight", "dark champion", "evil sorceress", "gargantuan")
-# Who holds it until then: the dead, one group in each of the seven places.
-UNDEAD = (("skeleton", 1), ("zombie", 1), ("ghost", 2), ("mummy", 2), ("gargoyle", 2),
-          ("vampire", 3), ("bone dragon", 4))
+# Who holds it until then: the dead, one group in each of the seven places,
+# the weakest first.
+UNDEAD = (("skeleton", 1), ("zombie", 1), ("ghost", 2), ("mummy", 2), ("vampire", 3),
+          ("bone dragon", 4), ("dark champion", 4))
 
 
 def dark_castle(b, zones) -> None:

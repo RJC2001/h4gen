@@ -221,7 +221,11 @@ OPEN_AIR = ("mine.weekly.windmill", "moral-luck boosters.rainbow", "moral-luck b
             "creature generators.altar of light", "creature generators.cloud castle",
             "creature generators.farm")
 # These need the sky above them.
-SURFACE = ("trees.pine.", "trees.grass.", "trees.autumn", "mountains.grass", "rocks.grass", "farms.")
+SURFACE = ("mountains.grass", "rocks.grass")
+# So does all that is green, except where somebody wants a meadow in a cave.
+LIVING = ("trees.", "flowers", "shrubs.", "farms.", "gardens")
+LIFELESS = ("trees.dead", "trees.subterranean")
+CAVE_FLOOR = (DIRT, CAVE, *range(12, 19))      # with the magic grounds
 
 
 def climate(model: str) -> tuple[int, ...] | None:
@@ -244,11 +248,11 @@ def suits(model: str, terrain: int) -> bool:
 
 
 def scenery_suits(model: str, terrain: int, level: int = 0) -> bool:
-    """:func:`suits` for trees, mountains and rocks, which also differ above
-    and below the ground: bare earth has woods above and cave growth below."""
+    """:func:`suits` for scenery, which also differs above and below the
+    ground: bare earth and magic grounds have woods above, cave growth below."""
     model = (model or "").lower()
-    if level and terrain == DIRT:
-        if model.startswith(SURFACE):
+    if level and terrain in CAVE_FLOOR:
+        if model.startswith(SURFACE) or model.startswith(LIVING) and not model.startswith(LIFELESS):
             return False
         if ".subterranean" in model:
             return True
