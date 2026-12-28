@@ -230,10 +230,12 @@ informacji*, a potem *Uruchom mimo to*.
   their gates and guards) are placed together or not at all.
 - At sea: keyed border guards on chains, a pair of whirlpools on every wide sea, sea life and plants of varied kinds, ferries, bridges where
   the way round is long, wrecks with the bow on the shore, lighthouses,
-  cartographers, ports, sea treasure and ships: pirates mostly, now and
+  cartographers, sea sanctuaries, sea treasure and ships: pirates mostly, now and
   then a crew of another faction or a mixed one, by the treasures and on the open sea.
   Flotsam, chests and castaways also drift in hoards of two to five; the better
   the find, the stronger the guard, and sea monsters keep to the best.
+- Schools, shrines, towers, camps and dwellings out in the wild, none of the
+  kinds on the game's own maps left out; every home gets the same or none.
 - Zone-based layout: every player has a home zone, neutral zones in between
   and guarded passages; some passages are held by a garrison (or a keyed
   border gate) with walls running to the mountains and ending in a tower,

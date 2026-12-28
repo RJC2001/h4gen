@@ -29,7 +29,7 @@ from .heroes import load_heroes
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
 from .knowledge import Knowledge, load_knowledge
 from .alliances import shares, spare_towns, supplies, with_troops
-from .altars import MIGHT, level_perks, suit_altars
+from .altars import MIGHT, level_perks, suit_altars, uneven_perks
 from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
 from .doors import open_doors
@@ -43,7 +43,7 @@ from .sailing import open_seas, seas
 from .scenery import settle
 from .scenes import SCENES, fault, lay_ground, paint, tidy
 from .startsafety import clear_starts
-from .starts import ARMY, cramped, even_army, level_artifacts, level_gems, level_loot
+from .starts import ARMY, cramped, even_army, level_artifacts, level_gems, level_loot, uneven_loot
 from .objects import (
     FACTION_WORDS,
     _hero_string_offsets,
@@ -1202,7 +1202,7 @@ def generate(cfg: GenerationConfig, **kwargs) -> GenerationResult:
     """Generate a map.  A layout that cannot hold every player's town is
     redrawn (deterministically, so a seed still gives the same map)."""
     last = None
-    for attempt in range(12):
+    for attempt in range(30):
         try:
             return _generate(cfg, attempt=attempt, **kwargs)
         except _Retry as exc:
@@ -1368,6 +1368,7 @@ def _generate(
         if rc.water in ("normal", "islands") and rc.water_percent > 0:
             extras.fill_sea(b, zones)
         extras.hoards(b, [*zones, *caves])
+        extras.places(b, [*zones, *caves])
         extras.litter(b, zones, caves)
         extras.roamers(b, [*zones, *caves])
 
@@ -1517,6 +1518,10 @@ def _generate(
         level_perks(output_path, catalog, knowledge)
         # Nor does anybody find much more around home than the others.
         level_loot(output_path, knowledge)
+        # A cramped island may have no room to even things out: draw again.
+        if attempt < 2 * MINE_TRIES and (uneven_perks(output_path, knowledge)
+                                         or uneven_loot(output_path, knowledge)):
+            raise _Retry("no room to share things out evenly")
     # Then no monster may stand within a few steps of a player's start.
     clear_starts(output_path, knowledge)
     # And one guard is enough for things lying side by side.

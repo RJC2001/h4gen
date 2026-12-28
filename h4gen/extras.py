@@ -2002,8 +2002,8 @@ def more(b, zones, step: int = 8) -> int:
 # What lies about unguarded in the original maps, with their shares, and the
 # small places a hero passes by.
 LITTER = (("pile", 28), ("treasure", 16), ("campfire", 6), ("random_potion", 2))
-WAYSIDE = ("movement_booster", "fountain", "mana_recharger", "corpse", "medicine_wagon",
-           "windmill", "weekly_material_generator")
+WAYSIDE = {"movement_booster": 8, "fountain": 7.5, "mana_recharger": 6, "corpse": 4,
+           "weekly_material_generator": 3.5, "medicine_wagon": 3, "windmill": 2.5}
 LITTER_ROOM = 58        # tiles of a zone for each find
 WAYSIDE_ROOM = 180      # and for each place
 LODGE_APART = 45        # tiles between two huts for the same slow ground
@@ -2024,6 +2024,74 @@ def hoards(b, zones) -> int:
             elif p:
                 b.guard(p, 2 if grade == "minor" else 1)
                 made += 1
+    return made
+
+
+# Places worth a visit, about as often as on the original maps: what every hero
+# learns something from, sees far from or hires at.
+PLACES = {"school": 9, "creature_dwelling": 5, "academy": 4, "shrine": 3.6, "creature_bank": 3,
+          "tower": 2.8, "random_shrine": 2.5, "sanctuary": 1.7, "mercenary_camp": 1.6,
+          "coliseum": 1.5, "training_grounds": 1.4, "arena": 1.4, "sacred_grove": 1.4,
+          "conservatory": 1.2, "temple": 0.9, "blattner_stone": 0.9, "trading_post": 0.8,
+          "faerie_ring": 0.8, "clover_field": 0.7, "random_temple": 0.6}
+PLACE_ROOM = 200        # tiles of a zone for each
+HOME_PLACES = 5         # and no more than so many in a home,
+HOME_REACH = 20         # nor further from its middle, so that it counts for its owner;
+HOME_WAYSIDE = ("mana_recharger", "windmill")       # where these count as places too
+PLACES_APART = 16       # tiles between two of a kind
+
+
+def places(b, zones) -> int:
+    """Schools, shrines, towers, camps and dwellings out in the wild, guarded
+    more often than not.  Every home gets the same ones or none does."""
+    rng, w, made = b.rng, b.world, 0
+    kinds = [k for k in PLACES if k in b.visitables or k.startswith("creature_")]
+
+    def draw(pool):
+        return rng.choices(pool, [PLACES.get(k) or WAYSIDE[k] for k in pool])[0]
+
+    def lay(kind, z, level):
+        tmpl = (b.dwelling(level, random_kind=False, zone=z) if kind == "creature_dwelling"
+                else b.pick((kind,), zone=z))
+        home = z.kind == "player"
+        p = b.place(tmpl, z, near=z.core if home else None, max_dist=HOME_REACH if home else None, guarded=True)
+        if p and ((w.tile_distance((p.x, p.y), z.core) > HOME_REACH if home else _by_home(b, p)) or kind == "creature_dwelling" and b.by_town(p)
+                  or any(o is not p and o.type == p.type and o.level == p.level
+                         and w.tile_distance((o.x, o.y), (p.x, p.y)) < PLACES_APART for o in b.occ.objects)):
+            b.remove(p)
+            return None
+        return p
+
+    homes = [z for z in zones if z.kind == "player" and z.cells]
+    room = min((len(b.zone_cells(z)) for z in homes), default=0) // PLACE_ROOM
+    for _ in range(min(HOME_PLACES, room)):
+        kind = draw([k for k in kinds if not k.startswith("creature_")] + [*HOME_WAYSIDE])
+        found = []
+        for z in homes:
+            found.append(next((p for _ in range(4) if (p := lay(kind, z, 1))), None))
+            if found[-1] is None:
+                break
+        if None in found:
+            for p in found:
+                if p:
+                    b.remove(p)
+            continue
+        made += len(found)
+        for p in found:
+            b.guard(p, 1)
+    for z in zones:
+        if not z.cells or z.kind in ("player", "water"):
+            continue
+        for _ in range(round(len(b.zone_cells(z)) / PLACE_ROOM)):
+            level = rng.choices((1, 2, 3, 4), (8, 6, 4, 1.5))[0]
+            p = next((p for _ in range(3) if (p := lay(draw(kinds), z, level))), None)
+            if p is None:
+                continue
+            made += 1
+            if p.type in ("creature_dwelling", "random_creature_dwelling"):
+                b.guard(p, level)
+            elif p.type != "creature_bank" and rng.random() < 0.6:
+                b.guard(p, 1 if z.richness <= 1 else 2)
     return made
 
 
@@ -2057,8 +2125,10 @@ def litter(b, zones, caves) -> int:
             # Slow ground has a hut that makes it easy; on other ground none fits.
             todo.append(("pathfinder",))
         for what in todo:
+            if what == "wayside":
+                what = b.rng.choices([*WAYSIDE], [*WAYSIDE.values()])[0]
             types = (("material_pile", "random_material_pile") if what == "pile"
-                     else WAYSIDE if what == "wayside" else what if isinstance(what, tuple) else (what,))
+                     else what if isinstance(what, tuple) else (what,))
             p = b.place(b.pick(types, zone=z), z)
             if p and p.type == "pathfinder":
                 if any(h.level == p.level and h.model == p.model
@@ -2068,7 +2138,7 @@ def litter(b, zones, caves) -> int:
                 lodges.append(p)
             if p and p.type in PERKS and _by_home(b, p):
                 b.remove(p)            # what counts around a home is shared out evenly
-                p = b.place(b.pick([k for k in types if k not in PERKS], zone=z), z)
+                p = b.place(b.pick([k for k in WAYSIDE if k not in PERKS], zone=z), z)
             made += p is not None
     return made
 
