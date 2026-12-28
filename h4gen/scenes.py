@@ -180,8 +180,7 @@ SCENES = {
         ("flowers", "animals.rooster"), icon=GEN + "Wine_Keg", density=0.3, lying=0.25),
     "frozen": Scene(
         (5, 1), ((5, 1),), "wild", ("mountains.snow", "dunes.snow"), ("geysers.0",),
-        (*_named(GEN, "Ice Gate", "Altar of Water", "Wolf Den"), SCOUT + "Spires of Ice",
-         SCOUT + "IceSpire_sprite", "mine.Crystal"),
+        (*_named(GEN, "Ice Gate", "Altar of Water", "Wolf Den"), SCOUT + "Spires of Ice", "mine.Crystal"),
         ("shrubs.snow tufts",), icon=GEN + "Ice Gate", density=0.25, lying=0.06),
     "dragons": Scene(
         (4, 1), ((4, 1),), "wild", ("mountains.lava", "rocks.lava"), (BONES, "rocks.lava"),

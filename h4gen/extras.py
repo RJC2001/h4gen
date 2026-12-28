@@ -1069,7 +1069,7 @@ def bridges(b, limit: int = 2) -> int:
                                         if axis == 0 else
                                         ("evil.ramp 4", "evil.ramp 2", ("evil.piece 2", "evil.center 2")))
                 elif axis == 0:
-                    low, high, spans = "ramp 2", "ramp 4", (rng.choice(("bridge  2", "bridge 2")), "bridge 2a")
+                    low, high, spans = "ramp 2", "ramp 4", ("bridge  2", "bridge 2a")
                 else:
                     low, high, spans = "ramp 3", "ramp 1", ("bridge 1", "bridge 1a")
                 parts = [(m[pre + low], a), (m[pre + high], run[-1])]

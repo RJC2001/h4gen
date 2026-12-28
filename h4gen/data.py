@@ -21,7 +21,7 @@ from pathlib import Path
 from . import h4map
 from .h4map import R, p8, p16, ps16, row_ranges
 
-CATALOG_VERSION = 12
+CATALOG_VERSION = 13
 FOOTPRINT_VERSION = 1
 ROSTER_VERSION = 2
 ARTIFACT_LEVELS_VERSION = 1
@@ -958,6 +958,49 @@ def _clear_towns(towns: list) -> None:
             t.raw = t.raw[:at] + p8(0) + t.raw[r.pos:]
 
 
+# The editor's palette of objects: the game itself and its two expansions.
+_PALETTES = ("default.aop", "storm.aop", "winds.aop")
+# Not in the palette, yet good: what the makers put on their own maps, the
+# walls the game builds round a cave, and two rarities wanted all the same.
+_BESIDE_PALETTE = (
+    "internal.", "castle.", "moral-luck boosters.victory flag ", "artifacts.random artifact.tome",
+    "mountains.snow.17", "mountains.subterranean.11",
+    "miscellaneous.dark_castle", "seer's hut.wagon camp",
+)
+
+
+def editor_models(game_dir: str) -> set[str]:
+    """Lower-case names of all objects the map editor offers.  The archives
+    also hold older drafts of some of them, such as portals without colours."""
+    names = set()
+    for name in _PALETTES:
+        try:
+            d = (Path(game_dir) / "Data" / name).read_bytes()
+        except OSError:
+            continue
+        # Every name follows its length.
+        for at in range(len(d) - 2):
+            n = d[at] | d[at + 1] << 8
+            text = d[at + 2:at + 2 + n] if 3 <= n <= 80 else b""
+            if len(text) == n and text.isascii() and b"." in text and text.decode().isprintable():
+                names.add(text.decode().lower())
+    return names
+
+
+def drop_drafts(cat: Catalog, game_dir: str) -> int:
+    """Forget every object that the editor does not offer; returns how many."""
+    offered = editor_models(game_dir)
+    if not offered:
+        return 0
+    gone = 0
+    for kind, items in cat.templates.items():
+        good = [t for t in items if not t.model or t.model.lower() in offered
+                or t.model.lower().startswith(_BESIDE_PALETTE)]
+        gone += len(items) - len(good)
+        cat.templates[kind] = good
+    return gone
+
+
 def scan_catalog(root: str | os.PathLike, progress=None,
                  footprints: dict[str, list[int]] | None = None,
                  artifact_levels: dict[str, str] | None = None) -> Catalog:
@@ -1084,6 +1127,7 @@ def load_or_scan_catalog(game_dir: str, app_data_dir: str, *,
                        artifact_levels=load_artifact_levels(game_dir, app_data_dir))
     complete_catalog(cat, game_dir, load_artifact_levels(game_dir, app_data_dir),
                      load_footprints(game_dir, app_data_dir))
+    drop_drafts(cat, game_dir)
     try:
         cp.parent.mkdir(parents=True, exist_ok=True)
         cp.write_text(json.dumps(cat.to_json(), ensure_ascii=False), encoding="utf-8")

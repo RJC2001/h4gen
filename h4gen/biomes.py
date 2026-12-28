@@ -67,7 +67,6 @@ CLIMATE: dict[str, tuple[int, ...]] = {
     "creature generators.fae trees": (GRASS,),
     "creature generators.funeral pyre": (VOLCANIC, DIRT, ROUGH),
     "creature generators.gargantuan_dell": (GRASS, DIRT, ROUGH),
-    "creature generators.gnoll hut": (ROUGH, GRASS, SWAMP),
     "creature generators.goblin_armory": (ROUGH, GRASS, DIRT),
     "creature generators.golden pavilion": (GRASS, SAND),
     "creature generators.golem factory": (GRASS, SNOW, SAND, DIRT),
@@ -120,7 +119,6 @@ CLIMATE: dict[str, tuple[int, ...]] = {
     # lookouts
     "shroud removers.redwood tree": (GRASS,),
     "shroud removers.spires of ice": (SNOW,),
-    "shroud removers.icespire_sprite": (SNOW,),
     # temples, shrines and guilds of the five magics
     "moral-luck boosters.temple of chaos": (VOLCANIC, SWAMP, SAND, ROUGH, DIRT),
     "moral-luck boosters.temple of darkness": (VOLCANIC, DIRT),
