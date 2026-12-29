@@ -803,7 +803,7 @@ def _town_marker(canvas: tk.Canvas, px: float, py: float, r: float, color: str):
 
 
 def _draw_thumbnail(canvas: tk.Canvas, points, *, dice=False, plus=False,
-                    scatter=False, towns: int = 1, seed: int = 1):
+                    scatter=False, towns: tuple = (), seed: int = 1):
     canvas.delete("all")
     cx = cy = 44
     half = 33
@@ -844,7 +844,7 @@ def _draw_thumbnail(canvas: tk.Canvas, points, *, dice=False, plus=False,
         # The whole marker stays on the map, with a little ground around it.
         px, py = left + 8 + fx * (side - 16), top + 8 + fy * (side - 16)
         color = colors[i % len(colors)]
-        for k in range(1, max(1, towns)):
+        for k in range(1, towns[i] if i < len(towns) else 1):
             ox, oy = ring[(k - 1) % len(ring)]
             tx, ty = px + ox, py + oy
             if left + 5 <= tx <= left + side - 5 and top + 5 <= ty <= top + side - 5:
@@ -883,7 +883,7 @@ class App(tk.Tk):
         self._previews: dict[tuple, tk.PhotoImage] = {}
         self._asked = None
         self._output_checked = False
-        self._gallery_signature: tuple[int, int] | None = None
+        self._gallery_signature: tuple[int, tuple] | None = None
 
         self._init_vars()
         self.title(tr(self.language, "app_title"))
@@ -905,7 +905,7 @@ class App(tk.Tk):
     def _default_player_state(self) -> dict[int, dict]:
         return {
             slot: {"color": "random", "human": slot == 0, "faction": "random",
-                   "towns": "random", "hero_class": "random", "hero_name": ""}
+                   "towns": "default", "hero_class": "random", "hero_name": ""}
             for slot in range(6)
         }
 
@@ -938,7 +938,8 @@ class App(tk.Tk):
             value=bool(self.settings.get("hide_preview", False)))
         self.player_count = tk.StringVar(value="random")
         self.faction_mode = tk.StringVar(value="random_town")
-        self.town_count = tk.StringVar(value="1")
+        self.human_towns = tk.StringVar(value="1")
+        self.computer_towns = tk.StringVar(value="1")
         self.hero_level = tk.StringVar(value="1")
         self.team_mode = tk.StringVar(value="ffa")
         self.generator_mode = tk.StringVar(value="balanced")
@@ -1225,10 +1226,12 @@ class App(tk.Tk):
         self._seg_field(box, tr(self.language, "player_count"), self.player_count, [
             ("random", tr(self.language, "random_f"))] + [self._number(n) for n in range(2, 7)],
             wrap=7, command=self._on_player_change)
-        self.towns_row = self._seg_field(
-            box, tr(self.language, "towns_per_player"), self.town_count,
+        self.towns_rows = [self._seg_field(
+            box, tr(self.language, key), variable,
             [("random", tr(self.language, "random_f"))] + [self._number(n) for n in range(1, 5)],
             wrap=5, command=self._sync_gallery)
+            for key, variable in (("human_towns", self.human_towns),
+                                  ("computer_towns", self.computer_towns))]
         self.level_row, holder = self._row(box, tr(self.language, "hero_level"))
         NumberField(holder, self, self.hero_level, 1, MAX_HERO_LEVEL).pack(side="left")
         # The game asks for the factions left to chance, or the map has them.
@@ -1642,7 +1645,7 @@ class App(tk.Tk):
     def _build_player_card(self, parent, slot: int):
         state = self.player_state.setdefault(
             slot, {"color": "random", "human": slot == 0, "faction": "random",
-                   "towns": "random", "hero_class": "random", "hero_name": ""})
+                   "towns": "default", "hero_class": "random", "hero_name": ""})
         card = Section(parent, f"{tr(self.language, 'player_color')} {slot + 1}")
         card.pack(fill="x", pady=(6, 0))
 
@@ -1663,9 +1666,10 @@ class App(tk.Tk):
             towns_row.pack(fill="x", pady=2)
         ttk.Label(towns_row, text=tr(self.language, "towns"),
                   width=CARD_LABEL_WIDTH).pack(side="left")
-        towns_var = tk.StringVar(value=str(state.get("towns", "random")))
+        towns_var = tk.StringVar(value=str(state.get("towns", "default")))
         Segmented(towns_row, towns_var, [("random", tr(self.language, "random_f"))] +
-                  [self._number(n) for n in range(1, 5)],
+                  [self._number(n) for n in range(1, 5)] +
+                  [("default", tr(self.language, "as_above"))],
                   small=True,
                   command=lambda s=slot, v=towns_var: self._set_player(s, "towns", v.get())
                   ).pack(side="left")
@@ -1710,9 +1714,9 @@ class App(tk.Tk):
 
     def _set_player(self, slot: int, key: str, value):
         state = self.player_state.setdefault(slot, {})
-        if key == "towns" and value != "random":
-            value = int(value)
         state[key] = value
+        if key in ("human", "towns"):
+            self._sync_gallery()
 
     def _update_team_swatch(self, slot: int):
         entry = getattr(self, "team_swatches", {}).get(slot)
@@ -1806,8 +1810,8 @@ class App(tk.Tk):
     def gallery_keys(self) -> list[str]:
         return list(TEMPLATE_LABELS)
 
-    def gallery_counts(self) -> tuple[int, int]:
-        """Numeric players and towns used to draw the template thumbnails.
+    def gallery_counts(self) -> tuple[int, tuple]:
+        """Players and the towns of each used to draw the template thumbnails.
 
         ``random`` has no concrete count, so a representative 4 players and 2
         towns are drawn; the caption spells out that the value is random.
@@ -1816,10 +1820,16 @@ class App(tk.Tk):
         players = int(raw_players) if raw_players.isdigit() else 4
         players = max(1, min(6, players))
         if self.single_hero.get() == "yes":
-            return players, 1
-        raw_towns = str(self.town_count.get())
-        towns = int(raw_towns) if raw_towns.isdigit() else 2
-        return players, max(1, min(4, towns))
+            return players, (1,) * players
+        towns = []
+        for slot in range(players):
+            state = self.player_state.get(slot, {})
+            raw = str(state.get("towns", "default"))
+            if raw == "default":
+                human = state.get("human", slot == 0) is True
+                raw = (self.human_towns if human else self.computer_towns).get()
+            towns.append(int(raw) if raw.isdigit() else 2)
+        return players, tuple(towns)
 
     def gallery_label(self, key: str) -> str:
         if key == "random":
@@ -1857,7 +1867,7 @@ class App(tk.Tk):
     def _on_heroes_change(self):
         """The number of towns applies only to players with many heroes."""
         many = self.single_hero.get() != "yes"
-        rows = [(self.towns_row, dict(pady=3, before=self.level_row))]
+        rows = [(row, dict(pady=3, before=self.level_row)) for row in self.towns_rows]
         rows += [(card.towns_row, dict(pady=2, after=card.top_row)) for card in self.player_cards.values()]
         for row, where in rows:
             if many:
@@ -2076,7 +2086,7 @@ class App(tk.Tk):
                     enabled=True,
                     human=state.get("human", slot == 0),
                     faction=state.get("faction", "random"),
-                    towns=state.get("towns", "1"),
+                    towns=None if (count := state.get("towns", "default")) == "default" else count,
                     hero_class=state.get("hero_class", "random"),
                     hero_name=state.get("hero_name", ""),
                 ))
@@ -2114,8 +2124,8 @@ class App(tk.Tk):
             teams=teams,
             players=players,
             template=template,
-            town_count=("random" if self.town_count.get() == "random"
-                        else int(self.town_count.get())),
+            human_towns=self.human_towns.get(),
+            computer_towns=self.computer_towns.get(),
             map_mode=mode,
             arena_terrain=self.arena_terrain.get(),
             arena_scene=self.arena_scene.get(),

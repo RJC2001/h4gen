@@ -287,7 +287,7 @@ class LayoutPlan:
     players: list[dict]            # dicts with colour, faction, faction_random
     water: str                     # none / normal / islands
     water_percent: int
-    towns_per_player: int
+    extra_towns: int               # of all players together, beyond the first ones
     neutral_towns: int
     arena: bool = False
     biomes: tuple = ()              # (ground or None, biome) to choose from; none = any
@@ -333,7 +333,7 @@ def plan_surface_zones(plan: LayoutPlan, rng: random.Random) -> list[Zone]:
     # Neutral zones: one per player on the way to the others, the centre, and
     # more on bigger maps.
     area_factor = {76: 0, 152: 1, 228: 2, 304: 3}.get(plan.size, 1)
-    extra = max(1, n) + 1 + area_factor * 2 + (plan.towns_per_player - 1) * n
+    extra = max(1, n) + 1 + area_factor * 2 + plan.extra_towns
     pts = [z.center for z in zones]
     centre_used = any(math.hypot(u - 0.5, v - 0.5) < 0.15 for u, v in pts)
     if not centre_used:

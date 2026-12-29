@@ -38,6 +38,8 @@ KINDS = {"sawmill": "wood", "ore pit": "ore", "gold": "gold", "gem": "rare",
          "crystal": "rare", "sulfur": "rare", "alchemists lab": "rare"}
 # A woodcutter or a guild of miners pays by the week, about as much.
 WEEKLY = {"woodcutters_cottage": "wood", "miners_guild": "ore"}
+# So do these for the rare materials, which nobody has to have by a town.
+WEEKLY_RARE = {"imp_pit", "apprentices_lab", "leprechaun", "crystal_garden"}
 FAR = 10 ** 6
 # How much longer a step takes by the ground (from the manual of the game);
 # an army is not slowed on the ground its faction calls home.
@@ -56,7 +58,8 @@ MINOR = PICKUPS - {"pandoras_box"} | {
 
 def mine_kind(o: dict) -> str | None:
     if o["type"] == "weekly_material_generator":
-        return WEEKLY.get(o.get("major"))
+        major = o.get("major")
+        return "rare" if major in WEEKLY_RARE else WEEKLY.get(major)
     if o["type"] != "mine":
         return None
     name = (o.get("model") or "").lower().removeprefix("mine.").removesuffix(" r")

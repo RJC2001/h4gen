@@ -24,6 +24,7 @@ from .mines import _Field
 from .objects import patch_position
 from .passages import N8, _is_army
 from .placement import is_water_model
+from .reach import TOWNS
 from .world import RIM
 
 RINGS = ((0, 15), (16, 60))     # steps from the town, on slow ground fewer
@@ -294,7 +295,13 @@ def level_loot(path: str, knowledge, colours=None) -> int:
 def cramped(path: str, knowledge, least: float) -> int | None:
     """A player who has less than this part of the widest home's room, if any."""
     field = _Field(h4map.parse(path), knowledge)
-    room = {c: sum(n <= ROOM for n in way.values()) for c, way in field.dist.items()}
+    room = {}
+    for c, way in field.dist.items():
+        # Around one town of each: some may have more towns than others.
+        towns = [doors for o in field.objs if o["type"] in TOWNS and o.get("owner") == c
+                 and (doors := field.doors(o))]
+        ways = [field._steps(doors, field.links, ROOM) for doors in towns] if len(towns) > 1 else [way]
+        room[c] = sum(n <= ROOM for w in ways for n in w.values()) / len(ways)
     poor = min(room, key=room.get)
     return poor if room[poor] < least * max(room.values()) else None
 

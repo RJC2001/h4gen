@@ -67,7 +67,11 @@ informacji*, a potem *Uruchom mimo to*.
 - Random or concrete player factions, random towns or concrete faction towns,
   random or fixed town counts. Towns are distributed around the map rather
   than clustered by owner, and neutral towns fill the wilderness like neutral
-  mines. Balanced maps give every player the same number of towns and heroes.
+  mines. People and computers have town counts of their own (1–4 or random, one
+  each by default), so the computers may be given more towns; a single player's
+  card may say otherwise. All people get as many, and so do all computers; every
+  town comes with a hero. Where a small map has no room for all the towns asked
+  for, everybody of that kind gets fewer.
   Neutral towns, random ones too, have buildings of their own: a dwelling may
   stand there without the ones it needs, and some buildings may be forbidden.
 - Random hero class by default, or a concrete starting class. Starting
@@ -157,7 +161,10 @@ informacji*, a potem *Uruchom mimo to*.
   Piles, chests and campfires also lie about without a guard, as many in every home.
   Only wood and ore are certain by a town. Now and then a woodcutter's cottage stands in
   for the sawmill or a miners' guild for the ore pit (10 wood or ore and 500 gold a week);
-  by the towns every player gets the same.
+  by the towns every player gets the same. A rare mine may likewise be an imp pit
+  (sulfur), an apprentice's lab (mercury), a leprechaun (gems) or a crystal pool:
+  5 of the material and 500 gold a week. All six also stand further out as places
+  of their own.
   On islands too small for a mine and its guard they stand closer to the town, for
   everybody; a small map is redrawn until all have wood and ore.
   Fountains, stables, totems and luck stones are counted too: who has clearly fewer

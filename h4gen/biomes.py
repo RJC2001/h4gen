@@ -135,8 +135,8 @@ CLIMATE: dict[str, tuple[int, ...]] = {
     "scholars.lich": (VOLCANIC, DIRT),
     # economy
     "mana rechargers.lake of the scarlet swan": (GRASS,),
-    "mine.weekly.imp pit": (VOLCANIC, DIRT, CAVE),
-    "mine.weekly.leprechaun": (GRASS, SWAMP),
+    "mine.weekly.imp pit": (VOLCANIC, SAND, ROUGH, DIRT, CAVE),
+    "mine.weekly.leprechaun": (GRASS, SWAMP, DIRT),
     "mine.weekly.woodcutters_cottage": (GRASS, SNOW, DIRT),
     "miscellaneous.sign skull": (SWAMP, VOLCANIC, DIRT, SAND, CAVE),
 }

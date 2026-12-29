@@ -191,7 +191,7 @@ class PlayerConfig:
     enabled: bool = True
     human: Any = False              # True, False or "random"
     faction: str = "random"
-    towns: Any = "random"          # int or "random"
+    towns: Any = None              # int, "random" or None = as set for its kind
     hero_class: str = "random"
     hero_name: str = ""
     # Arena only: creatures by level ("1".."4"), each a list of creature ids
@@ -256,7 +256,8 @@ class GenerationConfig:
     start_distance: Any = None          # minimum tile distance, None = auto
 
     # content
-    town_count: Any = 1                 # towns per player (int or "random")
+    human_towns: Any = 1                # towns of every person (int or "random")
+    computer_towns: Any = 1             # and of every computer player
     hero_level: Any = 1                 # 1-70 or "random" (1-6), the same for all
     generator_mode: str = "balanced"    # balanced / fun / random
     quest_gates: Any = "yes"            # gates, garrisons and the dark castle: yes / no / random
@@ -317,6 +318,11 @@ class GenerationConfig:
         if "events" in data:                       # one switch for both, once
             data.setdefault("quest_gates", data["events"])
             data.setdefault("pandora", data["events"])
+        if "town_count" in data:                   # one number for both, once
+            data.setdefault("human_towns", data["town_count"])
+            data.setdefault("computer_towns", data["town_count"])
+            raw_players = [dict(p, towns=None) if p.get("towns") == "random" else p
+                           for p in raw_players]
         known = {f.name for f in fields(cls)}
         cfg = cls(**{k: v for k, v in data.items() if k in known})
         cfg.players = [PlayerConfig.from_dict(p) for p in raw_players]
@@ -479,7 +485,6 @@ class ResolvedConfig:
     faction_mode: str
     template: str
     generator_mode: str
-    town_count: int
     single_hero: bool
     hero_level: int
     passage_kinds: tuple            # none when the switch is off
@@ -650,27 +655,17 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
             if colors[slot] is None:
                 colors[slot] = free.pop(0)
 
-    global_towns = None
-    if single_hero:
-        global_towns = 1
-    elif cfg.town_count == "random":
-        global_towns = rng.randint(1, 3)
-    else:
-        global_towns = max(1, int(cfg.town_count))
+    def towns_of(count: Any) -> int:
+        return rng.randint(1, 3) if count == "random" else max(1, min(4, int(count)))
+
+    # Drawn once for all people and once for all computers: neither is luckier.
+    kind_towns = {True: towns_of(cfg.human_towns), False: towns_of(cfg.computer_towns)}
     player_specs = []
     thrown: list[int] = []             # players left to chance: person or computer
     for slot in range(player_count):
         color = colors[slot]
         override = slot_overrides.get(slot)
         faction = override.faction if override else "random"
-        if single_hero:
-            towns = 1
-        elif override and override.towns != "random":
-            towns = int(override.towns)
-        elif generator_mode == "balanced" or cfg.town_count != "random":
-            towns = global_towns
-        else:
-            towns = rng.randint(1, 3)
         hero_class = override.hero_class if override else "random"
         human = override.human if override else slot < human_count
         if human == "random":
@@ -680,7 +675,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
             color=color,
             human=bool(human),
             faction=faction,
-            towns=max(1, towns),
+            towns=override.towns if override else None,
             hero_class=hero_class,
             hero_name=override.hero_name if override else "",
             arena_units=dict(override.arena_units or {}) if override else {},
@@ -694,6 +689,11 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     if human_count and not any(p["human"] for p in player_specs):
         for p in player_specs[:human_count]:
             p["human"] = True
+    for p in player_specs:
+        if single_hero or arena_mode:
+            p["towns"] = 1
+        else:
+            p["towns"] = kind_towns[p["human"]] if p["towns"] in (None, "") else towns_of(p["towns"])
 
     # Teams: FFA by default; otherwise group the players.
     teams: list[int]
@@ -739,7 +739,6 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         # title and rewrites this placeholder.
         default_titles = {"pl": "Mapa losowa", "en": "Random Map"}
         title = f"{default_titles.get(cfg.language, 'Random Map')} {seed:08X}"
-    town_count = 0 if arena_mode else max(1, int(global_towns or 1))
 
     custom_positions = None
     if cfg.custom_positions_norm:
@@ -774,7 +773,6 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         faction_mode=faction_mode,
         template=template,
         generator_mode=generator_mode,
-        town_count=town_count,
         single_hero=single_hero,
         hero_level=hero_level,
         passage_kinds=tuple(k for k in PASSAGE_KINDS if rolled["quest_gates"] and k in cfg.passage_kinds),

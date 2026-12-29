@@ -113,14 +113,19 @@ MINE_TRIES = 3
 # So many have to be as even as they should be.  A small map is drawn in a few
 # seconds, so there it is worth trying longer.
 TRIES, SMALL_TRIES, SMALL_SIZE = 6, 14, 100
+TOWN_TRIES = 5          # layouts drawn to hold all the towns asked for
 MORE_TRIES = 6          # and so many more only to have wood and ore by the towns
 # Where nobody asked for that much water, too small islands of a small map grow (on
 # a larger one the sea would fall apart into lakes, and nobody could sail across):
 # from the third layout on by so many percent of the map, down to these.
 EBB, LOW_WATER = 3, {"islands": 25, "normal": 5}
-# What may stand in for a sawmill or an ore pit: 10 wood or ore and 500 gold a
-# week instead of 14.  By a town it is drawn once, the same for every player.
-STAND_INS = {"sawmill": "woodcutters_cottage", "ore_pit": "miners_guild"}
+# What may stand in for a mine: 10 wood or ore and 500 gold a week instead of
+# 14, or 5 of a rare material and 500 gold instead of 7.  By a town it is drawn
+# once, the same for every player.  All of them also come as places of their
+# own further out (VISITABLE_TYPES, extras.WAYSIDE).
+STAND_INS = {"sawmill": "woodcutters_cottage", "ore_pit": "miners_guild",
+             "sulfur_mine": "imp_pit", "alchemists_lab": "apprentices_lab",
+             "gem_mine": "leprechaun", "crystal_mine": "crystal_garden"}
 STAND_IN_HOME, STAND_IN_WILD = 0.15, 0.2
 RARE_MINES = ("sulfur_mine", "alchemists_lab", "gem_mine", "crystal_mine")
 ARTIFACT_GUARD = {"item": 1, "treasure": 2, "minor": 2, "major": 3, "relic": 4}
@@ -350,7 +355,12 @@ class Builder:
             return None
         kinds = sorted(by_type)
         kind = self.rng.choices(kinds, [len(by_type[k]) ** 0.5 for k in kinds])[0]
-        return self.rng.choice(by_type[kind])
+        pool = by_type[kind]
+        if kind == "weekly_material_generator":
+            # Six kinds that hardly suit the same grounds: the scarcest first.
+            have = {t.model: sum(p.model == t.model for p in self.occ.objects) for t in pool}
+            pool = [t for t in pool if have[t.model] == min(have.values())]
+        return self.rng.choice(pool)
 
     def artifact_name(self, tmpl: Template) -> str:
         """The artifact's name for a text on the map."""
@@ -611,15 +621,21 @@ class Builder:
         """
         rng = self.rng
         for major, (dmin, dmax) in recipe.get("mines", ()):
-            if major == "rare":
+            weekly = major == "weekly_rare"
+            if weekly:
+                # Imps and leprechauns are choosy about the ground.
+                major = rng.choice([r for r in RARE_MINES if self.fitting(
+                    [t for t in (self.mine(STAND_INS[r]),) if t], zone)] or RARE_MINES)
+            elif major == "rare":
                 major = rng.choice(RARE_MINES)
-            elif major in STAND_INS and zone.kind != "player" and rng.random() < STAND_IN_WILD:
+            if weekly or (major in STAND_INS and zone.kind != "player"
+                          and rng.random() < STAND_IN_WILD):
                 major = STAND_INS[major]
             # Every mine is neutral and guarded: players take their own.
             p = self.place(self.mine(major), zone, near=anchor, min_dist=dmin, max_dist=dmax,
                            guarded=True)
             if p is None and major in STAND_INS.values():
-                # No cottage stands on snow or sand; a sawmill stands anywhere.
+                # No cottage stands on snow or sand; a mine stands anywhere.
                 major = next(m for m, w in STAND_INS.items() if w == major)
                 p = self.place(self.mine(major), zone, near=anchor, min_dist=dmin, max_dist=dmax,
                                guarded=True)
@@ -714,8 +730,9 @@ class Builder:
             return STAND_INS[major] if tmpl and everywhere(tmpl.model) else major
 
         # Only wood and ore are certain by a town.
+        rare = "weekly_rare" if self.rng.random() < STAND_IN_HOME else "rare"
         home = dict(
-            mines=[(basic("sawmill"), far), (basic("ore_pit"), far), *some(("rare", (SAFE_RADIUS + 2, 22)))],
+            mines=[(basic("sawmill"), far), (basic("ore_pit"), far), *some((rare, (SAFE_RADIUS + 2, 22)))],
             dwellings=some((1, far, True), (2, (SAFE_RADIUS + 2, 22), True)),
             free_resources=upto(4), resources=upto(2 * m), treasures=upto(2 * m),
             visitables=upto(3 * m), artifacts=some("item", "treasure"),
@@ -1288,8 +1305,8 @@ def _generate(
         more = share.get(spec["color"], 1)
         # Towns with heroes for whole missing allies, supplies for the rest
         # (or for all of them on a map that has proved too small).
-        spare = 0 if rc.single_hero or attempt > 5 else spare_towns(more, rc.town_count)
-        settled = spare // max(1, rc.town_count)
+        spare = 0 if rc.single_hero or attempt > 5 else spare_towns(more, spec["towns"])
+        settled = spare // spec["towns"]
         more -= settled
         # An only hero is written into the map, so the faction has to be known
         # too; so has that of a player who gets the troops of missing allies.
@@ -1313,7 +1330,7 @@ def _generate(
                  for s in specs],
         water="none" if rc.arena else water,
         water_percent=0 if rc.arena else rc.water_percent,
-        towns_per_player=1 if rc.arena else rc.town_count,
+        extra_towns=sum(s["towns"] - 1 for s in specs),
         neutral_towns=0, arena=rc.arena,
         biomes=rc.biomes, cave_only=rc.cave_only,
     )
@@ -1355,6 +1372,8 @@ def _generate(
                         and _tent_zone(b, ps, zones) is not None):
                     ps.keyed = _narrow(b, ps, zones)
         _extra_towns(b, zones, specs, player_zone, towns)
+        if attempt < TOWN_TRIES and any(len(towns[s["color"]]) < s["towns"] for s in specs):
+            raise _Retry("no room for every town asked for")
         _link_passages(b, passages, towns)
         for i, (home, end) in enumerate(b.closed.items()):
             if not b.teleport_network([zones[home], zones[end]], two_way=True, number=i + 1):
@@ -1438,7 +1457,7 @@ def _generate(
         b.global_events += supplies(c, spec["share"], texts, spec["settled"])
         if spec["share"] > 1:
             home = towns[c][0]
-            home.raw = with_troops(home.raw, spec["faction"], c, spec["share"], rc.town_count,
+            home.raw = with_troops(home.raw, spec["faction"], c, spec["share"], spec["towns"],
                                    extras.creature_stats(b), texts)
 
     b.link_dwellings()
@@ -2406,15 +2425,21 @@ def _extra_towns(b: Builder, zones, specs, player_zone, towns) -> None:
     neutral = [z for z in zones if z.kind == "neutral" and z.cells and z.richness < 3]
     assigned: list[tuple] = []
     taken: set[int] = set()
-    for _round in range(max(0, rc.town_count - 1)):
+    def reach(z, home) -> tuple:
+        """Land by somebody else's home comes last, then the nearest one."""
+        mine = math.dist(z.center, home.center)
+        return mine > min((math.dist(z.center, q.center) for q in player_zone.values()
+                           if q is not home), default=9), mine
+
+    for turn in range(1, max(s["towns"] for s in specs)):
         free = [z for z in neutral if z.index not in taken]
-        order = list(specs)
+        order = [s for s in specs if s["towns"] > turn]
         rng.shuffle(order)
         if len(free) >= len(order):
             for spec in order:
                 home = player_zone[spec["color"]]
                 free = [z for z in neutral if z.index not in taken]
-                z = min(free, key=lambda q: math.dist(q.center, home.center))
+                z = min(free, key=lambda q: reach(q, home))
                 taken.add(z.index)
                 assigned.append((z, spec))
         else:
@@ -2434,18 +2459,25 @@ def _extra_towns(b: Builder, zones, specs, player_zone, towns) -> None:
             town = b.place_town(home, spec, spec["color"], far_from=towns[spec["color"]][0].access)
         if town is None:
             town = b.place_town(home, spec, spec["color"])
+        # On a small map any land on the player's own side will do.
+        for q in sorted(neutral, key=lambda q: reach(q, home)) if town is None else ():
+            if not reach(q, home)[0]:
+                town = town or b.place_town(q, spec, spec["color"])
         if town is None:
             b.warn.append("Could not place an additional town.")
             continue
         towns[spec["color"]].append(town)
         if not rc.single_hero:
             b.place_hero(spec, town.access)
-    counts = {len(v) for v in towns.values()}
-    if len(counts) > 1:
-        # Equal towns for everyone: drop the extra towns (and their heroes)
-        # of players who got more than the others.
-        keep_n = min(counts)
-        for color, lst in towns.items():
+    for wanted in sorted({s["towns"] for s in specs}):
+        # Equal towns for all who should have as many: drop the extra towns
+        # (and their heroes) of those who got more than the others.
+        alike = [s["color"] for s in specs if s["towns"] == wanted]
+        keep_n = min(len(towns[c]) for c in alike)
+        if keep_n == wanted:
+            continue
+        for color in alike:
+            lst = towns[color]
             for t in lst[keep_n:]:
                 b.remove(t)
                 hero = next((o for o in b.occ.objects if o.type == "__army__"
@@ -2457,7 +2489,7 @@ def _extra_towns(b: Builder, zones, specs, player_zone, towns) -> None:
                     b.heroes[color] = [h for h in b.heroes.get(color, [])
                                        if h != (hero.x, hero.y, hero.level)]
             del lst[keep_n:]
-        b.warn.append(f"Not enough room: {keep_n} town(s) per player.")
+        b.warn.append(f"Not enough room: {keep_n} instead of {wanted} towns.")
     _allied_towns(b, zones, specs, player_zone, towns, taken)
     centre = [z for z in zones if z.kind == "neutral" and z.richness >= 3 and z.cells]
     if centre and rc.size >= 152:

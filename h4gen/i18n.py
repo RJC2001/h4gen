@@ -151,7 +151,9 @@ STRINGS = {
         "faction_mode": "Wybór frakcji w grze",
         "faction_mode_hint": "Tak: losową frakcję zmienisz przed startem gry.\n"
                              "Nie: losuje ją generator, na stałe.",
-        "towns_per_player": "Miast na gracza",
+        "human_towns": "Miast człowieka",
+        "computer_towns": "Miast komputera",
+        "as_above": "Jak wyżej",
         "hero_level": "Poziom startowy bohaterów",
         "team_mode": "Tryb gry",
         "team_mode_hint": "Mniejsza drużyna dostaje dodatkowe miasta z bohaterami\nalbo więcej wojska i surowców.",
@@ -444,7 +446,9 @@ STRINGS = {
         "faction_mode": "Pick faction in game",
         "faction_mode_hint": "Yes: a random faction can be changed before the start.\n"
                              "No: the generator rolls it for good.",
-        "towns_per_player": "Towns per player",
+        "human_towns": "Towns of a human",
+        "computer_towns": "Towns of a computer",
+        "as_above": "As above",
         "hero_level": "Starting hero level",
         "team_mode": "Game mode",
         "team_mode_hint": "A smaller team gets extra towns with heroes,\nor more troops and resources.",

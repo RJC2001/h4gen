@@ -72,7 +72,11 @@ def _build_config(args) -> GenerationConfig:
     if args.template:
         cfg.template = args.template
     if args.towns is not None:
-        cfg.town_count = args.towns
+        cfg.human_towns = cfg.computer_towns = args.towns
+    if args.human_towns is not None:
+        cfg.human_towns = args.human_towns
+    if args.computer_towns is not None:
+        cfg.computer_towns = args.computer_towns
     if args.map_mode:
         if args.map_mode == "single_hero":
             cfg.map_mode = "classic"
@@ -234,7 +238,10 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--team", action="append",
                    help="team colours, e.g. --team 0,1 --team 2,3")
     g.add_argument("--template", choices=list(TEMPLATES))
-    g.add_argument("--towns", type=int)
+    towns = dict(type=lambda n: n if n == "random" else int(n), metavar="1-4|random")
+    g.add_argument("--towns", help="towns of every player", **towns)
+    g.add_argument("--human-towns", help="towns of every person", **towns)
+    g.add_argument("--computer-towns", help="towns of every computer player", **towns)
     g.add_argument("--map-mode", choices=["classic", "single_hero", "arena"])
     g.add_argument("--single-hero", choices=list(TRI_STATES),
                    help="one hero per player, no way to get another; losing it loses the game")
