@@ -21,7 +21,7 @@ from dataclasses import dataclass
 
 from . import extras, h4map, names, skills
 from .biomes import OPEN_AIR, scenery_suits, suits
-from .boosts import fill_bare, level_boosts
+from .boosts import fill_bare, give_basics, level_boosts
 from .pockets import open_pockets, open_tunnels
 from .config import HUT_MISSIONS, HUT_SERVICES, GenerationConfig, resolve
 from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, Catalog, Template,
@@ -36,7 +36,7 @@ from .cavewalls import build_cave_walls
 from .doors import open_doors
 from .experience import fit_levels
 from .guards import thin_guards
-from .mines import level_mines, uneven_mines
+from .mines import level_mines, scarce, uneven_mines
 from .passages import clear_passages
 from .ranges import vary_ranges
 from .reach import GATE_DETOUR, cut_off, idle_gates
@@ -110,6 +110,14 @@ MINE_GUARD = {
 # So many layouts are drawn before everybody has to do without a sawmill or
 # an ore pit because somebody has no room for one.
 MINE_TRIES = 3
+# So many have to be as even as they should be.  A small map is drawn in a few
+# seconds, so there it is worth trying longer.
+TRIES, SMALL_TRIES, SMALL_SIZE = 6, 14, 100
+MORE_TRIES = 6          # and so many more only to have wood and ore by the towns
+# Where nobody asked for that much water, too small islands of a small map grow (on
+# a larger one the sea would fall apart into lakes, and nobody could sail across):
+# from the third layout on by so many percent of the map, down to these.
+EBB, LOW_WATER = 3, {"islands": 25, "normal": 5}
 # What may stand in for a sawmill or an ore pit: 10 wood or ore and 500 gold a
 # week instead of 14.  By a town it is drawn once, the same for every player.
 STAND_INS = {"sawmill": "woodcutters_cottage", "ore_pit": "miners_guild"}
@@ -1253,6 +1261,11 @@ def _generate(
     warnings: list[str] = []
     rc = resolve(cfg, seed=seed)
     rng = random.Random(rc.seed ^ 0x9E3779B9 ^ (attempt * 0x01000193))
+    tries = SMALL_TRIES if rc.size <= SMALL_SIZE else TRIES
+    if (rc.size <= SMALL_SIZE and cfg.water_percent in (None, "", "random")
+            and rc.water in LOW_WATER and attempt > 1):
+        rc.water_percent = max(min(rc.water_percent, LOW_WATER[rc.water]),
+                               rc.water_percent - EBB * (attempt - 1))
 
     def step(name, a=0, b_=1):
         if progress:
@@ -1523,18 +1536,26 @@ def _generate(
         open_pockets(output_path, knowledge)
         # A way opened later would change who is near to what.
         open_tunnels(output_path, knowledge)
-        if attempt < 2 * MINE_TRIES and idle_gates(h4map.parse(output_path), knowledge):
+        if attempt < tries and idle_gates(h4map.parse(output_path), knowledge):
             raise _Retry("a gate that can be walked round")
         # Nobody lives on a bare rock in the sea while the others have fields.
         poor = cramped(output_path, knowledge, 0.4 if attempt < MINE_TRIES else 0.15)
         if poor is not None:
             raise _Retry(f"no room around the home of player {poor}")
         # Everybody has a mine of a kind near home, or nobody does.
-        level_mines(output_path, knowledge, spare_first=attempt < MINE_TRIES)
-        if attempt < 2 * MINE_TRIES:
+        level_mines(output_path, knowledge, spare_first=attempt < (
+            tries if rc.size <= SMALL_SIZE else MINE_TRIES), catalog=catalog)
+        if attempt > 1:
+            give_basics(output_path, catalog, knowledge)
+        if attempt < tries:
             uneven = uneven_mines(output_path, knowledge)
             if uneven:
                 raise _Retry("no room for " + uneven[0])
+        # Wood and ore are the two mines nobody can do without.
+        if attempt < tries + MORE_TRIES:
+            none = scarce(output_path, knowledge)
+            if none:
+                raise _Retry(f"no {none} by the towns")
         # Altars and shrines by a home teach what its faction can use.
         suit_altars(output_path, catalog, knowledge)
         # Gems and trees of knowledge last for good: as many for everybody.
@@ -1550,7 +1571,7 @@ def _generate(
         # Nor does anybody find much more around home than the others.
         level_loot(output_path, knowledge)
         # A cramped island may have no room to even things out: draw again.
-        if attempt < 2 * MINE_TRIES and (uneven_perks(output_path, knowledge)
+        if attempt < tries and (uneven_perks(output_path, knowledge)
                                          or uneven_loot(output_path, knowledge)):
             raise _Retry("no room to share things out evenly")
         # Loot that moved may have left a bare stretch.
@@ -1566,7 +1587,7 @@ def _generate(
         open_tunnels(output_path, knowledge)
     if not rc.arena:
         done = h4map.parse(output_path)
-        if attempt < 2 * MINE_TRIES and idle_gates(done, knowledge):
+        if attempt < tries and idle_gates(done, knowledge):
             raise _Retry("a gate that can be walked round")
         # In caves there is no way round: no key may be needed to meet.
         apart = cut_off(done, knowledge, locked=rc.cave_only)

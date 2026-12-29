@@ -158,6 +158,8 @@ informacji*, a potem *Uruchom mimo to*.
   Only wood and ore are certain by a town. Now and then a woodcutter's cottage stands in
   for the sawmill or a miners' guild for the ore pit (10 wood or ore and 500 gold a week);
   by the towns every player gets the same.
+  On islands too small for a mine and its guard they stand closer to the town, for
+  everybody; a small map is redrawn until all have wood and ore.
   Fountains, stables, totems and luck stones are counted too: who has clearly fewer
   gets more. Where a hero would walk far past nothing at all, a pile, a chest or a
   campfire is added (`h4gen/boosts.py`).

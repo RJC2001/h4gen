@@ -255,7 +255,7 @@ class _Field:
         kept = self.kept(guard, mine)
         near = _distances(self.ground[lv], at, 6)
         for c in sorted(near, key=lambda c: (near[c], c)):
-            if ((lv, *c) in self.safe or c in self.busy[lv] or c in self.front[lv]
+            if ((lv, *c) in self.safe or c in self.busy[lv] | self.front[lv] | self.origins[lv]
                     or any((c[0] + i, c[1] + j) not in self.board
                            for i in (-RIM, 0, RIM) for j in (-RIM, 0, RIM))):
                 continue
@@ -438,12 +438,14 @@ def _uneven(field: _Field, skip: set, spare_first: bool):
     return None
 
 
-def level_mines(path: str, knowledge, clear: bool = True, spare_first: bool = True) -> list[str]:
+def level_mines(path: str, knowledge, clear: bool = True, spare_first: bool = True,
+                catalog=None) -> list[str]:
     """Even out the mines of a finished map; tells what was done.
 
     With ``clear`` a few trees or rocks, or else a lesser building, may give
     way to a mine.  With ``spare_first`` nobody loses the first sawmill or ore
-    pit because somebody else has no room for one.
+    pit because somebody else has no room for one.  With a ``catalog`` a
+    woodcutter or a guild of miners comes where nothing bigger fits.
     """
     field = _Field(h4map.parse(path), knowledge)
     skip, log = set(), []
@@ -507,6 +509,11 @@ def level_mines(path: str, knowledge, clear: bool = True, spare_first: bool = Tr
         # Another model may suit the ground better; the first one comes first.
         looks = {o.get("model"): o for near in of.values() for _, o in near}
         looks = [mine] + [o for k, o in looks.items() if k != mine.get("model")] * bring
+        if bring and rank == 0 and catalog is not None and kind in WEEKLY.values():
+            looks += [dict(type=t.type, model=t.model, major=t.major, minor=t.minor, owner=None,
+                           x=0, y=0, level=0, raw=t.raw)
+                      for t in catalog.of_type("weekly_material_generator")
+                      if WEEKLY.get(t.major) == kind and all(o.get("model") != t.model for o in looks)]
         for free, high, crowded, mine in [(*t, o) for t in tiers for o in looks]:
             tried: list = []
             base = [o for o in objs if not (crowded and id(o) in lesser)]
@@ -620,6 +627,9 @@ def _even_guards(field: _Field) -> list[str]:
         if field.safe.isdisjoint(doors.values()):
             for c in free:
                 lv, x, y = doors[c]
+                # Not on top of a bush.
+                field.objs = [o for o in field.objs if o["type"] not in SCENERY
+                              or (o["level"], o["x"], o["y"]) != (lv, x, y)]
                 field.objs.append(dict(model, x=x, y=y, level=lv,
                                        raw=patch_position(model["raw"], x, y, lv)))
             log.append(f"{kind}: guards added for {free}")
@@ -642,6 +652,13 @@ def _even_guards(field: _Field) -> list[str]:
                 field.update()
         field.update()
     return log
+
+
+def scarce(path: str, knowledge) -> str | None:
+    """Wood or ore, if somebody has none within reach of home."""
+    mines = _Field(h4map.parse(path), knowledge).mines()
+    return next((kind for kind in WEEKLY.values() for near in mines[kind].values()
+                 if not near or near[0][0] > NEAR + GAP), None)
 
 
 def uneven_mines(path: str, knowledge) -> list[str]:

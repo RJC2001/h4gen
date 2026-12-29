@@ -16,7 +16,7 @@ from . import h4map
 from .altars import _nearest, _stand, put
 from .biomes import suits
 from .doors import _write
-from .mines import _Field
+from .mines import FAR, LONGER, NEAR, WEEKLY, _even_guards, _Field, _same_firsts
 from .passages import N8, RIVERS, _is_army
 from .startsafety import MONSTER_TYPES
 from .starts import AIM, LAND, LOOT, _even, _guarded, _loot, _on_top, _sums
@@ -29,6 +29,7 @@ REACH = 45          # steps from a town within which they count
 SPREAD, SMALL = 0.35, 3
 MOST = 6            # places one player may get
 BARE = 8            # a hero who walks further than this past nothing is bored
+TRIES = 25          # places tried for one woodcutter
 LEAST = 4           # so few bare tiles are not worth a pile
 FILLS = ("random_material_pile", "campfire", "treasure")
 NOTHING = {"decorative", "nothing", "system_object", "event_trigger", "deletion_marker", "bridge"}
@@ -101,6 +102,65 @@ def _seen(field: _Field, cells, lv: int) -> bool:
 
     return (not any(solid.get(c) for c in before(BEFORE))
             and not any(_rock(field, (lv, *c)) for c in before(BEFORE + WALLED)))
+
+
+def give_basics(path: str, catalog, knowledge) -> int:
+    """On islands with no room for a sawmill or an ore pit and its guard, put
+    a woodcutter or a guild of miners closer to the towns that have none.
+    Trees and small finds give way.  Everybody gets one or nobody does."""
+    field, made = _Field(h4map.parse(path), knowledge), 0
+    small = {WEEKLY[t.major]: [t] for t in catalog.of_type("weekly_material_generator")
+             if t.major in WEEKLY}
+    # A cottage does not suit snow or sand; there a sawmill has to fit.
+    for kind, major in (("wood", "sawmill"), ("ore", "ore_pit")):
+        small[kind] = small.get(kind, []) + [t for t in catalog.of_type("mine") if t.major == major]
+    for kind, pool in small.items():
+        for c, near in field.mines()[kind].items():
+            if near and near[0][0] <= NEAR:
+                continue
+            if not _squeeze(field, pool, c):
+                return 0
+            made += 1
+    if made:
+        _same_firsts(field)
+        _even_guards(field)
+        _write(path, field.m, [o["raw"] for o in field.objs])
+    return made
+
+
+def _squeeze(field: _Field, pool: list, colour: int) -> bool:
+    """Stand one of ``pool`` near the home of ``colour``, if need be in the
+    place of trees, or of piles and lesser places."""
+    objs, walks = field.objs, field.walks()
+    minor = {id(o) for o in field.minor(colour, NEAR, field.mines())}
+    minor |= {id(g) for o in objs if id(o) in minor
+              and (g := field.lone_guard(o, minor)) is not None}
+    for clear, crowded in ((False, False), (True, False), (True, True)):
+        field.objs = [o for o in objs if not (crowded and id(o) in minor)]
+        field.update()
+        base = field.objs
+        for t in pool:
+            new = _stand(t, 0, 0, 0)
+            for n, (x, y, lv, door, stands) in enumerate(field.spots(new, colour, 4, NEAR, 9, clear)):
+                if n >= TRIES:
+                    break
+                there = _stand(t, x, y, lv)
+                gone = set(map(id, stands))
+                if crowded:
+                    out = {id(o) for o in objs if id(o) in minor and field.overlap(o, there, door)}
+                    gone |= out | {id(g) for o in objs if id(o) in out
+                                   and (g := field.guard(o)) is not None and id(g) in minor}
+                field.objs = [o for o in objs if id(o) not in gone] + [there]
+                field.update()
+                after = field.walks()
+                if after[colour, id(there)] <= NEAR and all(
+                        after.get(k, 0) <= d + LONGER for k, d in walks.items() if d < FAR):
+                    return True
+                field.objs = base
+                field.update()
+    field.objs = objs
+    field.update()
+    return False
 
 
 def _walked(field: _Field, start, most: int) -> dict:
