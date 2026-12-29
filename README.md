@@ -332,8 +332,8 @@ keep their factions, because the map is built around them.
 ### Story maps
 
 Three more maps in `maps\Claude` are scenarios against the computer. The
-human player starts weaker (a village, or no town at all), the computer
-lords start with forts, seasoned heroes and larger armies, and slots not
+human player starts weaker (a village in two of them), the computer
+lords have a fort in every town and mostly more towns, and slots not
 meant for people are computer-only. Day-by-day messages tell the story, and
 on a set day a wall vanishes and opens a new front, like the barrier of the
 arena mode. The goal is the usual one: take every enemy town and defeat
@@ -370,9 +370,11 @@ a narrow passage or a way between two places are moved off it, as in the
 hand-made and generated maps. Their layouts, towns,
 heroes and stories are left as OpenCode drew them.
 
-On the hand-made and OpenCode maps all human players start alike: a hero of
-level 1 with the skills of the class, the same town and army, and about as
-much loot, gems and altars near home. Computers may have more.
+On the hand-made and OpenCode maps everybody, computers too, starts with heroes
+of level 1 with the skills of the class, the game's default army, nobody inside
+the towns and the same town buildings with a fort; only the villages of Last
+Bastion and Exile belong to the story. All human players have about as much
+loot, gems and altars near home. Computers may have more towns.
 
 ## How it works
 
