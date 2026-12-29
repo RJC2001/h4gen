@@ -1246,6 +1246,7 @@ class App(tk.Tk):
         self.cards_box = ttk.Frame(self.players_container)
         self.cards_box.pack(fill="x")
         self.player_cards = {}
+        self.color_rows = {}
         self._refresh_players()
         self._build_missions(s)
 
@@ -1614,6 +1615,13 @@ class App(tk.Tk):
             child.destroy()
         self.team_swatches = {}
         slots = self._active_slots()
+        # A player who comes back may find the old colour taken.
+        seen = set()
+        for slot in slots:
+            colour = self._slot_color(slot)
+            if colour is not None and colour in seen:
+                self.player_state[slot]["color"] = "random"
+            seen.add(colour)
         # Two players cannot have an ally, so there is nothing to choose.
         if len(slots) >= 3:
             row = self._seg_field(box, tr(self.language, "team_mode"),
@@ -1637,6 +1645,7 @@ class App(tk.Tk):
         for slot in slots:
             if slot not in self.player_cards:
                 self.player_cards[slot] = self._build_player_card(self.cards_box, slot)
+        self._sync_colors()
 
     def _build_player_card(self, parent, slot: int):
         state = self.player_state.setdefault(
@@ -1663,7 +1672,8 @@ class App(tk.Tk):
         towns_var = tk.StringVar(value=str(state.get("towns", "default")))
         Segmented(towns_row, towns_var, [("random", tr(self.language, "random_f"))] +
                   [self._number(n) for n in range(1, 5)] +
-                  [("default", tr(self.language, "as_above"))],
+                  [("default", tr(self.language, "as_above"),
+                    self.picture("png", "layers.button.spellbook.last_hero.h4d", "released", SIGN))],
                   small=True,
                   command=lambda s=slot, v=towns_var: self._set_player(s, "towns", v.get())
                   ).pack(side="left")
@@ -1677,13 +1687,15 @@ class App(tk.Tk):
         def set_color():
             self._set_player(slot, "color", color_var.get())
             self._update_team_swatch(slot)
+            self._sync_colors()
 
         # As wide as the signs of the factions below, so the two rows end together.
         signs = [option[2] for option in self._faction_options()[1:]]
-        Segmented(color_row, color_var, [("random", tr(self.language, "random_m"))] + [
+        self.color_rows[slot] = Segmented(color_row, color_var, [("random", tr(self.language, "random_m"))] + [
             (str(c), self._color_label(c),
              self._swatch(PLAYER_COLORS[c], signs[c].width() if signs[c] else SIGN))
-            for c in range(6)], small=True, command=set_color).pack(side="left")
+            for c in range(6)], small=True, command=set_color)
+        self.color_rows[slot].pack(side="left")
 
         faction_row = ttk.Frame(card)
         faction_row.pack(fill="x", pady=2)
@@ -1711,6 +1723,23 @@ class App(tk.Tk):
         state[key] = value
         if key in ("human", "towns"):
             self._sync_gallery()
+
+    def _sync_colors(self):
+        """A colour one player has taken is dimmed for the others."""
+        slots = self._active_slots()
+        for slot in slots:
+            row = self.color_rows.get(slot)
+            if row is None or not row.winfo_exists():
+                continue
+            taken = {self._slot_color(s) for s in slots if s != slot}
+            for c in range(6):
+                btn, free = row._buttons[str(c)], c not in taken
+                colour = PLAYER_COLORS[c] if free else preview._shade(PLAYER_COLORS[c], 0.35)
+                # Left out of "disabled", which would draw a grid of dots on it.
+                btn.configure(image=self._swatch(colour, btn.cget("width") - 4),
+                              command=(lambda r=row, k=str(c): r._select(k)) if free else "",
+                              cursor="hand2" if free else "arrow")
+                btn._clicks = free             # neither the hand nor the sound of a button
 
     def _update_team_swatch(self, slot: int):
         entry = getattr(self, "team_swatches", {}).get(slot)
