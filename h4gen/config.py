@@ -198,8 +198,8 @@ class PlayerConfig:
     # or "random" (first stack, then the extra stack of that level).
     arena_units: dict = field(default_factory=dict)
     arena_hero: str = "random"      # arena only: "might", "magic" or "random"
-    # Arena only: {"might" / "magic": {skill: rank 1-5}}, what the hero of that
-    # kind knows; ranks left over are given out by the generator.
+    # Arena only: {"might" / "magic": {skill: rank 1-5}} for two heroes, {"one": ...}
+    # for a single hero of any class; ranks left over are given out by the generator.
     arena_skills: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:

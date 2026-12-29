@@ -207,11 +207,12 @@ class Speaker(tk.Canvas):
 class Sign(tk.Canvas):
     """A small button drawn like the loudspeaker: a disk, a folder or an arrow back."""
 
-    def __init__(self, master, sign: str, word: str, command):
-        super().__init__(master, width=28, height=24, bg=PANEL_LIGHT, highlightthickness=0, bd=0,
-                         cursor="hand2")
+    def __init__(self, master, sign: str, word: str, command, high: int = 24):
+        super().__init__(master, width=round(high * 28 / 24), height=high, bg=PANEL_LIGHT,
+                         highlightthickness=0, bd=0, cursor="hand2")
         self.tip = Tip(self, word)
-        getattr(self, f"_{sign}")()
+        getattr(self, f"_{sign}")()        # drawn 24 high
+        self.scale("all", 0, 0, high / 24, high / 24)
         self.bind("<ButtonRelease-1>", lambda e: command() if (
             0 <= e.x < self.winfo_width() and 0 <= e.y < self.winfo_height()) else None)
         self.bind("<Enter>", lambda e: self.configure(bg=GOLD_DARK), add="+")
@@ -1249,11 +1250,6 @@ class App(tk.Tk):
         volume.pack(side="right", padx=(0, 16))
         self.speaker = Speaker(header, self, volume)
         self.speaker.pack(side="right", padx=(0, 6))
-        for n, (sign, key, command) in enumerate((("back", "options_reset", self.reset_options),
-                                                  ("folder", "options_open", self.open_options),
-                                                  ("disk", "options_save", self.save_options))):
-            Sign(header, sign, tr(self.language, key), command).pack(
-                side="right", padx=(0, 6 if n else 22))
 
         body = ttk.Frame(root)
         body.pack(fill="both", expand=True)
@@ -1269,12 +1265,19 @@ class App(tk.Tk):
         # Making a map belongs to the settings, saving it to its picture: one line.
         making = ttk.Frame(side)
         making.pack(side="bottom", fill="x", pady=(8, 0))
+        making = ttk.Frame(making)
+        making.pack()
         self.generate_button = ttk.Button(
             making, text=tr(self.language, "generate"), style="Main.TButton",
             command=self.start_generation)
         if self.busy:
             self.generate_button.configure(state="disabled")
-        self.generate_button.pack()
+        self.generate_button.pack(side="left", padx=(0, 8))
+        for sign, key, command in (("disk", "options_save", self.save_options),
+                                   ("folder", "options_open", self.open_options),
+                                   ("back", "options_reset", self.reset_options)):
+            Sign(making, sign, tr(self.language, key), command,
+                 self.generate_button.winfo_reqheight()).pack(side="left", padx=(0, 4))
         left = ScrollFrame(side)
         left.pack(fill="both", expand=True)
         self._settings_scroll = left
@@ -1513,10 +1516,11 @@ class App(tk.Tk):
                   command=set_faction).pack(side="left")
         faction = state["faction"]
 
-        # One hero of might or of magic, or one of each.
+        # One hero of might or of magic, or one of each.  All of them may learn
+        # the same skills, so these can be chosen whoever it turns out to be.
         both = "hero" in extras
         pair = CLASS_PAIRS.get(faction)
-        kinds = ("might", "magic") if both else ()
+        kinds = ("might", "magic") if both else ("one",)
         if not both and faction != "might":
             hvar = tk.StringVar(value=state["hero"])
 
@@ -1529,16 +1533,14 @@ class App(tk.Tk):
                     "png", "layers.icons.stats.44.h4d", ("melee_attack", "spell_points")[n], SIGN))
                 for n, kind in enumerate(("might", "magic"))], small=True, wrap=3,
                 command=set_hero).pack(side="left")
-            kinds = (state["hero"],) if state["hero"] != "random" else ()
-        elif not both:
-            kinds = ("might",)
-        state["kinds"] = kinds if faction != "random" else ()      # those with skills to choose
-        if faction == "random":
-            return
+        state["kinds"] = kinds             # those with skills to choose
         for kind in kinds:
             ranks = state["skills"].setdefault(kind, {})
-            label = h4map.HERO_CLASS_NAMES[pair[kind == "magic"]][_idx(lang)] if both else tr(lang, "skills")
+            label = tr(lang, "skills") if not both else tr(lang, f"arena_{kind}") if not pair else (
+                h4map.HERO_CLASS_NAMES[pair[kind == "magic"]][_idx(lang)])
             SkillPicker(field(label), self, ranks, faction == "might").pack(side="left", anchor="w")
+        if faction == "random":
+            return
 
         for level in (1, 2, 3, 4):
             stacks = 1 + extras.count(str(level))

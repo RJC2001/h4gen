@@ -899,11 +899,21 @@ class Builder:
             more = self.rc.arena_extra
             classes = hero_classes(faction, more, spec.get("arena_hero"), self.rng)
             hero = []
+            wishes = dict(spec.get("arena_skills") or {})
+            one = wishes.pop("one", None)
+            if one:
+                # Chosen for a single hero of any class.  Where chance adds a
+                # second one, they go to the hero they suit.
+                suits = spec.get("arena_hero")
+                if suits not in ("might", "magic"):
+                    best = max(skills.SKILLS, key=lambda s: one.get(s, 0))
+                    suits = "might" if best in MIGHT else "magic"
+                wishes = {suits: one} if len(classes) > 1 else {"might": one, "magic": one}
             for c in classes:
                 kind = "might" if skills.CLASS_SKILL[c] in MIGHT else "magic"
-                wish = (spec.get("arena_skills") or {}).get(kind)
+                wish = wishes.get(kind)
                 if len(hero) and classes[0] == c:
-                    wish = (spec.get("arena_skills") or {}).get("magic")     # the second barbarian
+                    wish = wishes.get("magic")     # the second barbarian
                 ranks = skills.grow(c, faction, self.rc.hero_level, self.rng, wish)
                 hero.append(hero_record(tmpl, c, self.rc.hero_level, self.rng, ranks=ranks))
             stacks = arena_army(faction, more, spec.get("arena_units"), self.rng,
