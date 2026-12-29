@@ -18,6 +18,7 @@ python -m PyInstaller `
     --name h4gen `
     --distpath $out `
     --icon "assets\icon.ico" `
+    --version-file "packaging\about.txt" `
     --add-data "assets;assets" `
     --paths "." `
     "run_gui.py"

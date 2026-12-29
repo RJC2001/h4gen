@@ -2,7 +2,7 @@
 ; Build with packaging\build.ps1; the application is expected in build\out.
 
 #define AppName "h4gen"
-#define AppPublisher "h4gen contributors"
+#define AppPublisher "RJC"
 #define AppUrl "https://github.com/RJC2001/h4gen"
 
 [Setup]
