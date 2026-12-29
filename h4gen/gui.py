@@ -1226,13 +1226,12 @@ class App(tk.Tk):
         self._seg_field(box, tr(self.language, "player_count"), self.player_count, [
             ("random", tr(self.language, "random_f"))] + [self._number(n) for n in range(2, 7)],
             wrap=7, command=self._on_player_change)
-        self.towns_rows = [self._seg_field(
-            box, tr(self.language, key), variable,
-            [("random", tr(self.language, "random_f"))] + [self._number(n) for n in range(1, 5)],
-            wrap=5, command=self._sync_gallery)
-            for key, variable in (("human_towns", self.human_towns),
-                                  ("computer_towns", self.computer_towns))]
-        self.level_row, holder = self._row(box, tr(self.language, "hero_level"))
+        for key, variable in (("human_towns", self.human_towns), ("computer_towns", self.computer_towns)):
+            self._seg_field(
+                box, tr(self.language, key), variable,
+                [("random", tr(self.language, "random_f"))] + [self._number(n) for n in range(1, 5)],
+                wrap=5, command=self._sync_gallery)
+        _, holder = self._row(box, tr(self.language, "hero_level"))
         NumberField(holder, self, self.hero_level, 1, MAX_HERO_LEVEL).pack(side="left")
         # The game asks for the factions left to chance, or the map has them.
         no, yes = self._yes_no()
@@ -1248,9 +1247,6 @@ class App(tk.Tk):
         self.cards_box.pack(fill="x")
         self.player_cards = {}
         self._refresh_players()
-        if self.single_hero.get() == "yes":
-            self._on_heroes_change()
-
         self._build_missions(s)
 
     def _build_arena_settings(self, s):
@@ -1443,7 +1439,7 @@ class App(tk.Tk):
         # No tavern: everybody has one hero, and losing them loses the game.
         no, yes = self._yes_no()
         row = self._seg_field(box, tr(self.language, "tavern"), self.single_hero, [
-            switch[0], ("yes", *no[1:]), ("no", *yes[1:])], command=self._on_heroes_change)
+            switch[0], ("yes", *no[1:]), ("no", *yes[1:])])
         Tip(row.winfo_children()[0], tr(self.language, "tavern_hint"))
         self._seg_field(box, tr(self.language, "blacksmith"), self.blacksmith, switch)
         for key, var in (("neutral_variety", self.neutral_variety), ("town_bans", self.town_bans)):
@@ -1661,9 +1657,7 @@ class App(tk.Tk):
                       s, "human", {"yes": True, "no": False}.get(v.get(), "random"))
                   ).pack(side="left")
         towns_row = ttk.Frame(card)
-        card.top_row, card.towns_row = top, towns_row
-        if self.single_hero.get() != "yes":
-            towns_row.pack(fill="x", pady=2)
+        towns_row.pack(fill="x", pady=2)
         ttk.Label(towns_row, text=tr(self.language, "towns"),
                   width=CARD_LABEL_WIDTH).pack(side="left")
         towns_var = tk.StringVar(value=str(state.get("towns", "default")))
@@ -1819,8 +1813,6 @@ class App(tk.Tk):
         raw_players = str(self.player_count.get())
         players = int(raw_players) if raw_players.isdigit() else 4
         players = max(1, min(6, players))
-        if self.single_hero.get() == "yes":
-            return players, (1,) * players
         towns = []
         for slot in range(players):
             state = self.player_state.get(slot, {})
@@ -1863,18 +1855,6 @@ class App(tk.Tk):
         if signature != self._gallery_signature:
             self._gallery_signature = signature
             self._refresh_gallery()
-
-    def _on_heroes_change(self):
-        """The number of towns applies only to players with many heroes."""
-        many = self.single_hero.get() != "yes"
-        rows = [(row, dict(pady=3, before=self.level_row)) for row in self.towns_rows]
-        rows += [(card.towns_row, dict(pady=2, after=card.top_row)) for card in self.player_cards.values()]
-        for row, where in rows:
-            if many:
-                row.pack(fill="x", **where)
-            else:
-                row.pack_forget()
-        self._sync_gallery()
 
     def _rebuild_in_place(self):
         at = self._settings_scroll.canvas.yview()[0]

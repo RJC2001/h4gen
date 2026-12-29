@@ -70,7 +70,7 @@ informacji*, a potem *Uruchom mimo to*.
   mines. People and computers have town counts of their own (1–4 or random, one
   each by default), so the computers may be given more towns; a single player's
   card may say otherwise. All people get as many, and so do all computers; every
-  town comes with a hero. Where a small map has no room for all the towns asked
+  town comes with a hero (without taverns only the first one). Where a small map has no room for all the towns asked
   for, everybody of that kind gets fewer.
   Neutral towns, random ones too, have buildings of their own: a dwelling may
   stand there without the ones it needs, and some buildings may be forbidden.
@@ -104,7 +104,7 @@ informacji*, a potem *Uruchom mimo to*.
   fort the players start with. The game itself garrisons them with creatures of
   their own faction.
 - Tavern: with it players hire many heroes; without it everybody has a single
-  hero. In single-hero mode there is no
+  hero, by the first town, however many towns there are. In single-hero mode there is no
   tavern in any town, no tavern, prison or neutral hero on the map, and losing
   the hero loses the game.
 - Arsenals (potion sellers) can be left out, in every town and on the map:

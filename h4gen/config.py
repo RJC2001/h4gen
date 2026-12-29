@@ -690,7 +690,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         for p in player_specs[:human_count]:
             p["human"] = True
     for p in player_specs:
-        if single_hero or arena_mode:
+        if arena_mode:
             p["towns"] = 1
         else:
             p["towns"] = kind_towns[p["human"]] if p["towns"] in (None, "") else towns_of(p["towns"])
