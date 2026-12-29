@@ -103,13 +103,17 @@ FACTION_CLASSES = {
 
 # Guard level (1..4) of every mine, by its ``major`` type.
 MINE_GUARD = {
-    "sawmill": 1, "ore_pit": 1,
+    "sawmill": 1, "ore_pit": 1, "woodcutters_cottage": 1, "miners_guild": 1,
     "sulfur_mine": 2, "alchemists_lab": 2, "gem_mine": 2, "crystal_mine": 2,
     "gold_mine": 3,
 }
 # So many layouts are drawn before everybody has to do without a sawmill or
 # an ore pit because somebody has no room for one.
 MINE_TRIES = 3
+# What may stand in for a sawmill or an ore pit: 10 wood or ore and 500 gold a
+# week instead of 14.  By a town it is drawn once, the same for every player.
+STAND_INS = {"sawmill": "woodcutters_cottage", "ore_pit": "miners_guild"}
+STAND_IN_HOME, STAND_IN_WILD = 0.15, 0.2
 RARE_MINES = ("sulfur_mine", "alchemists_lab", "gem_mine", "crystal_mine")
 ARTIFACT_GUARD = {"item": 1, "treasure": 2, "minor": 2, "major": 3, "relic": 4}
 # How much stronger each class is than the previous one: a relic is worth
@@ -358,7 +362,7 @@ class Builder:
         return self.rng.choice(pool) if pool else None
 
     def mine(self, major: str) -> Template | None:
-        pool = [t for t in self.cat.of_type("mine") if t.major == major]
+        pool = [t for t in self.cat.of_type("mine", "weekly_material_generator") if t.major == major]
         return self.rng.choice(pool) if pool else None
 
     def artifact(self, grade: str) -> Template | None:
@@ -601,9 +605,16 @@ class Builder:
         for major, (dmin, dmax) in recipe.get("mines", ()):
             if major == "rare":
                 major = rng.choice(RARE_MINES)
+            elif major in STAND_INS and zone.kind != "player" and rng.random() < STAND_IN_WILD:
+                major = STAND_INS[major]
             # Every mine is neutral and guarded: players take their own.
             p = self.place(self.mine(major), zone, near=anchor, min_dist=dmin, max_dist=dmax,
                            guarded=True)
+            if p is None and major in STAND_INS.values():
+                # No cottage stands on snow or sand; a sawmill stands anywhere.
+                major = next(m for m, w in STAND_INS.items() if w == major)
+                p = self.place(self.mine(major), zone, near=anchor, min_dist=dmin, max_dist=dmax,
+                               guarded=True)
             if p:
                 self.guard(p, MINE_GUARD.get(major, 2))
         for level, (dmin, dmax), random_kind in recipe.get("dwellings", ()):
@@ -679,9 +690,24 @@ class Builder:
         def upto(most: int) -> int:
             return self.rng.randint(0, most)
 
-        # Only the sawmill and the ore pit are certain by a town.
+        def everywhere(model: str) -> bool:
+            """Whether it suits most of the ground of every home."""
+            for z in self.world.zones:
+                cells = self.zone_cells(z) if z.kind == "player" else ()
+                fit = sum(suits(model, self.world.terrain[z.level][c][0]) for c in cells)
+                if fit < 0.6 * len(cells):
+                    return False
+            return True
+
+        def basic(major: str) -> str:
+            if self.rng.random() >= STAND_IN_HOME:
+                return major
+            tmpl = self.mine(STAND_INS[major])
+            return STAND_INS[major] if tmpl and everywhere(tmpl.model) else major
+
+        # Only wood and ore are certain by a town.
         home = dict(
-            mines=[("sawmill", far), ("ore_pit", far), *some(("rare", (SAFE_RADIUS + 2, 22)))],
+            mines=[(basic("sawmill"), far), (basic("ore_pit"), far), *some(("rare", (SAFE_RADIUS + 2, 22)))],
             dwellings=some((1, far, True), (2, (SAFE_RADIUS + 2, 22), True)),
             free_resources=upto(4), resources=upto(2 * m), treasures=upto(2 * m),
             visitables=upto(3 * m), artifacts=some("item", "treasure"),

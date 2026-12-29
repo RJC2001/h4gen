@@ -155,6 +155,9 @@ informacji*, a potem *Uruchom mimo to*.
   Gems (which raise a hero's stats for good) and trees of knowledge are counted
   exactly: as many of each kind on everybody's land.
   Piles, chests and campfires also lie about without a guard, as many in every home.
+  Only wood and ore are certain by a town. Now and then a woodcutter's cottage stands in
+  for the sawmill or a miners' guild for the ore pit (10 wood or ore and 500 gold a week);
+  by the towns every player gets the same.
   Fountains, stables, totems and luck stones are counted too: who has clearly fewer
   gets more. Where a hero would walk far past nothing at all, a pile, a chest or a
   campfire is added (`h4gen/boosts.py`).

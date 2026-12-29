@@ -36,6 +36,8 @@ TRIES = 40          # places tried for one mine
 LONGER = 8          # no walk to a building may grow by more
 KINDS = {"sawmill": "wood", "ore pit": "ore", "gold": "gold", "gem": "rare",
          "crystal": "rare", "sulfur": "rare", "alchemists lab": "rare"}
+# A woodcutter or a guild of miners pays by the week, about as much.
+WEEKLY = {"woodcutters_cottage": "wood", "miners_guild": "ore"}
 FAR = 10 ** 6
 # How much longer a step takes by the ground (from the manual of the game);
 # an army is not slowed on the ground its faction calls home.
@@ -53,6 +55,8 @@ MINOR = PICKUPS - {"pandoras_box"} | {
 
 
 def mine_kind(o: dict) -> str | None:
+    if o["type"] == "weekly_material_generator":
+        return WEEKLY.get(o.get("major"))
     if o["type"] != "mine":
         return None
     name = (o.get("model") or "").lower().removeprefix("mine.").removesuffix(" r")
@@ -271,7 +275,7 @@ class _Field:
         spare = {id(o) for of in mines.values() for near in of.values() for _, o in near[2:]}
         near = {c for c, d in self.dist[colour].items() if d <= reach + 4}
         return [o for o in self.objs
-                if (o["type"] in MINOR or id(o) in spare) and b"H4Gen" not in o["raw"]
+                if (o["type"] in MINOR and mine_kind(o) is None or id(o) in spare) and b"H4Gen" not in o["raw"]
                 and any((o["level"], *c) in near
                         for c in [e[1:] for e in self.doors(o)] + [(o["x"], o["y"])])]
 
@@ -548,10 +552,52 @@ def level_mines(path: str, knowledge, clear: bool = True, spare_first: bool = Tr
         log.append(f"{kind} {rank + 1} of player {colour}: {was} -> {now} steps"
                    + ("" if own is not None else ", new")
                    + (f", scenery taken: {len(stands)}" if stands else ""))
+    log += _same_firsts(field)
     log += _even_guards(field)
     if any(not line.startswith("no room") for line in log):
         _write(path, field.m, [o["raw"] for o in field.objs])
     return log
+
+
+def _same_firsts(field: _Field) -> list[str]:
+    """Where somebody starts by a woodcutter or a guild of miners, so does
+    everybody: they are smaller, so they fit where a sawmill stood."""
+    log = []
+    for kind in WEEKLY.values():
+        first = {c: near[0] for c, near in field.mines()[kind].items()
+                 if near and near[0][0] <= NEAR}
+        weekly = next((o for _, o in first.values() if o["type"] != "mine"), None)
+        if weekly is None:
+            continue
+        for c, (steps, mine) in first.items():
+            if mine["type"] != "mine":
+                continue
+            new = _instead(field, mine, weekly, c, steps)
+            log.append(f"{kind} of player {c}: {'by the week' if new else 'no room: stays a mine'}")
+    return log
+
+
+def _instead(field: _Field, mine: dict, model: dict, colour: int, steps: int) -> bool:
+    """Put one like ``model`` on the ground of ``mine``; ``False`` if it would
+    open a way or stand further from the player or the guard."""
+    if field.plugs(mine) != []:
+        return False
+    objs, lv, guarded = field.objs, mine["level"], field.guard(mine) is not None
+    ground, walks = set(field.sh.full(mine, mine["x"], mine["y"])), field.walks()
+    for x, y in sorted(ground):
+        new = dict(model, x=x, y=y, level=lv, raw=patch_position(model["raw"], x, y, lv))
+        full = set(field.sh.full(new, x, y))
+        if not full <= ground or not all(suits(new["model"], field.kind[lv, *c]) for c in full):
+            continue
+        field.objs = [new if o is mine else o for o in objs]
+        field.update()
+        after = field.walks()
+        if (after[colour, id(new)] <= steps + 3 and (field.guard(new) is not None) == guarded
+                and all(after.get(k, 0) <= d for k, d in walks.items() if d < FAR and k[1] != id(mine))):
+            return True
+    field.objs = objs
+    field.update()
+    return False
 
 
 def _even_guards(field: _Field) -> list[str]:

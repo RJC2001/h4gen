@@ -16,7 +16,7 @@ import random
 
 from . import h4map
 from .doors import _write
-from .mines import _Field
+from .mines import _Field, mine_kind
 from .objects import FACTION_WORDS, patch_position, player_link, with_random_link
 
 NEAR = 30           # steps from a town within which things count as a player's
@@ -201,10 +201,15 @@ def suit_altars(path: str, catalog, knowledge) -> int:
     return changed
 
 
+def _perk(o: dict) -> bool:
+    """Whether ``o`` counts here; a woodcutter counts among the mines."""
+    return o["type"] in PERKS and mine_kind(o) is None
+
+
 def _perks(field: _Field, colours) -> dict[int, int]:
     sums = dict.fromkeys(colours, 0)
     for o in field.objs:
-        if o["type"] in PERKS:
+        if _perk(o):
             steps, c = _nearest(field, o)
             if steps <= NEAR and c in sums:
                 high = o["type"] in ("shrine", "random_shrine") and (o.get("major") or "")[-1:] in "345"
@@ -299,7 +304,7 @@ def _thin(field: _Field, colours, rng) -> int:
             return gone
         rich = max(sums, key=sums.get)
         gap = sums[rich] - min(sums.values())
-        things = [o for o in field.objs if o["type"] in PERKS and b"H4Gen" not in o["raw"]
+        things = [o for o in field.objs if _perk(o) and b"H4Gen" not in o["raw"]
                   and PERKS[o["type"]] <= gap and (lambda s, c: s <= NEAR and c == rich)(*_nearest(field, o))]
         things = [o for o in things if o["type"] not in SPARED] or [
             o for o in things if o["type"] in SPARED[3:]]
