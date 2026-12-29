@@ -235,7 +235,7 @@ def open_spot(b, zone, *, guarded: bool = False, spacing: int = 1):
     b.rng.shuffle(cells)
     for c in cells[:250]:
         if (not w.is_open(lv, c) or c in w.rim or c in occ.used[lv] or c in occ.keep[lv]
-                or c in occ.blocked[lv]):
+                or c in occ.blocked[lv] or not w.is_firm(lv, c)):
             continue
         if guarded and (b.safe_area(c, lv) or b.near_guard(c, lv)):
             continue
@@ -954,7 +954,7 @@ def service_hut(b, tmpl) -> tuple[bytes, int] | None:
 # ---------------------------------------------------------------------------
 def _free_land(b, c) -> bool:
     w, occ = b.world, b.occ
-    return (w.is_open(0, c) and c not in occ.used[0] and c not in occ.keep[0]
+    return (w.is_open(0, c) and w.is_firm(0, c) and c not in occ.used[0] and c not in occ.keep[0]
             and c not in occ.blocked[0] and c not in w.border[0])
 
 
@@ -2160,6 +2160,7 @@ def roamers(b, zones) -> int:
             break
         lv = z.level
         if (c in occ.used[lv] or c in occ.blocked[lv] or not w.is_open(lv, c) or c in w.rim
+                or not w.is_firm(lv, c)
                 or b.near_guard(c, lv, 5)
                 or any(l == lv and w.tile_distance(c, (x, y)) < ROAMERS_APART for x, y, l in made)):
             continue

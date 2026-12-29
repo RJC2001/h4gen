@@ -127,7 +127,7 @@ class Occupancy:
                 return None
             if water and not w.is_water(level, c):
                 return None
-            if not water and not coast and w.is_water(level, c):
+            if not water and not coast and not w.is_firm(level, c):
                 return None
             if c in self.used[level] or c in self.keep[level] or c in self.blocked[level]:
                 return None
@@ -164,7 +164,7 @@ class Occupancy:
             elif coast:
                 if not w.is_water(level, e) and not w.is_open(level, e):
                     continue
-            elif not w.is_open(level, e):
+            elif not w.is_open(level, e) or not w.is_firm(level, e):
                 continue
             if not allow_border and e in w.border[level]:
                 continue

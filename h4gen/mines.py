@@ -83,6 +83,11 @@ class _Field:
         self.colours = [p["color"] for p in m["players"]]
         self.update()
 
+    def firm(self, lv: int, x: int, y: int) -> bool:
+        """See :meth:`World.is_firm`."""
+        dry = {(i, j): self.kind.get((lv, x + i, y + j)) != 0 for i in (-1, 0, 1) for j in (-1, 0, 1)}
+        return any(dry[0, 0] and dry[i, 0] and dry[0, j] and dry[i, j] for i in (-1, 1) for j in (-1, 1))
+
     def monster(self, o: dict) -> bool:
         return (_is_army(o) or o["type"] in MONSTER_TYPES) and o.get("owner") in (None, 6)
 
@@ -365,7 +370,7 @@ class _Field:
         if any((a + i, b + j) not in self.board for a, b in full
                for i in (-RIM, 0, RIM) for j in (-RIM, 0, RIM)):
             return None
-        if not need <= self.walk[lv] or need & self.roads[lv] & full:
+        if not all(self.firm(lv, *c) for c in full) or not need <= self.walk[lv] or need & self.roads[lv] & full:
             return None
         if full & self.built[lv] or full & self.front[lv] or need & self.busy[lv]:
             return None

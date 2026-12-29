@@ -213,6 +213,15 @@ class World:
         """Walkable ground before objects: land, no cave rock."""
         return c in self.cell_set and not self.is_water(level, c) and not self.rock[level][c]
 
+    def is_firm(self, level: int, c) -> bool:
+        """Land that looks like land: one of a square of four such tiles.  The
+        water on both sides of a thinner strip is painted right over it, and
+        what stands there seems to float."""
+        x, y = c
+        dry = {(i, j): not self.is_water(level, (x + i, y + j)) or (x + i, y + j) not in self.cell_set
+               for i in (-1, 0, 1) for j in (-1, 0, 1)}
+        return any(dry[0, 0] and dry[i, 0] and dry[0, j] and dry[i, j] for i in (-1, 1) for j in (-1, 1))
+
     def neighbours8(self, c):
         x, y = c
         for dx, dy in NEIGHBOURS:
