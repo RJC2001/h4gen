@@ -211,7 +211,7 @@ STRINGS = {
         "guide_tasks": "Zadanie",
         "guide_box_holds": "Co jest w puszce",
         "guide_spot_holds": "Co daje wydarzenie",
-        "way_gate": "Brama misji", "about_way_gate": "Wpuści po spełnieniu zadania.",
+        "way_gate": "Brama misji", "about_way_gate": "Przepuści po spełnieniu zadania.",
         "way_guard": "Posterunek misji", "about_way_guard": "Przepuści po spełnieniu zadania.",
         "task_toll": "Zapłać złotem", "about_task_toll": "Oddajesz 2500–8000 złota.",
         "task_wealth": "Pokaż złoto", "about_task_wealth": "Miej 2500–8000 złota. Nie płacisz.",

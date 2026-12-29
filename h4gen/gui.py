@@ -62,6 +62,7 @@ from .paths import (
     sanitize_filename,
     save_json,
     settings_path,
+    system_language,
 )
 from .worker import serve
 
@@ -910,9 +911,9 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.settings = load_json(settings_path(), {})
-        self.language = self.settings.get("language", "pl")
+        self.language = self.settings.get("language")
         if self.language not in LANGUAGE_NAMES:
-            self.language = "pl"
+            self.language = system_language()
         self.player_state = self._default_player_state()
         self.team_assignment: dict[int, int] = {}
         self.preview_map: tuple[str, int] | None = None     # path, levels

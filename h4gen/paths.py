@@ -21,6 +21,16 @@ def app_data_dir() -> str:
     return str(Path.home() / ".local" / "share" / "h4gen")
 
 
+def system_language() -> str:
+    """The language of a first start, as the installer picks it: Polish on a Polish Windows, else English."""
+    if sys.platform == "win32":
+        import ctypes
+        polish = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x15
+    else:
+        polish = os.environ.get("LANG", "").startswith("pl")
+    return "pl" if polish else "en"
+
+
 def settings_path() -> str:
     return str(Path(app_data_dir()) / "settings.json")
 
