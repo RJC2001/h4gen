@@ -2263,6 +2263,9 @@ SWIMMING = (
     (("shark",), (1, 2, 3, 4, 6, 7), (1, 2), 2, True),
     (("whale",), (1, 2, 3, 4, 5, 6, 7), (1, 1), 1, True),
 )
+# Tiles to the shore: these swim about and are painted wider than their tile.
+OFFSHORE = {"whale": 2, "shark": 2, "fish01": 1, "fish02": 1,
+            "salmon_01": 1, "salmon_02": 1, "salmon_03": 1}
 
 
 def varied(rng, options, used: Counter, key=lambda o: o, weight=lambda o: 1):
@@ -2286,6 +2289,8 @@ def animals(b, density: float) -> int:
     def lay(c, name, ground, wet: bool) -> bool:
         t = kinds.get(name)
         if t is None:
+            return False
+        if wet and shore(c, OFFSHORE.get(name, 0) - bool(bay)):   # a bay is small
             return False
         s, cells, blocked = occ._cells(t.model, *c)
         for q in cells:
