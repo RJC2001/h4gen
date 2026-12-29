@@ -37,6 +37,9 @@ informacji*, a potem *Uruchom mimo to*.
 3. Click **Generate map**, look at the preview, then click **Save map**.
 4. In the game choose *New Game*, then *Scenarios*, and pick your map.
 
+The disk at the top saves all chosen options to a file, the folder loads them
+again, and the arrow brings the defaults back.
+
 **Po polsku:**
 
 1. Uruchom **h4gen** z menu Start. Program sam znajdzie grę, a jeśli nie,
@@ -44,6 +47,9 @@ informacji*, a potem *Uruchom mimo to*.
 2. Wpisz **Tytuł mapy** i **Nazwę pliku**. Reszta może zostać bez zmian.
 3. Kliknij **Generuj mapę**, obejrzyj podgląd i kliknij **Zapisz mapę**.
 4. W grze wybierz *Nowa Gra*, potem *Scenariusze* i swoją mapę z listy.
+
+Dyskietka u góry zapisuje wszystkie wybrane opcje do pliku, folder je
+wczytuje, a strzałka przywraca domyślne.
 
 ## Features
 

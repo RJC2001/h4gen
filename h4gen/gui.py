@@ -11,6 +11,7 @@ not saved goes away with the next one or with the window.
 
 from __future__ import annotations
 
+import json
 import math
 import multiprocessing
 import queue
@@ -201,6 +202,36 @@ class Speaker(tk.Canvas):
         else:
             self.create_line(17, 8, 24, 16, fill=colour, width=2)
             self.create_line(24, 8, 17, 16, fill=colour, width=2)
+
+
+class Sign(tk.Canvas):
+    """A small button drawn like the loudspeaker: a disk, a folder or an arrow back."""
+
+    def __init__(self, master, sign: str, word: str, command):
+        super().__init__(master, width=28, height=24, bg=PANEL_LIGHT, highlightthickness=0, bd=0,
+                         cursor="hand2")
+        self.tip = Tip(self, word)
+        getattr(self, f"_{sign}")()
+        self.bind("<ButtonRelease-1>", lambda e: command() if (
+            0 <= e.x < self.winfo_width() and 0 <= e.y < self.winfo_height()) else None)
+        self.bind("<Enter>", lambda e: self.configure(bg=GOLD_DARK), add="+")
+        self.bind("<Leave>", lambda e: self.configure(bg=PANEL_LIGHT), add="+")
+
+    def _disk(self):
+        self.create_polygon(6, 4, 19, 4, 22, 7, 22, 20, 6, 20, fill=GOLD, outline=GOLD)
+        self.create_rectangle(10, 4, 17, 9, fill=PANEL, outline=PANEL)
+        self.create_rectangle(14, 5, 15, 8, fill=GOLD, outline=GOLD)
+        self.create_rectangle(9, 13, 19, 20, fill=PANEL, outline=PANEL)
+        for y in (15, 18):
+            self.create_line(11, y, 18, y, fill=GOLD)
+
+    def _folder(self):
+        self.create_polygon(4, 19, 4, 5, 11, 5, 13, 7, 21, 7, 21, 19, fill=GOLD_DARK, outline=GOLD)
+        self.create_polygon(4, 19, 8, 10, 25, 10, 21, 19, fill=GOLD, outline=GOLD)
+
+    def _back(self):
+        self.create_arc(7, 5, 21, 19, start=-150, extent=270, style="arc", outline=GOLD, width=2)
+        self.create_polygon(3, 12, 12, 12, 7, 19, fill=GOLD, outline=GOLD)
 
 
 class Volume(tk.Canvas):
@@ -796,6 +827,17 @@ def _die_image() -> tk.PhotoImage | None:
     return _THUMB_CACHE["die"]
 
 
+def _flag(code: str) -> tk.PhotoImage | None:
+    """The flag that stands for a language."""
+    key = f"flag_{code}"
+    if key not in _THUMB_CACHE:
+        try:
+            _THUMB_CACHE[key] = tk.PhotoImage(file=str(_ASSETS / f"{key}.png"))
+        except tk.TclError:
+            return None
+    return _THUMB_CACHE[key]
+
+
 def _town_marker(canvas: tk.Canvas, px: float, py: float, r: float, color: str):
     """A town as the minimap shows it: a diamond in the owner's colour."""
     canvas.create_polygon(px, py - r, px + r, py, px, py + r, px - r, py,
@@ -886,6 +928,7 @@ class App(tk.Tk):
         self._gallery_signature: tuple[int, tuple] | None = None
 
         self._init_vars()
+        self._defaults = self.options()
         self.title(tr(self.language, "app_title"))
         self.configure(bg=BG)
         self.minsize(1100, 720)
@@ -959,6 +1002,112 @@ class App(tk.Tk):
             value=normalize_path(self.settings.get("output_dir", "")))
         self.filename = tk.StringVar(value="")
         self.preview_level_var = tk.StringVar(value="0")
+
+    # -- all options at once ----------------------------------------------
+    # The texts, the file name and the folders belong to one map or one computer.
+    OPTIONS = ("map_mode", "arena_terrain", "arena_scene", "arena_extra", "single_hero", "biomes",
+               "blacksmith", "town_bans", "neutral_variety", "size", "map_levels", "water",
+               "water_percent", "template", "difficulty", "monster_strength", "player_count",
+               "faction_mode", "human_towns", "computer_towns", "hero_level", "team_mode",
+               "generator_mode", "decoration", "quest_gates", "pandora", "mission_huts",
+               "passage_kinds", "gate_tasks", "find_kinds", "box_kinds", "hut_kinds", "hut_rewards")
+
+    def options(self) -> dict:
+        """What is chosen in the window, as it goes to a file."""
+        def read(v):
+            if isinstance(v, dict):
+                return {k: x.get() for k, x in v.items()}
+            return [x.get() for x in v] if isinstance(v, list) else v.get()
+
+        out = {name: read(getattr(self, name)) for name in self.OPTIONS}
+        out.update(players=self.player_state, arena=self.arena_state, teams=self.team_assignment)
+        return json.loads(json.dumps(out))         # a copy of its own, as a file would give it back
+
+    def _put_options(self, given: dict) -> None:
+        """Choose ``given``; whatever it does not name gets the default."""
+        def fit(new, old):
+            """``new`` where it is of the same kind as ``old``."""
+            if isinstance(old, dict) and isinstance(new, dict):
+                return {k: fit(new.get(k, v), v) for k, v in old.items()}
+            if isinstance(old, list):
+                return new if isinstance(new, list) and len(new) == len(old) else old
+            return new if type(new) is type(old) else old
+
+        base = self._defaults
+        for name in self.OPTIONS:
+            here, value = getattr(self, name), fit(given.get(name), base[name])
+            if isinstance(here, dict):
+                for k, x in here.items():
+                    x.set(value[k])
+            elif isinstance(here, list):
+                for x, v in zip(here, value):
+                    x.set(str(v))
+            else:
+                here.set(value)
+
+        def slots(name: str) -> dict:
+            got = given.get(name)
+            return {int(k): v for k, v in got.items()} if isinstance(got, dict) else {}
+
+        players, arena = slots("players"), slots("arena")
+        self.player_state = {s: {**state, **{k: v for k, v in players.get(s, {}).items() if k in state}}
+                             for s, state in self._default_player_state().items()}
+        self.arena_state = {int(s): {**json.loads(json.dumps(state)), **arena.get(int(s), {})}
+                            for s, state in base["arena"].items()}
+        self.team_assignment = {s: int(t) for s, t in slots("teams").items()}
+
+    def _choose_options(self, given: dict) -> bool:
+        """Show the window with ``given`` chosen, or as it was if that cannot be."""
+        before = self.options()
+        try:
+            self._put_options(given)
+            self._rebuild_ui()
+            if self._collect_config().validate() or self.template.get() not in ("random", *TEMPLATE_LABELS):
+                raise ValueError("not a valid choice")
+            return True
+        except Exception:
+            self._put_options(before)
+            self._rebuild_ui()
+            return False
+
+    def _options_dir(self) -> str:
+        folder = Path(app_data_dir()) / "options"
+        folder.mkdir(parents=True, exist_ok=True)
+        return str(folder)
+
+    def save_options(self):
+        path = filedialog.asksaveasfilename(
+            parent=self, title=tr(self.language, "options_save"), initialdir=self._options_dir(),
+            initialfile=tr(self.language, "options_name"), defaultextension=".json",
+            filetypes=[(tr(self.language, "options_files"), "*.json")])
+        if not path:
+            return
+        try:
+            save_json(path, {"h4gen": 1, **self.options()})
+        except OSError as exc:
+            messagebox.showerror(tr(self.language, "error"), str(exc))
+            return
+        self.say(tr(self.language, "options_saved").format(path=normalize_path(path)))
+
+    def open_options(self):
+        path = filedialog.askopenfilename(
+            parent=self, title=tr(self.language, "options_open"), initialdir=self._options_dir(),
+            filetypes=[(tr(self.language, "options_files"), "*.json")])
+        if not path:
+            return
+        given = load_json(path, None)
+        if isinstance(given, dict) and "h4gen" in given and self._choose_options(given):
+            self.say(tr(self.language, "options_opened").format(path=normalize_path(path)))
+        else:
+            messagebox.showerror(tr(self.language, "error"), tr(self.language, "options_bad"))
+
+    def reset_options(self):
+        if self.options() != self._defaults:
+            if not messagebox.askyesno(tr(self.language, "options_reset"),
+                                       tr(self.language, "options_reset_ask")):
+                return
+            self._choose_options(self._defaults)
+        self.say(tr(self.language, "options_default"))
 
     # -- chrome -----------------------------------------------------------
     def _set_icon(self):
@@ -1093,15 +1242,18 @@ class App(tk.Tk):
                   style="Sub.TLabel").pack(side="left", padx=(4, 0), pady=(8, 0))
         Segmented(
             header, self.language_var(),
-            [(code, name) for code, name in LANGUAGE_NAMES.items()],
+            [(code, name, _flag(code)) for code, name in LANGUAGE_NAMES.items()],
             command=self._on_language, small=True,
-        ).pack(side="right", padx=(8, 0))
-        ttk.Label(header, text=tr(self.language, "language") + ":",
-                  style="Sub.TLabel").pack(side="right")
+        ).pack(side="right")
         volume = Volume(header, self)
         volume.pack(side="right", padx=(0, 16))
         self.speaker = Speaker(header, self, volume)
         self.speaker.pack(side="right", padx=(0, 6))
+        for n, (sign, key, command) in enumerate((("back", "options_reset", self.reset_options),
+                                                  ("folder", "options_open", self.open_options),
+                                                  ("disk", "options_save", self.save_options))):
+            Sign(header, sign, tr(self.language, key), command).pack(
+                side="right", padx=(0, 6 if n else 22))
 
         body = ttk.Frame(root)
         body.pack(fill="both", expand=True)
