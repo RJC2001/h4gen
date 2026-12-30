@@ -103,9 +103,11 @@ Atak, obrona, punkty magii i szybkość zostają na stałe. Wielkość zależy o
 
 Przebieg jest zawsze taki sam:
 
-1. *„Wnętrza strzegą: Troll (38). Walczyć?”* Możesz odmówić i wrócić później.
-2. Po wygranej dostajesz nagrodę, a gra mówi, jaką. Po przegranej lub ucieczce możesz spróbować jeszcze raz.
-3. Potem chata jest pusta: *„Wnętrze jest puste. Strażnicy zostali już pokonani.”*
+1. Gdy nagrodą jest doświadczenie, wybór albo wzmocnienie bohatera, armia bez bohatera nie zacznie walki: *„Tę nagrodę może odebrać tylko bohater. Wróć z bohaterem.”*
+   Tak samo jest z zadaniami. Jeśli bohater polegnie w wygranej walce, zamiast nagrody dla niego jest 3000 złota.
+2. *„Wnętrza strzegą: Troll (38). Walczyć?”* Możesz odmówić i wrócić później.
+3. Po wygranej dostajesz nagrodę, a gra mówi, jaką. Po przegranej lub ucieczce możesz spróbować jeszcze raz.
+4. Potem chata jest pusta: *„Wnętrze jest puste. Strażnicy zostali już pokonani.”*
 
 ### Co można dostać
 
@@ -115,12 +117,12 @@ Przebieg jest zawsze taki sam:
 | Artefakt | 1 na 10 | pomniejszy, przy strażnikach wartych ponad 2000 doświadczenia główny, a ponad 8000 relikt |
 | Złoto | 1 na 10 | 5000–40000 |
 | Surowce | 1 na 10 | jeden rodzaj o wartości takiej jak złoto, 10–135 sztuk |
-| Wybór | 1 na 10 | 5000–40000 złota albo trzy czwarte tej liczby w doświadczeniu, najwyżej 20000; armia bez bohatera dostaje złoto |
-| Doświadczenie | 1 na 10 | 2000–25000, mniej więcej tyle, ile są warci strażnicy, a co najmniej 2000, 3000, 4000 albo 6000 zależnie od wielkości; armia bez bohatera dostaje 3000 złota |
-| Szybkość | 1 na 10 | jak wyżej; armia bez bohatera dostaje 3000 złota |
-| Atak | 1 na 10 | jak wyżej; armia bez bohatera dostaje 3000 złota |
-| Obrona | 1 na 10 | jak wyżej; armia bez bohatera dostaje 3000 złota |
-| Punkty magii | 1 na 10 | jak wyżej; armia bez bohatera dostaje 3000 złota |
+| Wybór | 1 na 10 | 5000–40000 złota albo trzy czwarte tej liczby w doświadczeniu, najwyżej 20000 |
+| Doświadczenie | 1 na 10 | 2000–25000, mniej więcej tyle, ile są warci strażnicy, a co najmniej 2000, 3000, 4000 albo 6000 zależnie od wielkości |
+| Szybkość | 1 na 10 | jak wyżej |
+| Atak | 1 na 10 | jak wyżej |
+| Obrona | 1 na 10 | jak wyżej |
+| Punkty magii | 1 na 10 | jak wyżej |
 
 ### Wielkość misji
 
@@ -287,7 +289,7 @@ i „Złoto” jest to, co dostaniesz, jeśli wylosuje się taka nagroda zamiast
 
 ## Najem istot
 
-Najem ma własną opcję, **Najem istot**, niezależną od chat misji. Blisko każdego gracza stoi jedna chata, w której można nająć grupę istot, tylko raz. Można odmówić i wrócić później. *„Cyklop (6) za 4500 sztuk złota. Tylko raz. Nająć?”*
+Najem ma własny wiersz, **Najem istot**: jednorazowy i cykliczny, każdy można wyłączyć. Blisko każdego gracza stoi jedna chata, w której można nająć grupę istot, tylko raz. Można odmówić i wrócić później. *„Cyklop (6) za 4500 sztuk złota. Tylko raz. Nająć?”*
 Nająć można tylko **istoty podane w tabeli niżej**. To strażnicy chat: mają na mapach własne siedliska, więc chata daje tylko jedną grupę.
 Więźniów trzeba zdobyć w walce albo dostać za misję.
 

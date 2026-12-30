@@ -577,7 +577,7 @@ def fill_sea(b, zones) -> None:
             found = sea_find(b, around, len(body) >= 150, guarded=False)
             near |= within(w, [q for p in found for q in p.cells] or [c], 13)
     if size >= 300:
-        if b.rc.hire:
+        if b.rc.hire_kinds:
             _houseboat(b, cells, True)
         if b.rc.mission_huts and rng.random() < 0.6:
             _houseboat(b, cells, False)
@@ -767,7 +767,9 @@ def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
         b.level_tasks.append((level, lambda n: [ps16(names.task_texts(lang, kind, str(n), words)["task"])]))
     b.var_index += 1
     return make_service_hut(tmpl, 0, 0, 0, texts["title"], task_visit(
-        f"H4GenTask{b.var_index}", condition, price, rewards, texts))
+        f"H4GenTask{b.var_index}", condition, price, rewards, texts,
+        # The other tasks speak of a hero themselves.
+        names.hero_only(lang) if hero and kind in ("hunt", "tribute", "goods") else ""))
 
 
 def _lost_artifact(b, zone):
@@ -872,7 +874,8 @@ def fight_hut(b, tmpl) -> bytes | None:
     rewards = _pay(b, texts["won"], *what)
     b.var_index += 1
     return make_service_hut(tmpl, 0, 0, 0, texts["title"], mission_visit(
-        f"H4GenQuest{b.var_index}", army, rewards, texts))
+        f"H4GenQuest{b.var_index}", army, rewards, texts,
+        names.hero_only(lang) if what[0] in ("exp", "bonus", "choice") else ""))
 
 
 def _houseboat(b, cells, hire: bool) -> None:
@@ -881,7 +884,10 @@ def _houseboat(b, cells, hire: bool) -> None:
         return
     b.hut_seen = set()                     # shared by everyone who sails
     # Somewhere on the map somebody comes again: here, if not in a cave on land.
-    raw = hire_hut(b, tmpl, steady=not b.steady_hut or b.rng.random() < 0.5)[0] if hire else mission_hut(b, tmpl)
+    if hire:
+        kinds = b.rc.hire_kinds
+        steady = "again" in kinds and ("once" not in kinds or not b.steady_hut or b.rng.random() < 0.5)
+    raw = hire_hut(b, tmpl, steady=steady)[0] if hire else mission_hut(b, tmpl)
     if raw is None:
         return
     p = b.occ.place_in(tmpl, cells, 0, water=True, raw=raw)

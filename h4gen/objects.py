@@ -845,25 +845,30 @@ def _fight(army: list[tuple[int, int]], won: list[bytes]) -> bytes:
 
 
 def mission_visit(var: str, army: list[tuple[int, int]], rewards: list[bytes],
-                  texts: dict) -> bytes:
+                  texts: dict, hero: str = "") -> bytes:
     """A hut with its guards inside: ask, fight, and pay the winner once.
 
     Whoever loses or runs may come back; ``var`` is set by the first win.
+    ``hero`` turns away an army without one: the reward would be lost on it.
     """
     fight = _fight(army, [_set_num(var, _lit(1)), *rewards])
+    ask = ps16("ask") + ps16(texts["offer"]) + fight + _seq([])
     return _if(ps16("==") + _var(var) + _lit(1), [_action_text(texts["empty"])],
-               [ps16("ask") + ps16(texts["offer"]) + fight + _seq([])])
+               [_if(has_hero(), [ask], [_action_text(hero)]) if hero else ask])
 
 
 def task_visit(var: str, condition: bytes, price: list[bytes], rewards: list[bytes],
-               texts: dict) -> bytes:
+               texts: dict, hero: str = "") -> bytes:
     """A hut whose task is done elsewhere: ask when it is met, pay once.
 
-    Until then every visit only tells what is wanted.
+    Until then every visit only tells what is wanted, and an army without a
+    hero reads ``hero`` as well where the reward is for heroes only.
     """
+    told = [_action_text(texts["task"])]
+    if hero:
+        told = [_if(has_hero(), told, [_action_text(f"{texts['task']} {hero}")])]
     done = [_set_num(var, _lit(1)), *price, _action_text(texts["done"]), *rewards]
-    met = _if(condition, [ps16("ask") + ps16(texts["offer"]) + _seq(done) + _seq([])],
-              [_action_text(texts["task"])])
+    met = _if(condition, [ps16("ask") + ps16(texts["offer"]) + _seq(done) + _seq([])], told)
     return _if(ps16("==") + _var(var) + _lit(1), [_action_text(texts["empty"])], [met])
 
 

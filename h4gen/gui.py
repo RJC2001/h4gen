@@ -44,6 +44,7 @@ from .config import (
     BOX_KINDS,
     FIND_KINDS,
     GATE_TASKS,
+    HIRE_KINDS,
     HUT_KINDS,
     HUT_REWARDS,
     PASSAGE_KINDS,
@@ -489,12 +490,13 @@ class Toggles(ttk.Frame):
     """Buttons switched on and off one by one; the last one on stays on.
 
     With ``die``, the word for a random choice, there is a die in front: it is
-    on while nothing else is.
+    on while nothing else is.  ``empty`` lets the last one go off too.
     """
 
     def __init__(self, master, variables: dict, options, *, wrap: int, die: str = "",
-                 face: int = 0, command=None):
+                 face: int = 0, command=None, empty: bool = False):
         super().__init__(master)
+        self.empty = empty
         self.variables = variables
         self.command = command
         self._buttons: dict[str, tk.Button] = {}
@@ -523,7 +525,7 @@ class Toggles(ttk.Frame):
 
     def _toggle(self, key: str):
         on = [k for k, v in self.variables.items() if v.get()]
-        if on != [key] or self.die is not None:
+        if on != [key] or self.die is not None or self.empty:
             self.variables[key].set(key not in on)
         self.refresh()
         if self.command:
@@ -992,7 +994,7 @@ class App(tk.Tk):
         self.quest_gates = tk.StringVar(value="yes")
         self.pandora = tk.StringVar(value="yes")
         self.mission_huts = tk.StringVar(value="yes")
-        self.hire = tk.StringVar(value="yes")
+        self.hire_kinds = {k: tk.BooleanVar(value=True) for k in HIRE_KINDS}
         self.passage_kinds = {k: tk.BooleanVar(value=True) for k in PASSAGE_KINDS}
         self.gate_tasks = {k: tk.BooleanVar(value=True) for k in GATE_TASKS}
         self.find_kinds = {k: tk.BooleanVar(value=True) for k in FIND_KINDS}
@@ -1012,7 +1014,7 @@ class App(tk.Tk):
                "blacksmith", "town_bans", "neutral_variety", "size", "map_levels", "water",
                "water_percent", "template", "difficulty", "monster_strength", "player_count",
                "faction_mode", "human_towns", "computer_towns", "hero_level", "team_mode",
-               "generator_mode", "decoration", "quest_gates", "pandora", "mission_huts", "hire",
+               "generator_mode", "decoration", "quest_gates", "pandora", "mission_huts", "hire_kinds",
                "passage_kinds", "gate_tasks", "find_kinds", "box_kinds", "hut_kinds", "hut_rewards")
 
     def options(self) -> dict:
@@ -1629,10 +1631,12 @@ class App(tk.Tk):
                                     ("hut_rewards", "reward", self.hut_rewards)):
             self._toggle_row(box, key, prefix, chosen,
                              {k: SIGNS[f"{prefix}_{k}"] for k in chosen}, self.mission_huts)
-        self._seg_field(box, tr(self.language, "hire"), self.hire, switch)
+        self._toggle_row(box, "hire_kinds", "hire", self.hire_kinds,
+                         {k: SIGNS[f"hire_{k}"] for k in HIRE_KINDS}, self.mission_huts, empty=True)
         self._sync_missions()
 
-    def _toggle_row(self, box, key: str, prefix: str, chosen: dict, signs: dict, switch):
+    def _toggle_row(self, box, key: str, prefix: str, chosen: dict, signs: dict, switch,
+                    empty: bool = False):
         """Buttons for what may come, one picture each, under their switch."""
         # An empty holder keeps the place while the row is hidden.
         place = ttk.Frame(box)
@@ -1640,7 +1644,7 @@ class App(tk.Tk):
         ttk.Frame(place, height=1).pack()
         row, holder = self._row(place, tr(self.language, key))
         Toggles(holder, chosen, [(k, tr(self.language, f"{prefix}_{k}"), self.picture("png", *signs[k], 34))
-                                 for k in chosen], wrap=4).pack(side="left", anchor="w")
+                                 for k in chosen], wrap=4, empty=empty).pack(side="left", anchor="w")
         self.follow_rows.append((switch, row))
 
     def _open_guide(self, kind: str = "huts"):
@@ -2310,7 +2314,7 @@ class App(tk.Tk):
             find_kinds=[k for k, v in self.find_kinds.items() if v.get()],
             box_kinds=[k for k, v in self.box_kinds.items() if v.get()],
             mission_huts=self.mission_huts.get(),
-            hire=self.hire.get(),
+            hire_kinds=[k for k, v in self.hire_kinds.items() if v.get()],
             hut_kinds=[k for k, v in self.hut_kinds.items() if v.get()],
             hut_rewards=[k for k, v in self.hut_rewards.items() if v.get()],
             protect_events=True,

@@ -92,6 +92,9 @@ MODE_LABELS = {
 HUT_KINDS = ("fight", "hunt", "creatures", "find", "level", "skill", "tribute", "goods")
 HUT_REWARDS = ("units", "artifact", "gold", "resources", "experience", "choice",
                "attack", "defence", "magic", "speed")
+# Who is for hire in huts of their own: once near every player, or again and
+# again in one place for all.  May be empty.
+HIRE_KINDS = ("once", "again")
 # What older settings called them.
 OLD_HUT_WORDS = {"hut_kinds": {"shop": "tribute", "train": "tribute"},
                  "hut_rewards": {"wealth": "gold", "level": "experience"}}
@@ -269,7 +272,7 @@ class GenerationConfig:
     find_kinds: list = field(default_factory=lambda: list(FIND_KINDS))
     box_kinds: list = field(default_factory=lambda: list(BOX_KINDS))
     mission_huts: Any = "yes"           # yes / no / random
-    hire: Any = "yes"                   # huts with creatures for hire: yes / no / random
+    hire_kinds: list = field(default_factory=lambda: list(HIRE_KINDS))
     hut_kinds: list = field(default_factory=lambda: list(HUT_KINDS))
     hut_rewards: list = field(default_factory=lambda: list(HUT_REWARDS))
     # Arsenals: the town building that sells potions (each faction has its own
@@ -299,7 +302,6 @@ class GenerationConfig:
             self.map_mode = "classic"
         self.single_hero = tri(self.single_hero, "no")
         self.mission_huts = tri(self.mission_huts, "yes")
-        self.hire = tri(self.hire, "yes")
         self.quest_gates = tri(self.quest_gates, "yes")
         self.pandora = tri(self.pandora, "yes")
         self.blacksmith = tri(self.blacksmith, "yes")
@@ -329,11 +331,9 @@ class GenerationConfig:
                            for p in raw_players]
         kinds = data.get("hut_kinds") or ()
         if "hire" in kinds:                        # once one of the missions
-            data["hire"] = data.get("mission_huts", "yes")
-            data["hut_kinds"] = [k for k in kinds if k != "hire"]
-            if not data["hut_kinds"]:
-                del data["hut_kinds"]
-                data["mission_huts"] = "no"
+            data["hut_kinds"] = [k for k in kinds if k != "hire"] or list(HUT_KINDS)
+        if data.pop("hire", "yes") == "no":        # once a switch
+            data["hire_kinds"] = []
         for key, now in OLD_HUT_WORDS.items():
             if data.get(key):
                 data[key] = list(dict.fromkeys(now.get(k, k) for k in data[key]))
@@ -367,7 +367,9 @@ class GenerationConfig:
             chosen = getattr(self, key)
             if not isinstance(chosen, (list, tuple)) or not chosen or set(chosen) - set(known):
                 errors.append(f"{key} must list some of: {', '.join(known)}")
-        for key in ("single_hero", "quest_gates", "pandora", "blacksmith", "mission_huts", "hire",
+        if not isinstance(self.hire_kinds, (list, tuple)) or set(self.hire_kinds) - set(HIRE_KINDS):
+            errors.append(f"hire_kinds may list: {', '.join(HIRE_KINDS)}")
+        for key in ("single_hero", "quest_gates", "pandora", "blacksmith", "mission_huts",
                     "town_bans", "neutral_variety"):
             value = tri(getattr(self, key))
             setattr(self, key, value)
@@ -507,7 +509,7 @@ class ResolvedConfig:
     find_kinds: tuple
     box_kinds: tuple
     mission_huts: bool
-    hire: bool
+    hire_kinds: tuple
     hut_kinds: tuple
     hut_rewards: tuple
     blacksmith: bool
@@ -561,7 +563,6 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     if faction_mode == "random":
         faction_mode = dice.choice(("random_town", "concrete"))
     mission_huts = _roll(tri(cfg.mission_huts), dice)
-    hire = _roll(tri(cfg.hire), dice)
     # The later switches roll last, for the same reason.
     late = random.Random(seed ^ 0x5B1D9C27)
     town_bans, neutral_variety = (_roll(tri(getattr(cfg, key)), late)
@@ -797,7 +798,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         find_kinds=tuple(k for k in FIND_KINDS if k in cfg.find_kinds),
         box_kinds=tuple(k for k in BOX_KINDS if k in cfg.box_kinds),
         mission_huts=mission_huts,
-        hire=hire,
+        hire_kinds=tuple(k for k in HIRE_KINDS if k in cfg.hire_kinds) if mission_huts else (),
         hut_kinds=tuple(k for k in HUT_KINDS if k in cfg.hut_kinds),
         hut_rewards=tuple(k for k in HUT_REWARDS if k in cfg.hut_rewards),
         blacksmith=rolled["blacksmith"],

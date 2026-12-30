@@ -233,6 +233,12 @@ def arena_victory_text(language: str = "pl") -> str:
     return "Defeat your opponent in the arena."
 
 
+def hero_only(language: str) -> str:
+    """Said to an army without a hero, which could not take the reward."""
+    return ("Tę nagrodę może odebrać tylko bohater. Wróć z bohaterem." if language == "pl" else
+            "Only a hero can take this reward. Come back with a hero.")
+
+
 def mission_texts(language: str, guards: str, group: str) -> dict:
     """Texts of a mission hut with its ``guards`` inside, ``group`` with their
     number where it is known."""

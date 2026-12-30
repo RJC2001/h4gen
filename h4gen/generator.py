@@ -1425,7 +1425,7 @@ def _generate(
                 if not _border_guard(b, ps, zones):
                     b.guard(None, ps.strength, cell=(cell[0], cell[1], 0))
         _missions(b, zones, rc)
-        if rc.hire:
+        if "again" in rc.hire_kinds:
             _steady_hut(b, zones, caves)
         if rc.mission_huts and caves:
             # One hut for everybody down below, like the one at sea.
@@ -2862,7 +2862,7 @@ def _missions(b: Builder, zones, rc) -> None:
     """Huts near every player, more on larger maps: guards inside to beat or a
     task to do once.  Huts of one player never repeat a mission or a reward.
     One more hut near everybody has creatures for hire."""
-    if not rc.mission_huts and not rc.hire:
+    if not rc.mission_huts:
         return
     w, rng = b.world, b.rng
     homes = [z for z in zones if z.kind == "player" and z.core]
@@ -2872,8 +2872,8 @@ def _missions(b: Builder, zones, rc) -> None:
             near[min(homes, key=lambda h: math.dist(h.core, z.core)).index].append(z)
     used: set = set()
     seen: dict[int, set] = {h.index: set() for h in homes}
-    rounds = [False] * max(1, rc.size // 100) if rc.mission_huts else []
-    if rc.hire:
+    rounds = [False] * max(1, rc.size // 100)
+    if "once" in rc.hire_kinds:
         rounds.insert(1, True)             # before there is no room or no look of a hut left
     for hire in rounds:
         for home in homes:

@@ -238,7 +238,7 @@ wczytuje, a strzałka przywraca domyślne.
   gold or resources, beat the creatures nearby or come with a hero of some level or skill. Each grants
   exactly one kind of reward: creatures, an artifact, gold, resources, experience, a choice
   of gold or experience, or lasting attack, defence, spell points or speed for the hero.
-- Creatures for hire (`--hire`), apart from the missions: near every player a hut whose guards can be
+- Creatures for hire (`--hire-kinds`), apart from the missions: near every player a hut whose guards can be
   hired once, and one cave for all where mega dragons, which have no dwelling in the game, come again
   and again. At sea mermaids and sea monsters do.
 - Quest gates and quest guards that ask for a level, gold, resources or a won
