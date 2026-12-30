@@ -30,7 +30,7 @@ from .heroes import load_heroes
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
 from .knowledge import Knowledge, load_knowledge
 from .alliances import shares, spare_towns, supplies, with_troops
-from .altars import MIGHT, level_perks, suit_altars, uneven_perks
+from .altars import KNOWN, MIGHT, level_perks, suit_altars, uneven_perks
 from .arena import arena_army, hero_classes
 from .cavewalls import build_cave_walls
 from .doors import open_doors
@@ -47,6 +47,7 @@ from .startsafety import clear_starts
 from .starts import ARMY, cramped, even_army, level_artifacts, level_gems, level_loot, uneven_loot
 from .objects import (
     FACTION_WORDS,
+    MISSION_HUT_TERRAINS,
     _hero_string_offsets,
     _set_hero_string,
     choose_mission_hut,
@@ -281,6 +282,7 @@ class Builder:
         self.hut_seen: set = set()       # missions and rewards one player already has
         self.hut_holds: set = set()      # those of the hut made last
         self.global_events: list[bytes] = []
+        self.steady_hut = False            # a cave where somebody is for hire again and again
         self.placed_events: list[bytes] = []
         self.heroes: dict[int, list[tuple[int, int, int]]] = {}
         self.fun = rc.generator_mode == "fun"
@@ -1329,6 +1331,8 @@ def _generate(
 
     b = Builder(rc, catalog, knowledge, rng, warnings)
     b.game_dir = game_dir
+    # Unknown while the game draws one: then anybody may come.
+    b.factions = sorted(KNOWN) if any(s["random_town"] for s in specs) else sorted({s["faction"] for s in specs})
     w = b.world
     occ = b.occ
 
@@ -1421,6 +1425,8 @@ def _generate(
                 if not _border_guard(b, ps, zones):
                     b.guard(None, ps.strength, cell=(cell[0], cell[1], 0))
         _missions(b, zones, rc)
+        if rc.hire:
+            _steady_hut(b, zones, caves)
         if rc.mission_huts and caves:
             # One hut for everybody down below, like the one at sea.
             b.hut_seen = set()
@@ -2854,8 +2860,9 @@ def _transport(b: Builder, zones, caves, rc, warnings) -> None:
 
 def _missions(b: Builder, zones, rc) -> None:
     """Huts near every player, more on larger maps: guards inside to beat or a
-    task to do once.  Huts of one player never repeat a mission or a reward."""
-    if not rc.mission_huts:
+    task to do once.  Huts of one player never repeat a mission or a reward.
+    One more hut near everybody has creatures for hire."""
+    if not rc.mission_huts and not rc.hire:
         return
     w, rng = b.world, b.rng
     homes = [z for z in zones if z.kind == "player" and z.core]
@@ -2865,16 +2872,19 @@ def _missions(b: Builder, zones, rc) -> None:
             near[min(homes, key=lambda h: math.dist(h.core, z.core)).index].append(z)
     used: set = set()
     seen: dict[int, set] = {h.index: set() for h in homes}
-    for _ in range(max(1, rc.size // 100)):
+    rounds = [False] * max(1, rc.size // 100) if rc.mission_huts else []
+    if rc.hire:
+        rounds.insert(1, True)             # before there is no room or no look of a hut left
+    for hire in rounds:
         for home in homes:
             b.hut_seen = seen[home.index]
-            _hut_near(b, home, near[home.index], used)
+            _hut_near(b, home, near[home.index], used, hire)
 
 
-def _hut_near(b: Builder, home, near: list, used: set) -> None:
+def _hut_near(b: Builder, home, near: list, used: set, hire: bool = False) -> None:
     """One more hut for the player of ``home``, unlike the ones already there."""
     w, rng, occ = b.world, b.rng, b.occ
-    if set(b.rc.hut_kinds) <= b.hut_seen:
+    if not hire and set(b.rc.hut_kinds) <= b.hut_seen:
         return
     # A player with no neutral land nearby gets the hut at home.
     spots = [*rng.sample(near, len(near)), home]
@@ -2887,14 +2897,38 @@ def _hut_near(b: Builder, home, near: list, used: set) -> None:
         if tmpl is None:
             return
         before = len(occ.objects)
-        raw = extras.mission_hut(b, tmpl, z)
-        p = b.place(tmpl, z, raw=raw) if raw else None
+        raw, level = extras.hire_hut(b, tmpl) if hire else (extras.mission_hut(b, tmpl, z), 0)
+        p = b.place(tmpl, z, raw=raw, guarded=hire) if raw else None
         if p:
             used.add(tmpl.model)
-            b.hut_seen |= b.hut_holds
+            if hire:
+                b.guard(p, level, value=1.5)
+            else:
+                b.hut_seen |= b.hut_holds
             return
         for band in occ.objects[before:]:  # the prey of a hut that found no room
             b.remove(band)
+
+
+def _steady_hut(b: Builder, zones, caves) -> None:
+    """One cave for everybody where mega dragons are for hire again and again:
+    below the ground, or where the ways from all homes are most alike."""
+    rng = b.rng
+    tmpl = next((t for t in b.cat.of_type("seers_hut") if t.model.lower() == "seer's hut.cave"), None)
+    homes = [z.core for z in zones if z.kind == "player" and z.core]
+    if tmpl is None:
+        return
+    halls = [z for z in caves if z.cells]
+    land = [z for z in zones if z.kind == "neutral" and z.cells and z.core
+            and b.world.terrain[z.level][z.core][0] in MISSION_HUT_TERRAINS["cave"]]
+    ways = {z.index: [math.dist(z.core, h) for h in homes] or [0] for z in land}
+    for z in [*rng.sample(halls, len(halls)), *sorted(land, key=lambda z: max(ways[z.index]) - min(ways[z.index]))]:
+        raw, level = extras.hire_hut(b, tmpl, steady=True)
+        p = b.place(tmpl, z, raw=raw, guarded=True)
+        if p:
+            b.guard(p, level, value=1.5)
+            b.steady_hut = True
+            return
 
 
 def _obelisks(b: Builder, zones) -> None:

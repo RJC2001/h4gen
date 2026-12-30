@@ -191,10 +191,10 @@ wczytuje, a strzałka przywraca domyślne.
   kind: vampires archangels, efreet genies, water elementals fire elementals. A creature
   is kept by one kind of guards only, who may keep several. The weaker
   keep the stronger and come in great numbers; equals only as a true pair (elementals, genies).
-  Besides that a hut may ask for creatures, gold or resources, a hunt, a hero's level or an
+  Besides that a hut may ask for creatures, gold, resources, a hunt, a hero's level or skill, or an
   artifact lost nearby. Any task may bring any reward.
-- Pandora's boxes hold creatures, an artifact, gold, resources, experience, a stronger hero,
-  a choice of gold or experience, or an ambush: a fight at once, without a warning, for a
+- Pandora's boxes hold creatures, an artifact, gold, resources, experience, a choice of
+  gold or experience, a stronger hero, or an ambush: a fight at once, without a warning, for a
   greater reward. All are guarded alike, so nobody can tell which is which. Hidden events,
   as many as boxes, give smaller gifts of the same sort; either may be switched off.
   A scroll beside the quest gates, Pandora's boxes and mission huts opens a window that
@@ -228,16 +228,19 @@ wczytuje, a strzałka przywraca domyślne.
 - Mission huts near every player (one, or up to three on larger maps) and at
   most one at sea. Huts of one player never repeat a mission or a reward. What
   they may hold and give can be chosen, or the huts switched off. A window in
-  the app shows, for every hut you click, its fights with pictures read from the
+  the app shows, for every hut you click, its fights and hirelings with pictures read from the
   installed game; the arena armies are picked by the same icons.
 - Arena: a duel in a small closed field, on land or on boats, in one of 48
   landscapes, such as farmland behind a fence, a town square, a cave, a volcano,
   a harbour or a lake of water lilies (`--arena-scene`). A barrier keeps the heroes apart until the
   second player begins the first day.
 - One-time missions: beat the guards inside, bring creatures,
-  gold or resources, defeat a band nearby or come with a skilled hero. Each grants
-  exactly one kind of reward: creatures, an artifact, gold or resources, experience,
-  or lasting attack, defence, spell points or speed for the hero.
+  gold or resources, beat the creatures nearby or come with a hero of some level or skill. Each grants
+  exactly one kind of reward: creatures, an artifact, gold, resources, experience, a choice
+  of gold or experience, or lasting attack, defence, spell points or speed for the hero.
+- Creatures for hire (`--hire`), apart from the missions: near every player a hut whose guards can be
+  hired once, and one cave for all where mega dragons, which have no dwelling in the game, come again
+  and again. At sea mermaids and sea monsters do.
 - Quest gates and quest guards that ask for a level, gold, resources or a won
   battle. What may hold the passages, what the gates ask for and what the boxes
   hold can be chosen like the contents of the huts.  A level asked for never exceeds what the monsters

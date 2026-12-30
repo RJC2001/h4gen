@@ -141,6 +141,27 @@ def cost_text(language: str, price: dict[int, int]) -> str:
     return (" i " if language == "pl" else " and ").join(parts)
 
 
+def dwelling_texts(language: str, creatures: str, group: str, price: dict[int, int],
+                   days: int = 0) -> dict:
+    """``creatures`` in general, a ``group`` with its number, ``days`` until the next group; 0 when there is only one."""
+    cost = cost_text(language, price)
+    if language == "pl":
+        return {
+            "title": f"Najem: {creatures}",
+            "offer": f"{group} za {cost}. {'' if days else 'Tylko raz. '}Nająć?",
+            "poor": f"Nie stać cię. Cena: {cost}.",
+            "empty": (f"Na razie nie ma tu nikogo do najęcia. Następni przychodzą {days} dni po zakupie."
+                      if days else "Nie ma tu już nikogo do najęcia."),
+        }
+    return {
+        "title": f"For hire: {creatures}",
+        "offer": f"{group} for {cost}. {'' if days else 'Only once. '}Hire?",
+        "poor": f"You cannot afford it. Price: {cost}.",
+        "empty": (f"There is nobody to hire for now. The next come {days} days after a purchase."
+                  if days else "There is nobody left to hire."),
+    }
+
+
 def alliance_texts(language: str) -> dict:
     """What a player of a smaller team reads when help comes."""
     if language == "pl":
@@ -244,6 +265,15 @@ def bonus_text(language: str, bonus: tuple[str, int]) -> str:
             f"+{amount} {word[1]} for the hero, for good")
 
 
+def skill_text(language: str, skill: str, rank: int) -> str:
+    """A skill and its rank as the game writes them."""
+    from .skills import NAMES
+    if language == "pl":
+        return f"{NAMES[skill][1]} - poziom " + ("podstawowy", "zaawansowany", "ekspercki", "mistrzowski",
+                                                 "arcymistrzowski")[rank]
+    return ("Basic", "Advanced", "Expert", "Master", "Grandmaster")[rank] + " " + NAMES[skill][0]
+
+
 def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
     """Texts of a hut with a task to do; ``what`` is wanted for ``prize``."""
     if language == "pl":
@@ -257,6 +287,8 @@ def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
                      "Istoty pokonane. Odebrać nagrodę?"),
             "level": ("Próba doświadczenia", f"Wróć z bohaterem na poziomie {what} lub wyższym.",
                       "Bohater ma dość doświadczenia. Odebrać nagrodę?"),
+            "skill": ("Umiejętność bohatera", f"Wróć z bohaterem, który ma umiejętność: {what} lub wyższy.",
+                      "Bohater zna się na rzeczy. Odebrać nagrodę?"),
         }[kind]
         return {"title": title, "task": f"{task} Nagroda: {prize}.",
                 "offer": f"{offer} Nagroda: {prize}.", "done": f"Zadanie wykonane. Nagroda: {prize}.",
@@ -271,6 +303,8 @@ def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
                  "The creatures are beaten. Take the reward?"),
         "level": ("Trial of experience", f"Come back with a hero of level {what} or higher.",
                   "The hero has enough experience. Take the reward?"),
+        "skill": ("A skilled hero", f"Come back with a hero who has the skill: {what} or higher.",
+                  "The hero has the skill. Take the reward?"),
     }[kind]
     return {"title": title, "task": f"{task} Reward: {prize}.",
             "offer": f"{offer} Reward: {prize}.", "done": f"The task is done. Reward: {prize}.",

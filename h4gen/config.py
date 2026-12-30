@@ -89,17 +89,18 @@ MODE_LABELS = {
 # What a hut may ask for, once, and what it may give for that.  Any of the first
 # goes with any of the second, so nothing here may be both, as a shop would be.
 # In pairs, as shown, and in the same order as at the gates and in the boxes below; the four statistics of a hero stand two by two.
-HUT_KINDS = ("fight", "hunt", "creatures", "find", "level", "tribute")
-HUT_REWARDS = ("units", "artifact", "wealth", "experience", "attack", "defence", "magic", "speed")
+HUT_KINDS = ("fight", "hunt", "creatures", "find", "level", "skill", "tribute", "goods")
+HUT_REWARDS = ("units", "artifact", "gold", "resources", "experience", "choice",
+               "attack", "defence", "magic", "speed")
 # What older settings called them.
-OLD_HUT_WORDS = {"hut_kinds": {"goods": "tribute", "hire": "tribute", "shop": "tribute", "train": "tribute"},
-                 "hut_rewards": {"gold": "wealth", "resources": "wealth", "choice": "wealth", "level": "experience"}}
+OLD_HUT_WORDS = {"hut_kinds": {"shop": "tribute", "train": "tribute"},
+                 "hut_rewards": {"wealth": "gold", "level": "experience"}}
 # What may hold a passage or stand near one, and what the grey gates ask for.
 PASSAGE_KINDS = ("quest", "key", "garrison", "castle")
 GATE_TASKS = ("hunt", "level", "toll", "wealth", "goods", "stores")
 # What may lie about to be found, and what a Pandora's box may hold.
 FIND_KINDS = ("box", "event")
-BOX_KINDS = ("troops", "artifact", "gold", "goods", "exp", "bonus", "choice", "ambush")
+BOX_KINDS = ("troops", "artifact", "gold", "goods", "exp", "choice", "bonus", "ambush")
 
 TRI_STATES = ("no", "yes", "random")
 DECORATION_LEVELS = ("none", "sparse", "normal", "dense", "random")
@@ -268,6 +269,7 @@ class GenerationConfig:
     find_kinds: list = field(default_factory=lambda: list(FIND_KINDS))
     box_kinds: list = field(default_factory=lambda: list(BOX_KINDS))
     mission_huts: Any = "yes"           # yes / no / random
+    hire: Any = "yes"                   # huts with creatures for hire: yes / no / random
     hut_kinds: list = field(default_factory=lambda: list(HUT_KINDS))
     hut_rewards: list = field(default_factory=lambda: list(HUT_REWARDS))
     # Arsenals: the town building that sells potions (each faction has its own
@@ -297,6 +299,7 @@ class GenerationConfig:
             self.map_mode = "classic"
         self.single_hero = tri(self.single_hero, "no")
         self.mission_huts = tri(self.mission_huts, "yes")
+        self.hire = tri(self.hire, "yes")
         self.quest_gates = tri(self.quest_gates, "yes")
         self.pandora = tri(self.pandora, "yes")
         self.blacksmith = tri(self.blacksmith, "yes")
@@ -324,6 +327,13 @@ class GenerationConfig:
             data.setdefault("computer_towns", data["town_count"])
             raw_players = [dict(p, towns=None) if p.get("towns") == "random" else p
                            for p in raw_players]
+        kinds = data.get("hut_kinds") or ()
+        if "hire" in kinds:                        # once one of the missions
+            data["hire"] = data.get("mission_huts", "yes")
+            data["hut_kinds"] = [k for k in kinds if k != "hire"]
+            if not data["hut_kinds"]:
+                del data["hut_kinds"]
+                data["mission_huts"] = "no"
         for key, now in OLD_HUT_WORDS.items():
             if data.get(key):
                 data[key] = list(dict.fromkeys(now.get(k, k) for k in data[key]))
@@ -357,7 +367,7 @@ class GenerationConfig:
             chosen = getattr(self, key)
             if not isinstance(chosen, (list, tuple)) or not chosen or set(chosen) - set(known):
                 errors.append(f"{key} must list some of: {', '.join(known)}")
-        for key in ("single_hero", "quest_gates", "pandora", "blacksmith", "mission_huts",
+        for key in ("single_hero", "quest_gates", "pandora", "blacksmith", "mission_huts", "hire",
                     "town_bans", "neutral_variety"):
             value = tri(getattr(self, key))
             setattr(self, key, value)
@@ -497,6 +507,7 @@ class ResolvedConfig:
     find_kinds: tuple
     box_kinds: tuple
     mission_huts: bool
+    hire: bool
     hut_kinds: tuple
     hut_rewards: tuple
     blacksmith: bool
@@ -550,6 +561,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
     if faction_mode == "random":
         faction_mode = dice.choice(("random_town", "concrete"))
     mission_huts = _roll(tri(cfg.mission_huts), dice)
+    hire = _roll(tri(cfg.hire), dice)
     # The later switches roll last, for the same reason.
     late = random.Random(seed ^ 0x5B1D9C27)
     town_bans, neutral_variety = (_roll(tri(getattr(cfg, key)), late)
@@ -785,6 +797,7 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         find_kinds=tuple(k for k in FIND_KINDS if k in cfg.find_kinds),
         box_kinds=tuple(k for k in BOX_KINDS if k in cfg.box_kinds),
         mission_huts=mission_huts,
+        hire=hire,
         hut_kinds=tuple(k for k in HUT_KINDS if k in cfg.hut_kinds),
         hut_rewards=tuple(k for k in HUT_REWARDS if k in cfg.hut_rewards),
         blacksmith=rolled["blacksmith"],

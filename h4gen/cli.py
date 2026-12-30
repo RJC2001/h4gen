@@ -100,7 +100,7 @@ def _build_config(args) -> GenerationConfig:
     if args.no_events:
         cfg.quest_gates = cfg.pandora = "no"
     for key in ("quest_gates", "pandora", "blacksmith", "town_bans", "neutral_variety", "single_hero", "biomes",
-                "mission_huts", "hut_kinds", "hut_rewards", "passage_kinds", "gate_tasks", "find_kinds", "box_kinds"):
+                "mission_huts", "hire", "hut_kinds", "hut_rewards", "passage_kinds", "gate_tasks", "find_kinds", "box_kinds"):
         value = getattr(args, key)
         if value:
             setattr(cfg, key, value)
@@ -281,6 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Pandora's boxes and hidden events")
     g.add_argument("--mission-huts", choices=list(TRI_STATES),
                    help="huts near every player with a mission or a service")
+    g.add_argument("--hire", choices=list(TRI_STATES), help="huts with creatures for hire")
     g.add_argument("--hut-kinds", nargs="+", choices=list(HUT_KINDS), metavar="KIND",
                    help="what the huts may hold: " + ", ".join(HUT_KINDS))
     g.add_argument("--hut-rewards", nargs="+", choices=list(HUT_REWARDS), metavar="REWARD",

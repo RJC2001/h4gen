@@ -992,6 +992,7 @@ class App(tk.Tk):
         self.quest_gates = tk.StringVar(value="yes")
         self.pandora = tk.StringVar(value="yes")
         self.mission_huts = tk.StringVar(value="yes")
+        self.hire = tk.StringVar(value="yes")
         self.passage_kinds = {k: tk.BooleanVar(value=True) for k in PASSAGE_KINDS}
         self.gate_tasks = {k: tk.BooleanVar(value=True) for k in GATE_TASKS}
         self.find_kinds = {k: tk.BooleanVar(value=True) for k in FIND_KINDS}
@@ -1011,7 +1012,7 @@ class App(tk.Tk):
                "blacksmith", "town_bans", "neutral_variety", "size", "map_levels", "water",
                "water_percent", "template", "difficulty", "monster_strength", "player_count",
                "faction_mode", "human_towns", "computer_towns", "hero_level", "team_mode",
-               "generator_mode", "decoration", "quest_gates", "pandora", "mission_huts",
+               "generator_mode", "decoration", "quest_gates", "pandora", "mission_huts", "hire",
                "passage_kinds", "gate_tasks", "find_kinds", "box_kinds", "hut_kinds", "hut_rewards")
 
     def options(self) -> dict:
@@ -1628,6 +1629,7 @@ class App(tk.Tk):
                                     ("hut_rewards", "reward", self.hut_rewards)):
             self._toggle_row(box, key, prefix, chosen,
                              {k: SIGNS[f"{prefix}_{k}"] for k in chosen}, self.mission_huts)
+        self._seg_field(box, tr(self.language, "hire"), self.hire, switch)
         self._sync_missions()
 
     def _toggle_row(self, box, key: str, prefix: str, chosen: dict, signs: dict, switch):
@@ -2308,6 +2310,7 @@ class App(tk.Tk):
             find_kinds=[k for k, v in self.find_kinds.items() if v.get()],
             box_kinds=[k for k, v in self.box_kinds.items() if v.get()],
             mission_huts=self.mission_huts.get(),
+            hire=self.hire.get(),
             hut_kinds=[k for k, v in self.hut_kinds.items() if v.get()],
             hut_rewards=[k for k, v in self.hut_rewards.items() if v.get()],
             protect_events=True,

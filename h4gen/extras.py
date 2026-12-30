@@ -17,16 +17,16 @@ from collections import Counter
 from . import h4map, names
 from .arena import creatures_label
 from .biomes import climate, scenery_suits, suits
-from .altars import NEAR, PERKS
+from .altars import KNOWN, NEAR, PERKS, SKILLS
 from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, SWIMMERS, boat_for,
                    load_creature_costs, load_creature_stats)
 from .experience import TOP_LEVEL, TOTALS
 from .h4map import p16, pi32, ps16
 from .objects import (
-    GOODS_VALUE, HERO_REWARDS, MISSION_HUTS, pick_outsiders,
+    GOODS_VALUE, HERO_REWARDS, MISSION_HUTS, STEADY_HIRES, hut_hires, pick_outsiders,
     PANDORA_MODEL, _action_give_artifact, _action_give_creature, _action_give_material,
-    _action_inc_exp, _action_text, _if, both, either, give_hero_bonus, has_creatures,
-    has_hero, has_level, has_material, has_won, make_army_object, make_event_trigger,
+    _action_inc_exp, _action_text, _if, both, either, dwelling_visit, give_hero_bonus, has_creatures,
+    has_hero, has_level, has_skill, has_material, has_won, make_army_object, make_event_trigger,
     make_mission_guard, make_pandora_box, make_quest_barrier, make_service_hut, make_sign,
     mission_guard_army, mission_hut_kind, mission_visit, placed_event,
     _seq, ambush, choice, has_artifact, hero_bonus, recruits, take_artifact, some_goods, take_creatures, take_material, task_visit,
@@ -86,13 +86,27 @@ def by_game(b, army: list[tuple[int, int]]) -> list[tuple[int, int]]:
     a large army from a small one."""
     if not b.rc.game_counts or not army:
         return army
-    from .generator import GUARD_FORCE
     stats, kind = creature_stats(b), army[0][0]
     one = stats.get(CREATURE_NAMES[kind])
     if one is None or any(k != kind for k, _ in army):
         return [(k, 0) for k, _ in army]
-    groups = round(sum(n for _, n in army) * one["exp"] / (4 * GUARD_FORCE[one["level"]]))
-    return [(kind, 0)] * max(1, min(7, groups))
+    return [(kind, 0)] * game_groups(one, sum(n for _, n in army))
+
+
+def game_groups(one: dict, count: int) -> int:
+    """How many groups drawn by the game come closest to ``count`` creatures ``one``."""
+    from .generator import GUARD_FORCE
+    return max(1, min(7, round(count * one["exp"] / (4 * GUARD_FORCE[one["level"]]))))
+
+
+def game_range(one: dict, few: int, many: int) -> tuple[int, int]:
+    """About how many creatures ``one`` the game draws, at its middle level, for
+    an army meant to be between ``few`` and ``many``."""
+    from .generator import GUARD_FORCE, GUARD_SPREAD
+    group = 4 * GUARD_FORCE[one["level"]] / one["exp"]
+    ends = [game_groups(one, n) * group * part for n, part in zip((few, many), GUARD_SPREAD)]
+    low, high = (round(n / 5) * 5 if n >= 20 else max(1, round(n)) for n in ends)
+    return low, high
 
 
 def strong_count(b, kind: int, power: float) -> int:
@@ -562,8 +576,11 @@ def fill_sea(b, zones) -> None:
             around = [q for q in open_water if w.tile_distance(c, q) <= 3]
             found = sea_find(b, around, len(body) >= 150, guarded=False)
             near |= within(w, [q for p in found for q in p.cells] or [c], 13)
-    if b.rc.mission_huts and size >= 300 and rng.random() < 0.6:
-        _houseboat(b, cells)
+    if size >= 300:
+        if b.rc.hire:
+            _houseboat(b, cells, True)
+        if b.rc.mission_huts and rng.random() < 0.6:
+            _houseboat(b, cells, False)
     patrols(b, sea)
 
 
@@ -616,10 +633,7 @@ def _shipwreck(b, tmpl, sea: set):
 
 
 # Tasks of the other huts, as on the original maps, and how often each comes.
-MISSIONS = {"fight": 10, "hunt": 3, "creatures": 3, "find": 3, "tribute": 3, "level": 1}
-
-
-WEALTH = ("gold", "resources")
+MISSIONS = {"fight": 10, "hunt": 3, "creatures": 3, "find": 3, "tribute": 2, "goods": 2, "level": 1, "skill": 1}
 
 
 def _costs(b) -> dict:
@@ -650,21 +664,25 @@ def _recruits(b) -> list[int]:
 
 def _task_prize(b, hut: str, value: float, *, bar: str = "") -> tuple[list[bytes], str, bool] | None:
     """``(actions, words, for a hero only)``: one kind of reward worth
-    ``value`` gold, every kind equally likely.  Riches are never of the kind
-    that was paid, ``bar``."""
+    ``value`` gold, every kind equally likely, but for what was
+    paid, ``bar``: nobody pays gold for gold, nor goods for goods."""
     rng, lang = b.rng, b.rc.language
     value = max(8000, min(40000, value))
     pool = _hut_artifacts(b, "relic" if value >= 16000 else "major")
     # Only strong captives are a reward for a task: weak ones would be a crowd.
     strong = sorted(p for _, p in MISSION_HUTS[hut]["fights"] if creature_stats(b)[p]["level"] >= 3)
-    kinds = [k for k in _hut_choice(b, b.rc.hut_rewards) 
-             if (pool or k != "artifact") and (strong or k != "units")]
+    kinds = [k for k in _hut_choice(b, b.rc.hut_rewards)
+             if k != bar and (bar != "gold" or k != "choice") and (pool or k != "artifact") and (strong or k != "units")]
     if not kinds:
         return None
     kind = rng.choice(kinds)
     b.hut_holds = {kind}
-    if kind == "wealth":
-        kind = rng.choice([k for k in WEALTH if k != bar])
+    if kind == "choice":
+        gold = round(value / 500) * 500
+        exp = _choice_exp(gold)
+        words = f"{gold} sztuk złota albo {exp} punktów doświadczenia" if lang == "pl" else f"{gold} gold or {exp} experience"
+        return [choice(names.choice_text(lang, "", gold, exp), [_action_give_material(1, [gold])],
+                       [_action_inc_exp(4, exp)])], words, True
     if kind == "artifact":
         t = pool[rng.choice(sorted(pool))]
         return [_action_give_artifact(1, [t.artifact_id])], b.artifact_name(t), False
@@ -692,7 +710,7 @@ def _task_prize(b, hut: str, value: float, *, bar: str = "") -> tuple[list[bytes
 def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
     """A hut that wants creatures, supplies, a band beaten or a skilled hero."""
     rng, lang = b.rng, b.rc.language
-    price, bar, words_of = [], "", kind
+    price, bar = [], ""
     if kind == "hunt":
         band = _hunt(b, zone, 2.5)
         if band is None:
@@ -717,16 +735,21 @@ def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
         condition, price = has_creatures(creature, count), [take_creatures(creature, count)]
         what = creatures_label(creature, lang, count)
         value = 2 * count * cost.get(0, 0)
-    elif kind == "tribute":
-        # Nobody pays gold for gold, nor goods for goods.
-        bar = rng.choice(WEALTH)
-        words_of = "tribute" if bar == "gold" else "goods"
+    elif kind in ("tribute", "goods"):
+        bar = "gold" if kind == "tribute" else "resources"
         material = 0 if bar == "gold" else rng.choice((rng.randint(1, 2), rng.randint(3, 6)))
         amount = (rng.randrange(10000, 25001, 2500) if material == 0 else
                   rng.randrange(40, 81, 10) if material < 3 else rng.randrange(20, 41, 5))
         condition, price = has_material(material, amount), [take_material(material, amount)]
         what = names.cost_text(lang, {material: amount})
         value = amount * GOODS_VALUE[material]
+    elif kind == "skill":
+        # One that the heroes of every town in the game can learn.
+        known = [KNOWN[f] for f in b.factions] or [("tactics",)]
+        skill = rng.choice([s for s in SKILLS if all(s in k for k in known)])
+        rank = 2 if b.rc.hero_level < 8 else 3
+        condition, what = has_skill(SKILLS.index(skill), rank), names.skill_text(lang, skill, rank)
+        value = 7000 * rank
     else:
         if b.rc.hero_level + 4 > TOP_LEVEL:
             return None                # the next levels take longer than the game lasts
@@ -739,7 +762,7 @@ def task_hut(b, tmpl, zone, kind: str) -> bytes | None:
     if hero or kind in ("creatures", "find"):
         # Someone must be left to be rewarded once the creatures are gone.
         condition = both(condition, has_hero())
-    texts = names.task_texts(lang, words_of, what, words)
+    texts = names.task_texts(lang, kind, what, words)
     if kind == "level":
         b.level_tasks.append((level, lambda n: [ps16(names.task_texts(lang, kind, str(n), words)["task"])]))
     b.var_index += 1
@@ -831,8 +854,6 @@ def fight_hut(b, tmpl) -> bytes | None:
         return None
     category = rng.choice(categories)
     b.hut_holds = {category}
-    if category == "wealth":
-        category = rng.choice(WEALTH)
     army = by_game(b, army)
     guard = army[0][0]
     texts = names.mission_texts(lang, creatures_label(guard, lang),
@@ -847,21 +868,69 @@ def fight_hut(b, tmpl) -> bytes | None:
     elif category == "resources":
         what = "goods", some_goods(gold, rng)
     else:
-        what = ("gold", gold) if category == "gold" else ("troops", prize)
+        what = (category, gold) if category in ("gold", "choice") else ("troops", prize)
     rewards = _pay(b, texts["won"], *what)
     b.var_index += 1
     return make_service_hut(tmpl, 0, 0, 0, texts["title"], mission_visit(
         f"H4GenQuest{b.var_index}", army, rewards, texts))
 
 
-def _houseboat(b, cells) -> None:
+def _houseboat(b, cells, hire: bool) -> None:
     tmpl = next((t for t in b.cat.of_type("seers_hut") if "houseboat" in t.model.lower()), None)
-    if tmpl is None or "fight" not in b.rc.hut_kinds:
+    if tmpl is None or not hire and "fight" not in b.rc.hut_kinds:
         return
     b.hut_seen = set()                     # shared by everyone who sails
-    raw = mission_hut(b, tmpl)
-    if raw is not None:
-        b.occ.place_in(tmpl, cells, 0, water=True, raw=raw)
+    # Somewhere on the map somebody comes again: here, if not in a cave on land.
+    raw = hire_hut(b, tmpl, steady=not b.steady_hut or b.rng.random() < 0.5)[0] if hire else mission_hut(b, tmpl)
+    if raw is None:
+        return
+    p = b.occ.place_in(tmpl, cells, 0, water=True, raw=raw)
+    if p and p.access and hire:              # a mission has its guards inside
+        sea_army(b, p.access, 2)
+
+
+# ---------------------------------------------------------------------------
+# creatures for hire
+# ---------------------------------------------------------------------------
+# Who is hired once comes at the plain price and in a group worth the way:
+# between so many weeks of growth by level, much like what a fight in a hut gives.
+HIRE_WEEKS = {1: (3, 5), 2: (2, 4), 3: (1.5, 3), 4: (1.5, 3)}
+
+
+def hire_range(creature: str, costs: dict, stats: dict) -> tuple[int, int, int]:
+    """``(fewest, most, days until the next group)``; 0 days when nobody comes after them."""
+    if creature in STEADY_HIRES:
+        count, days = STEADY_HIRES[creature]
+        return count, count, days
+    growth = costs.get(creature, (2, {}))[0]
+    low, high = HIRE_WEEKS[stats.get(creature, {}).get("level", 4)]
+    return math.ceil(growth * low), math.ceil(growth * high), 0
+
+
+def hire_price(creature: str, count: int, costs: dict) -> dict[int, int]:
+    """``{material: amount}`` for so many of them."""
+    one = PRICES.get(creature, costs.get(creature, (2, {0: 2500}))[1])
+    price = {kind: amount * count for kind, amount in one.items()}
+    price[0] = round(price.get(0, 0) / 50) * 50
+    return price
+
+
+def hire_hut(b, tmpl, steady: bool = False) -> tuple[bytes, int]:
+    """``(record, guard level)`` of a hut with somebody for hire: once, or
+    ``steady``, again and again.  The latter live in two huts only and are shared
+    by all, or one player alone would have them."""
+    creature = b.rng.choice([c for c in hut_hires(mission_hut_kind(tmpl.model)) if (c in STEADY_HIRES) == steady])
+    low, high, days = hire_range(creature, _costs(b), creature_stats(b))
+    count = b.rng.randint(low, high)
+    price = hire_price(creature, count, _costs(b))
+    b.var_index += 1
+    kind = CREATURE_NAMES.index(creature)
+    lang = b.rc.language
+    texts = names.dwelling_texts(lang, creatures_label(kind, lang), creatures_label(kind, lang, count),
+                                 price, days)
+    raw = make_service_hut(tmpl, 0, 0, 0, texts["title"],
+                           dwelling_visit(f"H4GenHire{b.var_index}", kind, count, price, texts, days))
+    return raw, min(3, creature_stats(b)[creature]["level"])
 
 
 # ---------------------------------------------------------------------------

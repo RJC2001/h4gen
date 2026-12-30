@@ -627,6 +627,16 @@ def has_level(level: int) -> bytes:
     return ps16(">=") + ps16("exp_level") + p8(4) + _lit(level)
 
 
+def has_skill(skill: int, rank: int) -> bytes:
+    """A hero of the visiting army knows ``skill`` (its place in ``SKILLS``) at
+    ``rank`` or higher; 0 is basic.  Asked rank by rank, as none may be 255."""
+    out = b""
+    for n in range(rank, 5):
+        one = ps16("==") + ps16("mastery") + p8(4) + p8(skill) + _lit(n)
+        out = ps16("or") + out + one if out else one
+    return out
+
+
 def has_artifact(artifact: int) -> bytes:
     """The visiting army carries the artifact, as asked in the original maps."""
     return ps16("has_artifact") + p8(0) + p8(1) + p16(artifact)
@@ -694,6 +704,19 @@ def _set_num(name: str, value: bytes) -> bytes:
     return ps16("set_num") + ps16(name) + value
 
 
+def _sale(offer: str, price: dict[int, int], goods: list[bytes], after: list[bytes],
+          poor: str) -> bytes:
+    """Ask, take the price ``{material: amount}`` and hand over the goods."""
+    can_pay, pay = b"", []
+    for kind, amount in sorted(price.items()):
+        test = has_material(kind, amount)
+        can_pay = ps16("and") + can_pay + test if can_pay else test
+        pay.append(take_material(kind, amount))
+    buy = _if(can_pay, [*pay, *goods, *after],
+              [_action_text(poor)])
+    return ps16("ask") + ps16(offer) + buy + _seq([])
+
+
 def make_service_hut(tmpl: Template, x: int, y: int, level: int, title: str,
                      visit: bytes) -> bytes:
     """A seer's hut that does ``visit``, a script of its own, on every visit.
@@ -708,6 +731,19 @@ def make_service_hut(tmpl: Template, x: int, y: int, level: int, title: str,
     out += p16(2) + ps16("false")
     out += ps16("") + _script_seq([]) + ps16("")
     return bytes(out)
+
+
+def dwelling_visit(var: str, kind: int, count: int, price: dict[int, int], texts: dict,
+                   days: int = 0) -> bytes:
+    """Creatures for hire: once, or a fresh group ``days`` days after the last was hired."""
+    if days:
+        ready = ps16(">=") + ps16("day") + _var(var)
+        after = [_set_num(var, ps16("+") + ps16("day") + _lit(days))]
+    else:
+        ready, after = ps16("==") + _var(var) + _lit(0), [_set_num(var, _lit(1))]
+    return _if(ready, [_sale(texts["offer"], price, [_action_give_creature(0, kind, count)],
+                             after, texts["poor"])],
+               [_action_text(texts["empty"])])
 
 
 def script_player(color: int) -> int:
@@ -888,6 +924,12 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 # is a guard and a captive in the same hut.  Some huts suit many guards and some
 # few: nobody is there to make up the number.  One guard is stronger than its
 # captives in a hut: bandits, who took peasants.
+# The guards can also be hired where they live, once: they have dwellings of
+# their own on the maps.  Captives have to be won, but for these three, which no
+# dwelling of the game gives: they come again, so many after so many days.
+# No faster than from a dwelling outside a town, which gives half of the weekly
+# growth in the table (seen in the game: 4 harpies of 8, 1 behemoth of 2).
+STEADY_HIRES = {"mermaid": (4, 7), "sea monster": (1, 7), "mega dragon": (1, 28)}
 MISSION_HUTS = {
     "igloo": dict(fights=(
         ("berserker", "white tiger"),               # hunters of the north and their catch
@@ -953,6 +995,12 @@ MISSION_HUTS = {
         ("pirate", "mermaid"),                      # a catch at sea
         ("water elemental", "sea monster"))),       # the deep
 }
+
+
+def hut_hires(hut: str) -> tuple[str, ...]:
+    """Who can be hired in a hut: its guards, and captives without a dwelling."""
+    fights = MISSION_HUTS[hut]["fights"]
+    return tuple(dict.fromkeys([g for g, _ in fights] + [p for _, p in fights if p in STEADY_HIRES]))
 
 
 def pick_outsiders(rng: random.Random, names: list, key=lambda n: n):
