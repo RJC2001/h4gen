@@ -69,7 +69,7 @@ def quest_barrier_texts(language: str, kind: str, amount: int = 0, what: int = 0
     if kind == "wealth":               # a gate only looks into the purse
         return (("Pokaż złoto", f"Wróć, gdy będziesz mieć {amount} sztuk złota. Zostaną u ciebie.",
                  f"Aby przejść, musisz mieć co najmniej {amount} sztuk złota. "
-                 "Nic nie płacisz, złoto zostaje u ciebie.",
+                 "Nic nie oddajesz, złoto zostaje u ciebie.",
                  "Masz za mało złota.",
                  "Masz dość złota. Zostanie u ciebie. Przejść?") if pl else
                 ("Show your gold", f"Come back when you have {amount} gold. You keep it.",
