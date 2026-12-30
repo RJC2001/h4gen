@@ -281,12 +281,8 @@ def gain_text(language: str, lead: str, what: str) -> str:
 
 def bonus_text(language: str, bonus: tuple[str, int]) -> str:
     kind, amount = bonus
-    if kind == "inc_level":
-        if language == "pl":
-            return f"awans bohatera o {amount} {'poziom' if amount == 1 else 'poziomy'}"
-        return f"+{amount} {'level' if amount == 1 else 'levels'} for the hero"
     word = {"inc_max_hp": ("obrony", "defence"), "inc_damage": ("ataku", "attack"),
-            "inc_max_mana": ("punktów magii", "spell points")}[kind]
+            "inc_max_mana": ("punktów magii", "spell points"), "inc_speed": ("szybkości", "speed")}[kind]
     return (f"+{amount} {word[0]} bohatera na stałe" if language == "pl" else
             f"+{amount} {word[1]} for the hero, for good")
 

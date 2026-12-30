@@ -237,7 +237,7 @@ wczytuje, a strzałka przywraca domyślne.
 - One-time missions: beat the guards inside, bring creatures,
   gold or resources, defeat a band nearby or come with a skilled hero. Each grants
   exactly one kind of reward: creatures, an artifact, gold, resources, experience,
-  levels for the hero, or lasting attack or defence, spell points, or a choice
+  lasting attack, defence, spell points or speed for the hero, or a choice
   of gold or experience.
 - Huts with a service: one group of the creatures that guard such a hut
   for hire (their captives have to be won; only mermaids, sea monsters and mega dragons,
