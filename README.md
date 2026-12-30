@@ -134,7 +134,7 @@ wczytuje, a strzałka przywraca domyślne.
   About a third of the shores are cliffs: rocks above deep water, with no shallows.
 - Map difficulty: one of the five helmets on the game's list of maps, or a random one.
   It says how hard the map is meant to be and changes nothing on it.
-- Monster strength: default (as on the original maps: the game draws
+- Creature strength: default (as on the original maps: the game draws
   the size of every guard when the map is started, by the level the players choose),
   one of five strengths (x0.7, 1, 1.3, 1.6 and 2 times what the game itself would put
   there, written into the map) or a random one of them. The level chosen at the start
@@ -261,7 +261,7 @@ wczytuje, a strzałka przywraca domyślne.
   and guarded passages; some passages are held by a garrison (or a keyed
   border gate) with walls running to the mountains and ending in a tower,
   a mountain or a tall tree. Garrison armies are left to the game to
-  roll (count 0) unless a monster strength was chosen. Roads vary
+  roll (count 0) unless a creature strength was chosen. Roads vary
   like in the original maps: some maps have none, some only link the
   towns, some reach every passage; they never cross impassable ground.
   Each zone is filled from the same recipe, and paths
