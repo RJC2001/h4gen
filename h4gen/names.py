@@ -104,14 +104,14 @@ def quest_barrier_texts(language: str, kind: str, amount: int = 0, what: int = 0
                  f"A hero of level {amount} or higher may pass.",
                  "The hero still lacks experience.",
                  "The guards respect your experience. Pass?"))
-    return (("Polowanie", "Pokonaj bandę, która grasuje w okolicy.",
-             "Przejdzie tylko ten, kto rozbije bandę grasującą w okolicy.",
-             "Banda wciąż grasuje w okolicy.",
-             "Banda rozbita. Strażnicy przepuszczą cię z wdzięcznością. Przejść?") if pl else
-            ("The hunt", "Defeat the band roaming nearby.",
-             "Only the one who breaks the band roaming nearby may pass.",
-             "The band is still roaming nearby.",
-             "The band is broken. The grateful guards will let you through. Pass?"))
+    return (("Polowanie", "Pokonaj istoty w okolicy.",
+             "Przejdzie tylko ten, kto pokona istoty w okolicy.",
+             "Istoty w okolicy wciąż nie są pokonane.",
+             "Istoty pokonane. Strażnicy przepuszczą cię z wdzięcznością. Przejść?") if pl else
+            ("The hunt", "Beat the creatures nearby.",
+             "Only the one who beats the creatures nearby may pass.",
+             "The creatures nearby are not beaten yet.",
+             "The creatures are beaten. The grateful guards will let you through. Pass?"))
 
 
 _MATERIALS = {
@@ -209,7 +209,7 @@ def find_texts(language: str) -> dict:
                      "exp": "Stary weteran dzieli się z tobą swoją wiedzą.",
                      "choice": "Ocalony kupiec chce ci się odwdzięczyć."},
             "sea": "Fale wyrzuciły tu skrzynię.",
-            "band": "Banda grasująca w okolicy została rozbita.",
+            "band": "Istoty w okolicy zostały pokonane.",
         }
     return {
         "box": "You open Pandora's box.",
@@ -222,7 +222,7 @@ def find_texts(language: str) -> dict:
                  "exp": "An old veteran shares his knowledge with you.",
                  "choice": "A merchant you saved wants to repay you."},
         "sea": "The waves have brought a crate here.",
-        "band": "The band roaming nearby has been broken.",
+        "band": "The creatures nearby have been beaten.",
     }
 
 
@@ -296,8 +296,8 @@ def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
                      f"Oddać: {what}?"),
             "tribute": ("Danina", f"Zapłać: {what}.", f"Zapłacić: {what}?"),
             "goods": ("Dostawa", f"Dostarcz: {what}.", f"Oddać: {what}?"),
-            "hunt": ("Polowanie", f"Pokonaj bandę, która grasuje w okolicy: {what}.",
-                     "Banda rozbita. Odebrać nagrodę?"),
+            "hunt": ("Polowanie", f"Pokonaj istoty w okolicy: {what}.",
+                     "Istoty pokonane. Odebrać nagrodę?"),
             "level": ("Próba doświadczenia", f"Wróć z bohaterem na poziomie {what} lub wyższym.",
                       "Bohater ma dość doświadczenia. Odebrać nagrodę?"),
         }[kind]
@@ -310,8 +310,8 @@ def task_texts(language: str, kind: str, what: str, prize: str) -> dict:
                  f"Hand over: {what}?"),
         "tribute": ("Tribute", f"Pay: {what}.", f"Pay: {what}?"),
         "goods": ("Delivery", f"Deliver: {what}.", f"Hand over: {what}?"),
-        "hunt": ("The hunt", f"Defeat the band roaming nearby: {what}.",
-                 "The band is broken. Take the reward?"),
+        "hunt": ("The hunt", f"Beat the creatures nearby: {what}.",
+                 "The creatures are beaten. Take the reward?"),
         "level": ("Trial of experience", f"Come back with a hero of level {what} or higher.",
                   "The hero has enough experience. Take the reward?"),
     }[kind]
