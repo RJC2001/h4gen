@@ -86,27 +86,13 @@ def by_game(b, army: list[tuple[int, int]]) -> list[tuple[int, int]]:
     a large army from a small one."""
     if not b.rc.game_counts or not army:
         return army
+    from .generator import GUARD_FORCE
     stats, kind = creature_stats(b), army[0][0]
     one = stats.get(CREATURE_NAMES[kind])
     if one is None or any(k != kind for k, _ in army):
         return [(k, 0) for k, _ in army]
-    return [(kind, 0)] * game_groups(one, sum(n for _, n in army))
-
-
-def game_groups(one: dict, count: int) -> int:
-    """How many groups drawn by the game come closest to ``count`` creatures ``one``."""
-    from .generator import GUARD_FORCE
-    return max(1, min(7, round(count * one["exp"] / (4 * GUARD_FORCE[one["level"]]))))
-
-
-def game_range(one: dict, few: int, many: int) -> tuple[int, int]:
-    """About how many creatures ``one`` the game draws, at its middle level, for
-    an army meant to be between ``few`` and ``many``."""
-    from .generator import GUARD_FORCE, GUARD_SPREAD
-    group = 4 * GUARD_FORCE[one["level"]] / one["exp"]
-    ends = [game_groups(one, n) * group * part for n, part in zip((few, many), GUARD_SPREAD)]
-    low, high = (round(n / 5) * 5 if n >= 20 else max(1, round(n)) for n in ends)
-    return low, high
+    groups = round(sum(n for _, n in army) * one["exp"] / (4 * GUARD_FORCE[one["level"]]))
+    return [(kind, 0)] * max(1, min(7, groups))
 
 
 def strong_count(b, kind: int, power: float) -> int:
@@ -856,7 +842,8 @@ def fight_hut(b, tmpl) -> bytes | None:
         return None
     category = rng.choice(categories)
     b.hut_holds = {category}
-    army = by_game(b, army)
+    # Counted even where the game counts the rest: the guards are always so much
+    # stronger than what they keep, and that does not change with the game.
     guard = army[0][0]
     texts = names.mission_texts(lang, creatures_label(guard, lang),
                                 creatures_label(guard, lang, sum(n for _, n in army)))
@@ -1271,8 +1258,9 @@ def _gift(b, kind: str) -> tuple:
     """``(kind, value)`` of what a box gives without a fight."""
     rng = b.rng
     pool = sorted(_hut_artifacts(b, "minor"))
-    if kind == "bonus":
-        return kind, hero_bonus(rng.choice(sorted(HERO_REWARDS)), 0, rng)
+    if kind in HERO_REWARDS:
+        # Magic and speed share a kind: a box has no room for all four.
+        return "bonus", hero_bonus(rng.choice(("magic", "speed")) if kind == "magic" else kind, 0, rng)
     if kind == "artifact" and pool:
         return kind, rng.choice(pool)
     if kind == "goods":

@@ -144,8 +144,7 @@ specjalne, takie jak podwójny cios, nie są wliczone.
   albo mumia i satyr.
 - Nikt nie jest w tej samej chacie raz strażnikiem, a raz więźniem.
 - Strażnicy są razem 3 razy silniejsi od nagrody, tak samo w każdej chacie. W skarbcach Heroes III jest to od 1,7 do 3,5 raza.
-- Siła istot zmienia liczbę strażników od 0,7 do 2 razy; nagroda w istotach się nie zmienia. Przy „Domyślnej” liczby losuje gra:
-  najwyżej 7 grup, razem mniej więcej tyle, ile w tabelach. Okno pokazuje wtedy przybliżone widełki ze znakiem „~”.
+- Siła istot zmienia liczbę strażników od 0,7 do 2 razy; nagroda w istotach się nie zmienia. Przy „Domyślnej” liczby są takie jak w tabelach.
 
 ### Wszystkie pary
 

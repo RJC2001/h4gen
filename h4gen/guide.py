@@ -10,7 +10,7 @@ from . import names
 from .arena import creature_label
 from .config import BOX_KINDS, GATE_TASKS, HUT_KINDS, HUT_REWARDS
 from .data import CREATURE_NAMES, load_creature_costs, load_creature_stats
-from .extras import game_range, hire_price, hire_range
+from .extras import hire_price, hire_range
 from .gui import (BG, GOLD, PANEL, PANEL_LIGHT, PARCHMENT, MUTED, ScrollFrame,
                   Section, Tip, _font, _idx, dark_title)
 from .i18n import tr
@@ -53,7 +53,6 @@ SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch,
     ("reward_magic", "order", "mind"),
     ("reward_speed", "chaos", "sorcery"),
     ("reward_choice", "scouting", "stealth"),
-    ("box_bonus", "combat", "toughness"),
     ("passage_quest", "life", "healing"),
     ("passage_key", "order", "charm"),
     ("passage_garrison", "combat", "resistance"),
@@ -68,7 +67,8 @@ RULES = "adv_object.artifacts.tomes-books-manuals.parchment.h4d"     # lies open
 GATE_SIGNS = {"toll": "hut_tribute", "wealth": "gate_wealth", "goods": "hut_goods", "stores": "gate_stores",
               "level": "hut_level", "hunt": "hut_hunt"}
 BOX_SIGNS = {"gold": "reward_gold", "goods": "reward_resources", "exp": "reward_experience",
-             "troops": "reward_units", "artifact": "reward_artifact", "bonus": "box_bonus",
+             "troops": "reward_units", "artifact": "reward_artifact", "attack": "reward_attack",
+             "defence": "reward_defence", "magic": "reward_magic",
              "choice": "reward_choice", "ambush": "hut_fight"}
 # The windows of the gates and the finds: ``{kind: ((heading, ((picture, text key), ...)), ...)}``.
 # A picture is a sign of the huts or ``(entry, layer)``.
@@ -106,16 +106,12 @@ def _rank(name: str, stats: dict) -> tuple:
 
 
 def fights(hut: str, strength: float | None, stats: dict) -> list[tuple[str, str, str, str]]:
-    """``(guards, how many, reward, how many)`` of every pair of a hut.  Without
-    a ``strength`` the game draws the guards, so their number is only about right."""
+    """``(guards, how many, reward, how many)`` of every pair of a hut."""
     out = []
     for guard, prize in sorted(MISSION_HUTS[hut]["fights"], key=lambda p: _rank(p[0], stats)):
         sizes = [fight_size(guard, prize, n, strength or 1.0, stats) for n in (1, 2, 3, 4)
                  ] if guard in stats and prize in stats else []
-        guards = [a for a, _ in sizes]
-        if guards and not strength:
-            guards = game_range(stats[guard], guards[0], guards[-1])
-        out.append((guard, ("" if strength else "~") + _span(guards) if guards else "",
+        out.append((guard, _span([a for a, _ in sizes]) if sizes else "",
                     prize, _span([b for _, b in sizes]) if sizes else ""))
     return out
 
@@ -292,8 +288,6 @@ class HutGuide(Guide):
             self._creature(card, prize, given).pack(side="right")
             tk.Label(card, text="\u27a4", bg=PANEL, fg=GOLD, font=("Segoe UI Symbol", 16), bd=0,
                      padx=0).pack(expand=True)
-
-        ttk.Label(box, text=tr(lang, "guide_middle"), style="Sub.TLabel").pack(anchor="w")
 
         box = self._section(page, "guide_hires")
         grid = ttk.Frame(box)

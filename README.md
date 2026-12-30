@@ -140,8 +140,8 @@ wczytuje, a strzałka przywraca domyślne.
   there, written into the map) or a random one of them. The level chosen at the start
   still counts on top of a written strength: the game takes two thirds of it at the
   lowest level and three times as much at the highest. This goes for everybody who
-  fights: guards, garrisons, the Dark Castle, crews, bands, neutral heroes, mission huts
-  and ambushes in boxes.
+  fights: guards, garrisons, the Dark Castle, crews, bands, neutral heroes
+  and ambushes in boxes; for mission huts see below.
 - Starting heroes have the editor's "default army": at every start the game gives them
   troops of the player's faction. Only the larger army of a smaller team is written
   into the map (when its faction is known).
@@ -186,6 +186,8 @@ wczytuje, a strzałka przywraca domyślne.
   tomes) are part of the pools as well.
 - Guards do what the players choose before the game: stand still or move about.
   A few other bands guard nothing and always wander, never near a start.
+- Guards inside a mission hut are always counted, about three times as strong as the creatures
+  they keep, even where the game draws the size of all others.
 - Mission huts keep their guards inside: creatures that suit the look of the hut
   (a tiger or a black dragon in a cave) hold their enemies, rivals or opposites, never their own
   kind: vampires archangels, efreet genies, water elementals fire elementals. A creature
@@ -194,7 +196,7 @@ wczytuje, a strzałka przywraca domyślne.
   Besides that a hut may ask for creatures, gold, resources, a hunt, a hero's level or skill, or an
   artifact lost nearby. Any task may bring any reward.
 - Pandora's boxes hold creatures, an artifact, gold, resources, experience, a choice of
-  gold or experience, a stronger hero, or an ambush: a fight at once, without a warning, for a
+  gold or experience, attack, defence, magic or speed for a hero, or an ambush: a fight at once, without a warning, for a
   greater reward. All are guarded alike, so nobody can tell which is which. Hidden events,
   as many as boxes, give smaller gifts of the same sort; either may be switched off.
   A scroll beside the quest gates, Pandora's boxes and mission huts opens a window that

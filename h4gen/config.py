@@ -103,7 +103,7 @@ PASSAGE_KINDS = ("quest", "key", "garrison", "castle")
 GATE_TASKS = ("hunt", "level", "toll", "wealth", "goods", "stores")
 # What may lie about to be found, and what a Pandora's box may hold.
 FIND_KINDS = ("box", "event")
-BOX_KINDS = ("troops", "artifact", "gold", "goods", "exp", "choice", "bonus", "ambush")
+BOX_KINDS = ("troops", "artifact", "gold", "goods", "exp", "choice", "attack", "defence", "magic", "ambush")
 
 TRI_STATES = ("no", "yes", "random")
 DECORATION_LEVELS = ("none", "sparse", "normal", "dense", "random")
@@ -334,6 +334,9 @@ class GenerationConfig:
             data["hut_kinds"] = [k for k in kinds if k != "hire"] or list(HUT_KINDS)
         if data.pop("hire", "yes") == "no":        # once a switch
             data["hire_kinds"] = []
+        if "bonus" in (data.get("box_kinds") or ()):       # once one kind
+            data["box_kinds"] = [n for k in data["box_kinds"]
+                                 for n in (("attack", "defence", "magic") if k == "bonus" else (k,))]
         for key, now in OLD_HUT_WORDS.items():
             if data.get(key):
                 data[key] = list(dict.fromkeys(now.get(k, k) for k in data[key]))
