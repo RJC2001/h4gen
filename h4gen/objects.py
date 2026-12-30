@@ -694,26 +694,13 @@ def _set_num(name: str, value: bytes) -> bytes:
     return ps16("set_num") + ps16(name) + value
 
 
-def _sale(offer: str, price: dict[int, int], goods: list[bytes], after: list[bytes],
-          poor: str) -> bytes:
-    """Ask, take the price ``{material: amount}`` and hand over the goods."""
-    can_pay, pay = b"", []
-    for kind, amount in sorted(price.items()):
-        test = has_material(kind, amount)
-        can_pay = ps16("and") + can_pay + test if can_pay else test
-        pay.append(take_material(kind, amount))
-    buy = _if(can_pay, [*pay, *goods, *after],
-              [_action_text(poor)])
-    return ps16("ask") + ps16(offer) + buy + _seq([])
-
-
 def make_service_hut(tmpl: Template, x: int, y: int, level: int, title: str,
                      visit: bytes) -> bytes:
-    """A seer's hut that is no mission: it does ``visit`` on every visit.
+    """A seer's hut that does ``visit``, a script of its own, on every visit.
 
     Its quest can never be completed (the condition is plain "false", as in
-    the original maps), so the hut never pays a reward, never closes and never
-    renews; a hut is either a mission or a service, not both.
+    the original maps), so the hut never pays a reward by itself, never
+    closes and never renews.
     """
     out = bytearray(_quest_header(tmpl.model, "seers_hut", tmpl.major, tmpl.minor, x, y, level))
     out += p16(2) + ps16(title) + ps16("") * 3
@@ -721,44 +708,6 @@ def make_service_hut(tmpl: Template, x: int, y: int, level: int, title: str,
     out += p16(2) + ps16("false")
     out += ps16("") + _script_seq([]) + ps16("")
     return bytes(out)
-
-
-def dwelling_visit(var: str, kind: int, count: int, price: dict[int, int], texts: dict,
-                   days: int = 0) -> bytes:
-    """Creatures for hire: once, or a fresh group ``days`` days after the last was hired."""
-    if days:
-        ready = ps16(">=") + ps16("day") + _var(var)
-        after = [_set_num(var, ps16("+") + ps16("day") + _lit(days))]
-    else:
-        ready, after = ps16("==") + _var(var) + _lit(0), [_set_num(var, _lit(1))]
-    return _if(ready, [_sale(texts["offer"], price, [_action_give_creature(0, kind, count)],
-                             after, texts["poor"])],
-               [_action_text(texts["empty"])])
-
-
-def lesson_visit(var: str, exp: int, price: int, texts: dict) -> bytes:
-    """Experience for gold, only once: a lesson every week would make one hero
-    stronger than any army."""
-    sale = _sale(texts["offer"], {0: price}, [_action_inc_exp(4, exp)], [_set_num(var, _lit(1))],
-                 texts["poor"])
-    return _if(ps16("==") + _var(var) + _lit(1), [_action_text(texts["empty"])],
-               [_if(has_hero(), [sale], [_action_text(texts["alone"])])])
-
-
-def shop_visit(var: str, wares: list[tuple[int, int, str]], texts: dict) -> bytes:
-    """Artifacts for sale one after another: ``(artifact id, price, offer)``.
-
-    ``var`` counts what has been sold; when the shelf is empty the hut only
-    says so.
-    """
-    action = _seq([_action_text(texts["empty"])])
-    for n in range(len(wares) - 1, -1, -1):
-        artifact, price, offer = wares[n]
-        action = (ps16("if") + ps16("==") + _var(var) + _lit(n)
-                  + _seq([_sale(offer, {0: price}, [_action_give_artifact(1, [artifact])],
-                                [_set_num(var, _lit(n + 1))], texts["poor"])])
-                  + action)
-    return action
 
 
 def script_player(color: int) -> int:
@@ -939,12 +888,6 @@ OUTSIDER_WEIGHT = 3                # an outsider comes this many times as often
 # is a guard and a captive in the same hut.  Some huts suit many guards and some
 # few: nobody is there to make up the number.  One guard is stronger than its
 # captives in a hut: bandits, who took peasants.
-# The guards can also be hired where they live, once: they have dwellings of
-# their own on the maps.  Captives have to be won, but for these three, which no
-# dwelling of the game gives: they come again, so many after so many days.
-# No faster than from a dwelling outside a town, which gives half of the weekly
-# growth in the table (seen in the game: 4 harpies of 8, 1 behemoth of 2).
-STEADY_HIRES = {"mermaid": (4, 7), "sea monster": (1, 7), "mega dragon": (1, 28)}
 MISSION_HUTS = {
     "igloo": dict(fights=(
         ("berserker", "white tiger"),               # hunters of the north and their catch
@@ -1010,12 +953,6 @@ MISSION_HUTS = {
         ("pirate", "mermaid"),                      # a catch at sea
         ("water elemental", "sea monster"))),       # the deep
 }
-
-
-def hut_hires(hut: str) -> tuple[str, ...]:
-    """Who can be hired in a hut: its guards, and captives without a dwelling."""
-    fights = MISSION_HUTS[hut]["fights"]
-    return tuple(dict.fromkeys([g for g, _ in fights] + [p for _, p in fights if p in STEADY_HIRES]))
 
 
 def pick_outsiders(rng: random.Random, names: list, key=lambda n: n):

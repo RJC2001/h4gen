@@ -6,14 +6,13 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import font as tkfont, ttk
 
-from . import names
 from .arena import creature_label
-from .data import CREATURE_NAMES, load_creature_costs, load_creature_stats
-from .extras import hire_price, hire_range
-from .gui import (BG, GOLD, PANEL, PANEL_LIGHT, PARCHMENT, MUTED, ScrollFrame,
+from .config import HUT_KINDS, HUT_REWARDS
+from .data import CREATURE_NAMES, load_creature_stats
+from .gui import (BG, GOLD, PANEL, PANEL_LIGHT, PARCHMENT, ScrollFrame,
                   Section, Tip, _font, _idx, dark_title)
 from .i18n import tr
-from .objects import MISSION_HUT_TERRAINS, MISSION_HUTS, fight_size, hut_hires
+from .objects import MISSION_HUT_TERRAINS, MISSION_HUTS, fight_size
 
 HUT_NAMES = {
     "igloo": ("Igloo", "Igloo"), "mushroom": ("Giant mushroom", "Wielki grzyb"),
@@ -35,14 +34,12 @@ SIGNS = {name: (f"layers.icons.skills.{branch}.52.h4d", skill) for name, branch,
     ("hut_fight", "combat", "combat"),
     ("hut_hunt", "combat", "archery"),
     ("hut_creatures", "tactics", "leadership"),
-    ("hut_hire", "nobility", "diplomacy"),
     ("hut_tribute", "scouting", "pathfinding"),
     ("hut_goods", "scouting", "seamanship"),
-    ("hut_shop", "order", "order"),
     ("hut_find", "scouting", "scouting"),
     ("hut_level", "nobility", "nobility"),
-    ("hut_train", "order", "enchantment"),
     ("reward_units", "tactics", "tactics"),
+    ("reward_wealth", "nobility", "estates"),
     ("reward_gold", "nobility", "estates"),
     ("reward_resources", "nobility", "mining"),
     ("reward_artifact", "chaos", "conjuration"),
@@ -90,7 +87,6 @@ TASKS = {
                         ("reward_artifact", "spot_artifact"),
                         ("reward_choice", "spot_choice")))),
 }
-MATERIALS = ("gold", "wood", "ore", "crystal", "sulfur", "mercury", "gems")
 
 
 def _span(numbers) -> str:
@@ -113,19 +109,6 @@ def fights(hut: str, strength: float | None, stats: dict) -> list[tuple[str, str
                  ] if guard in stats and prize in stats else []
         out.append((guard, _span([a for a, _ in sizes]) if sizes and strength else "",
                     prize, _span([b for _, b in sizes]) if sizes else ""))
-    return out
-
-
-def hires(hut: str, stats: dict, costs: dict) -> list[tuple[str, str, dict[int, str], int]]:
-    """``(creature, how many, {material: amount}, days until the next group or 0)``."""
-    out = []
-    for name in sorted(hut_hires(hut), key=lambda n: _rank(n, stats)):
-        if name not in costs or name not in stats:
-            out.append((name, "", {}, 0))
-            continue
-        low, high, days = hire_range(name, costs, stats)
-        prices = [hire_price(name, n, costs) for n in (low, high)]
-        out.append((name, _span((low, high)), {k: _span([p[k] for p in prices]) for k in prices[0]}, days))
     return out
 
 
@@ -210,7 +193,6 @@ class HutGuide(Guide):
         self.strength = strength
         game = app.game_dir.get()
         self.stats = load_creature_stats(game) if game else {}
-        self.costs = load_creature_costs(game) if game else {}
         self.chosen = None                 # a hut, or None for the rules
         self.tiles: dict[str | None, tuple] = {}
         self._build_huts(ttk.Frame(self, padding=(14, 12, 4, 10)))
@@ -256,8 +238,9 @@ class HutGuide(Guide):
             self._hut(page, self.chosen)
 
     def _overview(self, page):
-        for title, start in (("guide_missions", "hut_"), ("guide_rewards", "reward_")):
-            self._signs(page, title, [(SIGNS[k], k, f"guide_{k}") for k in SIGNS if k.startswith(start)])
+        for title, start, kinds in (("guide_missions", "hut", HUT_KINDS), ("guide_rewards", "reward", HUT_REWARDS)):
+            keys = [f"{start}_{k}" for k in kinds]
+            self._signs(page, title, [(SIGNS[k], k, f"guide_{k}") for k in keys])
 
     def _hut(self, page, look: str):
         lang = self.language
@@ -286,30 +269,6 @@ class HutGuide(Guide):
             self._creature(card, prize, given).pack(side="right")
             tk.Label(card, text="\u27a4", bg=PANEL, fg=GOLD, font=("Segoe UI Symbol", 16), bd=0,
                      padx=0).pack(expand=True)
-
-        box = self._section(page, "guide_hires")
-        grid = ttk.Frame(box)
-        grid.pack(anchor="w")
-        for i, (name, count, price, days) in enumerate(hires(look, self.stats, self.costs)):
-            card = tk.Frame(grid, bg=PANEL, padx=8, pady=6)
-            card.grid(row=i // 2, column=i % 2, padx=(0, 8), pady=(0, 8), sticky="ew")
-            self._creature(card, name, count).pack(side="left")
-            cost = tk.Frame(card, bg=PANEL)
-            cost.pack(side="left", padx=(6, 0))
-            for kind, amount in sorted(price.items()):
-                line = tk.Frame(cost, bg=PANEL)
-                line.pack(anchor="w")
-                icon = self.app.picture("png", "layers.icons.materials.32.h4d", MATERIALS[kind], 22)
-                if icon is not None:
-                    self._image(line, icon, 24, PANEL).pack(side="left")
-                    text = amount
-                else:
-                    text = names.cost_text(lang, {kind: amount})
-                tk.Label(line, text=text, bg=PANEL, fg=PARCHMENT, font=_font(10)).pack(
-                    side="left", padx=(4, 0))
-            if days:      # the rest come once
-                tk.Label(cost, text=tr(lang, "guide_days").format(days=days), bg=PANEL, fg=MUTED,
-                         font=_font(9)).pack(anchor="w")
 
     def _name_font(self) -> tuple:
         """One size for all names: the largest that fits the longest in a line."""

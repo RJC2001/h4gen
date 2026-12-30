@@ -23,7 +23,7 @@ from . import extras, h4map, names, skills
 from .biomes import OPEN_AIR, scenery_suits, suits
 from .boosts import fill_bare, give_basics, level_boosts
 from .pockets import open_pockets, open_tunnels
-from .config import HUT_MISSIONS, HUT_SERVICES, GenerationConfig, resolve
+from .config import GenerationConfig, resolve
 from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, Catalog, Template,
                    load_artifact_names, load_or_scan_catalog)
 from .heroes import load_heroes
@@ -2854,8 +2854,7 @@ def _transport(b: Builder, zones, caves, rc, warnings) -> None:
 
 def _missions(b: Builder, zones, rc) -> None:
     """Huts near every player, more on larger maps: guards inside to beat or a
-    task to do once, or a service to pay for.  Huts of one player never repeat
-    a mission or a reward."""
+    task to do once.  Huts of one player never repeat a mission or a reward."""
     if not rc.mission_huts:
         return
     w, rng = b.world, b.rng
@@ -2875,9 +2874,7 @@ def _missions(b: Builder, zones, rc) -> None:
 def _hut_near(b: Builder, home, near: list, used: set) -> None:
     """One more hut for the player of ``home``, unlike the ones already there."""
     w, rng, occ = b.world, b.rng, b.occ
-    missions = any(k in b.rc.hut_kinds and k not in b.hut_seen for k in HUT_MISSIONS)
-    services = any(k in b.rc.hut_kinds and k not in b.hut_seen for k in HUT_SERVICES)
-    if not missions and not services:
+    if set(b.rc.hut_kinds) <= b.hut_seen:
         return
     # A player with no neutral land nearby gets the hut at home.
     spots = [*rng.sample(near, len(near)), home]
@@ -2890,16 +2887,9 @@ def _hut_near(b: Builder, home, near: list, used: set) -> None:
         if tmpl is None:
             return
         before = len(occ.objects)
-        # A hut is either a mission or a service, never both.
-        service = services and (not missions or rng.random() < 0.35)
-        if service:
-            raw, level = extras.service_hut(b, tmpl)
-        else:
-            raw = extras.mission_hut(b, tmpl, z)
-        p = b.place(tmpl, z, raw=raw, guarded=service) if raw else None
+        raw = extras.mission_hut(b, tmpl, z)
+        p = b.place(tmpl, z, raw=raw) if raw else None
         if p:
-            if service:
-                b.guard(p, level, value=1.5)
             used.add(tmpl.model)
             b.hut_seen |= b.hut_holds
             return

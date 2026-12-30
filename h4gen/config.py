@@ -86,13 +86,14 @@ MODE_LABELS = {
     "fun": ("Rich", "Obfite"),
 }
 # Every switch has three states: the feature is on, off, or left to chance.
-# What a hut may hold (a fight or a task to do once, or a service on every
-# visit) and what a mission may give.
-HUT_MISSIONS = ("fight", "hunt", "creatures", "find", "tribute", "goods", "level")
-HUT_SERVICES = ("hire", "shop", "train")
-# As shown: first all with creatures, then all with goods.
-HUT_KINDS = ("fight", "hunt", "creatures", "hire", "tribute", "goods", "find", "shop", "level", "train")
-HUT_REWARDS = ("units", "gold", "resources", "artifact", "experience", "attack", "defence", "magic", "speed", "choice")
+# What a hut may ask for, once, and what it may give for that.  Any of the first
+# goes with any of the second, so nothing here may be both, as a shop would be.
+# In pairs, as shown; the four statistics of a hero stand two by two.
+HUT_KINDS = ("fight", "hunt", "creatures", "find", "tribute", "level")
+HUT_REWARDS = ("units", "artifact", "wealth", "experience", "attack", "defence", "magic", "speed")
+# What older settings called them.
+OLD_HUT_WORDS = {"hut_kinds": {"goods": "tribute", "hire": "tribute", "shop": "tribute", "train": "tribute"},
+                 "hut_rewards": {"gold": "wealth", "resources": "wealth", "choice": "wealth", "level": "experience"}}
 # What may hold a passage or stand near one, and what the grey gates ask for.
 PASSAGE_KINDS = ("quest", "key", "garrison", "castle")
 GATE_TASKS = ("toll", "wealth", "goods", "stores", "level", "hunt")
@@ -323,8 +324,9 @@ class GenerationConfig:
             data.setdefault("computer_towns", data["town_count"])
             raw_players = [dict(p, towns=None) if p.get("towns") == "random" else p
                            for p in raw_players]
-        if "level" in (data.get("hut_rewards") or ()):     # once a reward, now speed is one
-            data["hut_rewards"] = ["speed" if k == "level" else k for k in data["hut_rewards"]]
+        for key, now in OLD_HUT_WORDS.items():
+            if data.get(key):
+                data[key] = list(dict.fromkeys(now.get(k, k) for k in data[key]))
         known = {f.name for f in fields(cls)}
         cfg = cls(**{k: v for k, v in data.items() if k in known})
         cfg.players = [PlayerConfig.from_dict(p) for p in raw_players]

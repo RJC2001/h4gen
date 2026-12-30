@@ -141,49 +141,6 @@ def cost_text(language: str, price: dict[int, int]) -> str:
     return (" i " if language == "pl" else " and ").join(parts)
 
 
-def dwelling_texts(language: str, creatures: str, group: str, price: dict[int, int],
-                   days: int = 0) -> dict:
-    """``creatures`` in general, a ``group`` with its number, ``days`` until the next group; 0 when there is only one."""
-    cost = cost_text(language, price)
-    if language == "pl":
-        return {
-            "title": f"Najem: {creatures}",
-            "offer": f"{group} za {cost}. {'' if days else 'Tylko raz. '}Nająć?",
-            "poor": f"Nie stać cię. Cena: {cost}.",
-            "empty": (f"Na razie nie ma tu nikogo do najęcia. Następni przychodzą {days} dni po zakupie."
-                      if days else "Nie ma tu już nikogo do najęcia."),
-        }
-    return {
-        "title": f"For hire: {creatures}",
-        "offer": f"{group} for {cost}. {'' if days else 'Only once. '}Hire?",
-        "poor": f"You cannot afford it. Price: {cost}.",
-        "empty": (f"There is nobody to hire for now. The next come {days} days after a purchase."
-                  if days else "There is nobody left to hire."),
-    }
-
-
-def training_texts(language: str, exp: int, price: int) -> dict:
-    if language == "pl":
-        return {"title": "Nauka", "poor": f"Nie stać cię. Cena: {price} sztuk złota.",
-                "offer": f"Nauka: {exp} punktów doświadczenia za {price} sztuk złota. Zapłacić?",
-                "empty": "Lekcja już się odbyła. Nauczyciel odszedł.",
-                "alone": "Uczyć może się tylko bohater."}
-    return {"title": "Lessons", "poor": f"You cannot afford it. Price: {price} gold.",
-            "offer": f"A lesson: {exp} experience for {price} gold. Pay?",
-            "empty": "The lesson is over. The teacher has left.",
-            "alone": "Only a hero can learn here."}
-
-
-def shop_texts(language: str) -> dict:
-    if language == "pl":
-        return {"title": "Sklep z artefaktami", "poor": "Masz za mało złota.",
-                "empty": "Półki są puste. Wszystko zostało sprzedane.",
-                "offer": "Na sprzedaż: {name}. Cena: {price} sztuk złota. Kupić?"}
-    return {"title": "Artifact shop", "poor": "You do not have enough gold.",
-            "empty": "The shelves are empty. Everything has been sold.",
-            "offer": "For sale: {name}. Price: {price} gold. Buy it?"}
-
-
 def alliance_texts(language: str) -> dict:
     """What a player of a smaller team reads when help comes."""
     if language == "pl":

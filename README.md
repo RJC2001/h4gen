@@ -191,8 +191,8 @@ wczytuje, a strzałka przywraca domyślne.
   kind: vampires archangels, efreet genies, water elementals fire elementals. A creature
   is kept by one kind of guards only, who may keep several. The weaker
   keep the stronger and come in great numbers; equals only as a true pair (elementals, genies).
-  Besides that a hut may ask for creatures, goods, gold, a hunt, a hero's level or an artifact
-  lost nearby, or hire out creatures, sell artifacts or give one lesson for gold.
+  Besides that a hut may ask for creatures, gold or resources, a hunt, a hero's level or an
+  artifact lost nearby. Any task may bring any reward.
 - Pandora's boxes hold gold, resources, experience, creatures, an artifact, a stronger hero,
   a choice of gold or experience, or an ambush: a fight at once, without a warning, for a
   greater reward. All are guarded alike, so nobody can tell which is which. Hidden events,
@@ -228,7 +228,7 @@ wczytuje, a strzałka przywraca domyślne.
 - Mission huts near every player (one, or up to three on larger maps) and at
   most one at sea. Huts of one player never repeat a mission or a reward. What
   they may hold and give can be chosen, or the huts switched off. A window in
-  the app shows, for every hut you click, its fights and hirelings with pictures read from the
+  the app shows, for every hut you click, its fights with pictures read from the
   installed game; the arena armies are picked by the same icons.
 - Arena: a duel in a small closed field, on land or on boats, in one of 48
   landscapes, such as farmland behind a fence, a town square, a cave, a volcano,
@@ -236,13 +236,8 @@ wczytuje, a strzałka przywraca domyślne.
   second player begins the first day.
 - One-time missions: beat the guards inside, bring creatures,
   gold or resources, defeat a band nearby or come with a skilled hero. Each grants
-  exactly one kind of reward: creatures, an artifact, gold, resources, experience,
-  lasting attack, defence, spell points or speed for the hero, or a choice
-  of gold or experience.
-- Huts with a service: one group of the creatures that guard such a hut
-  for hire (their captives have to be won; only mermaids, sea monsters and mega dragons,
-  which have no dwelling in the game, are sold again and again), or an artifact shop. A hut is
-  either a one-time mission or a service, never both.
+  exactly one kind of reward: creatures, an artifact, gold or resources, experience,
+  or lasting attack, defence, spell points or speed for the hero.
 - Quest gates and quest guards that ask for a level, gold, resources or a won
   battle. What may hold the passages, what the gates ask for and what the boxes
   hold can be chosen like the contents of the huts.  A level asked for never exceeds what the monsters
@@ -275,7 +270,7 @@ wczytuje, a strzałka przywraca domyślne.
   that merely stand beside a way stay where they are.
 - Mountain ranges mix many different mountains, trees and rocks, and one
   guard watches over things lying side by side instead of one for each.
-- [MISSIONS.md](MISSIONS.md) (in Polish) lists every mission and service a
+- [MISSIONS.md](MISSIONS.md) (in Polish) lists every mission a
   hut can offer.
 - Terrain transitions, rock walls and object placement probabilities are
   learned from the maps shipped with the game, so biome borders blend like in
