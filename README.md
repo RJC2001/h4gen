@@ -8,7 +8,7 @@ Choose the size, the number of players, water, monsters and so on, and h4gen
 draws a new map, ready to play in the game. No two maps are the same.
 
 **Po polsku:** h4gen to generator losowych map do gry **Heroes of Might and
-Magic IV**. Wybierasz rozmiar, liczbę graczy, wodę, potwory i inne ustawienia,
+Magic IV**. Wybierasz rozmiar, liczbę graczy, wodę, istoty i inne ustawienia,
 a program tworzy nową mapę, w którą od razu można zagrać.
 [Instalacja](#installation) i [pierwsza mapa](#your-first-map) są opisane niżej.
 
