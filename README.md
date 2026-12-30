@@ -386,7 +386,8 @@ loot, gems and altars near home. Computers may have more towns.
 
 The generator does not ship any game assets. On first use it scans the maps
 that come with the player's own Heroes IV installation, extracts compact
-object templates and caches them in `%LOCALAPPDATA%\h4gen`. Object records are
+object templates and caches them in `%LOCALAPPDATA%\h4gen`. Damaged
+maps are left out and read again once they have been repaired. Object records are
 then re-used with patched positions, owners and names. Terrain is generated
 procedurally; the format does not require explicit transition records.
 

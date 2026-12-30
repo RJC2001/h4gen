@@ -24,7 +24,8 @@ from .biomes import OPEN_AIR, scenery_suits, suits
 from .boosts import fill_bare, give_basics, level_boosts
 from .pockets import open_pockets, open_tunnels
 from .config import GenerationConfig, resolve
-from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, Catalog, Template,
+from .data import (BOAT_BY_FACTION, CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, FEW_MAPS, Catalog,
+                   GameMapsError, Template,
                    load_artifact_names, load_or_scan_catalog)
 from .heroes import load_heroes
 from .h4map import FACTION_BITS, FACTION_KEYS, p8, p16, pi32, ps16
@@ -1271,7 +1272,20 @@ def generate(cfg: GenerationConfig, **kwargs) -> GenerationResult:
             return _generate(cfg, attempt=attempt, **kwargs)
         except _Retry as exc:
             last = exc
+        except GameMapsError:
+            raise
+        except Exception as exc:
+            if few_maps(**kwargs):
+                raise GameMapsError from exc
+            raise
+    if few_maps(**kwargs):
+        raise GameMapsError from last
     raise RuntimeError(str(last))
+
+
+def few_maps(*, game_dir: str, app_data_dir: str, catalog: Catalog | None = None, **_rest) -> bool:
+    """Whether so few maps of the game could be read that a failure is no wonder."""
+    return (catalog or load_or_scan_catalog(game_dir, app_data_dir)).maps_scanned < FEW_MAPS
 
 
 def _generate(

@@ -195,6 +195,8 @@ STRINGS = {
         "passage_garrison": "Garnizony", "passage_castle": "Mroczny Zamek",
         "pandora": "Puszki i wydarzenia",
         "missions_section": "Misje",
+        "game_maps": "Mapy w folderze gry są uszkodzone albo ich brakuje, a h4gen z nich korzysta. "
+                     "Napraw grę, np. w GOG Galaxy, i spróbuj jeszcze raz.",
         "worker_gone": "Generowanie zostało przerwane. Spróbuj jeszcze raz.",
         "mission_huts": "Chaty misji", "hire_kinds": "Najem istot",
         "hire_once": "Jednorazowy", "hire_again": "Cykliczny",
@@ -501,6 +503,8 @@ STRINGS = {
         "passage_garrison": "Garrisons", "passage_castle": "Dark Castle",
         "pandora": "Boxes and events",
         "missions_section": "Missions",
+        "game_maps": "The maps in the game folder are damaged or missing, and h4gen needs them. "
+                     "Repair the game, for example in GOG Galaxy, and try again.",
         "worker_gone": "Map making was interrupted. Please try again.",
         "mission_huts": "Mission huts", "hire_kinds": "Creatures for hire",
         "hire_once": "Once", "hire_again": "Again and again",

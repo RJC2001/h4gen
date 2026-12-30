@@ -11,8 +11,9 @@ tells what it is.
 from __future__ import annotations
 
 from . import h4map, preview
-from .data import load_or_scan_catalog
+from .data import FEW_MAPS, GameMapsError, load_or_scan_catalog
 from .generator import generate
+from .i18n import tr
 from .knowledge import load_knowledge
 from .paths import app_data_dir
 from .validate import validate_map
@@ -25,7 +26,9 @@ def serve(jobs, answers) -> None:
         try:
             if job[0] == "generate":
                 _, number, config, game, path, seed = job
-                if game != loaded:
+                # Read again while the game may still be under repair.
+                if game != loaded or catalog.maps_scanned < FEW_MAPS:
+                    loaded = None
                     catalog = load_or_scan_catalog(
                         game, app_data_dir(),
                         progress=lambda a, b, n: answers.put(("catalog", a, b)))
@@ -47,6 +50,7 @@ def serve(jobs, answers) -> None:
                              " ".join("{" + " ".join(r) + "}" for r in rows)))
         except Exception as exc:                  # noqa: BLE001 - shown in the window
             if job[0] == "generate":
-                answers.put(("error", job[1], str(exc) or type(exc).__name__))
+                text = tr(job[2].language, "game_maps") if isinstance(exc, GameMapsError) else str(exc)
+                answers.put(("error", job[1], text or type(exc).__name__))
             else:
                 answers.put(("no rows", str(exc)))

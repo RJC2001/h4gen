@@ -22,10 +22,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import h4map
-from .data import h4r_entries, iter_map_files, maps_dir
+from .data import GameMapsError, h4r_entries, iter_map_files, maps_dir, maps_mended, maps_seen
 from .transitions import NEIGHBOURS, PatternLearner, PatternTable, RockTable
 
-KNOWLEDGE_VERSION = 4
+KNOWLEDGE_VERSION = 5
 
 ARCHIVE_ORDER = ["x2_override.h4r", "storm_override.h4r", "updates.h4r",
                  "x2.h4r", "storm.h4r", "heroes4.h4r"]
@@ -126,12 +126,14 @@ def _learn(game_dir: str, shapes: dict[str, Shape], files: list[str], progress=N
     affinity: dict[str, Counter] = defaultdict(Counter)
     usage = Counter()
     adjacent = Counter()
+    broken = []
     for index, path in enumerate(files):
         if progress:
             progress(index + 1, len(files), os.path.basename(path))
         try:
             m = h4map.parse(path)
         except Exception:
+            broken.append(path)
             continue
         rows = h4map.row_ranges(m["size"])
         g = {}
@@ -190,7 +192,7 @@ def _learn(game_dir: str, shapes: dict[str, Shape], files: list[str], progress=N
         affinity={k: dict(v) for k, v in affinity.items()},
         usage=dict(usage),
         adjacent=dict(adjacent),
-        maps=len(files),
+        maps=maps_seen(files, broken),
     )
 
 
@@ -234,13 +236,16 @@ def load_knowledge(game_dir: str, app_data_dir: str, progress=None,
     if cache.exists():
         try:
             data = json.loads(cache.read_text(encoding="utf-8"))
-            if data.get("version") != KNOWLEDGE_VERSION:
+            if data.get("version") != KNOWLEDGE_VERSION or maps_mended(
+                    data["learned"]["maps"], source_maps(game_dir, exclude)):
                 data = None
         except Exception:
             data = None
     if data is None:
         shapes = _read_shapes(game_dir)
         learned = _learn(game_dir, shapes, source_maps(game_dir, exclude), progress)
+        if not learned["maps"]["read"]:
+            raise GameMapsError
         data = dict(
             version=KNOWLEDGE_VERSION,
             shapes={k: [s.width, s.height, s.blocked, int(s.side_a), int(s.side_b)]

@@ -21,7 +21,7 @@ from pathlib import Path
 from . import h4map
 from .h4map import R, p8, p16, ps16, row_ranges
 
-CATALOG_VERSION = 13
+CATALOG_VERSION = 14
 FOOTPRINT_VERSION = 1
 ROSTER_VERSION = 2
 ARTIFACT_LEVELS_VERSION = 1
@@ -156,6 +156,36 @@ def find_game_dir(preferred: str | None = None) -> str | None:
 
 def maps_dir(game_dir: str) -> str:
     return str(Path(game_dir) / "maps")
+
+
+class GameMapsError(Exception):
+    """No map of the game, or too few of them, can be read."""
+
+
+# The game comes with about eighty maps.  Below this many it is likely damaged.
+FEW_MAPS = 40
+
+
+def _stamp(path: str) -> list[int] | None:
+    try:
+        s = os.stat(path)
+        return [s.st_size, s.st_mtime_ns]
+    except OSError:
+        return None
+
+
+def maps_seen(files: list[str], broken: list[str]) -> dict:
+    """What a cache remembers of the maps it was learned from."""
+    return dict(read=len(files) - len(broken), broken={p: _stamp(p) for p in broken})
+
+
+def maps_mended(seen: dict, files: list[str]) -> bool:
+    """Whether maps that could not be read, or were missing, may be there now."""
+    broken = seen.get("broken", {})
+    if any((now := _stamp(p)) is not None and now != then for p, then in broken.items()):
+        return True
+    return seen.get("read", 0) < FEW_MAPS and bool(set(files) - set(broken)) and \
+        len(set(files) - set(broken)) != seen.get("read", 0)
 
 
 def iter_map_files(root: str | os.PathLike):
@@ -362,7 +392,8 @@ class Template:
 @dataclass
 class Catalog:
     templates: dict[str, list[Template]] = field(default_factory=dict)
-    maps_scanned: int = 0
+    maps_scanned: int = 0               # those that could be read
+    broken: dict = field(default_factory=dict)      # those that could not, see maps_seen
     created: float = 0.0
 
     def add(self, tmpl: Template) -> None:
@@ -381,6 +412,7 @@ class Catalog:
         return dict(
             version=CATALOG_VERSION,
             maps_scanned=self.maps_scanned,
+            broken=self.broken,
             created=self.created,
             templates={k: [t.to_json() for t in v] for k, v in self.templates.items()},
         )
@@ -389,7 +421,7 @@ class Catalog:
     def from_json(cls, d: dict) -> "Catalog":
         if d.get("version") != CATALOG_VERSION:
             raise ValueError("catalog cache version mismatch")
-        cat = cls(maps_scanned=d.get("maps_scanned", 0), created=d.get("created", 0.0))
+        cat = cls(maps_scanned=d.get("maps_scanned", 0), broken=d.get("broken", {}), created=d.get("created", 0.0))
         for k, items in d.get("templates", {}).items():
             cat.templates[k] = [Template.from_json(x) for x in items]
         return cat
@@ -1001,13 +1033,18 @@ def drop_drafts(cat: Catalog, game_dir: str) -> int:
     return gone
 
 
+def catalog_maps(root: str | os.PathLike) -> list[str]:
+    return [f for f in iter_map_files(root)
+            if "opencode" not in {p.lower() for p in Path(f).parts}]
+
+
 def scan_catalog(root: str | os.PathLike, progress=None,
                  footprints: dict[str, list[int]] | None = None,
                  artifact_levels: dict[str, str] | None = None) -> Catalog:
     # Maps written by this generator (the OpenCode test folder) must never
     # feed back into the catalog.
-    files = [f for f in iter_map_files(root)
-             if "opencode" not in {p.lower() for p in Path(f).parts}]
+    files = catalog_maps(root)
+    broken = []
     cat = Catalog()
     seen: dict[tuple, int] = {}
     artifact_levels = artifact_levels or {}
@@ -1033,6 +1070,7 @@ def scan_catalog(root: str | os.PathLike, progress=None,
         try:
             m = h4map.parse(path)
         except Exception:
+            broken.append(path)
             continue
         at = _tile_lookup(m)
         source = os.path.basename(path)
@@ -1102,7 +1140,8 @@ def scan_catalog(root: str | os.PathLike, progress=None,
     for _rank, base in plain.values():
         cat.add(Template(**base))
     _clear_towns(cat.of_type("town", "random_town"))
-    cat.maps_scanned = len(files)
+    seen_maps = maps_seen(files, broken)
+    cat.maps_scanned, cat.broken = seen_maps["read"], seen_maps["broken"]
     cat.created = time.time()
     return cat
 
@@ -1118,13 +1157,16 @@ def load_or_scan_catalog(game_dir: str, app_data_dir: str, *,
     if not force and cp.exists():
         try:
             data = json.loads(cp.read_text(encoding="utf-8"))
-            if data.get("version") == CATALOG_VERSION:
+            if data.get("version") == CATALOG_VERSION and not maps_mended(
+                    dict(read=data.get("maps_scanned", 0), broken=data.get("broken", {})), catalog_maps(root)):
                 return Catalog.from_json(data)
         except Exception:
             pass
     cat = scan_catalog(root, progress=progress,
                        footprints=load_footprints(game_dir, app_data_dir),
                        artifact_levels=load_artifact_levels(game_dir, app_data_dir))
+    if not cat.maps_scanned:
+        raise GameMapsError
     complete_catalog(cat, game_dir, load_artifact_levels(game_dir, app_data_dir),
                      load_footprints(game_dir, app_data_dir))
     drop_drafts(cat, game_dir)

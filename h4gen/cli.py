@@ -28,7 +28,8 @@ from .config import (
     TRI_STATES,
     WATER_MODES,
 )
-from .data import catalog_summary, find_game_dir, load_or_scan_catalog, maps_dir
+from .data import GameMapsError, catalog_summary, find_game_dir, load_or_scan_catalog, maps_dir
+from .i18n import tr
 from .generator import generate
 from .scenes import ARENA_SCENES
 from .paths import app_data_dir, load_json, sanitize_filename, save_json, settings_path
@@ -159,10 +160,14 @@ def cmd_generate(args) -> int:
             elif stage in ("terrain", "writing", "done"):
                 sys.stderr.write(f"{stage}\n")
 
-    result = generate(
-        cfg, game_dir=game_dir, output_path=out, app_data_dir=app_data_dir(),
-        seed=args.seed, progress=progress,
-    )
+    try:
+        result = generate(
+            cfg, game_dir=game_dir, output_path=out, app_data_dir=app_data_dir(),
+            seed=args.seed, progress=progress,
+        )
+    except GameMapsError:
+        print(tr(cfg.language, "game_maps"), file=sys.stderr)
+        return 2
     issues = validate_map(out)
     print(f"wrote {result.path}")
     print(f"  title: {result.title}")
@@ -194,7 +199,11 @@ def cmd_info(args) -> int:
     root = maps_dir(game_dir)
     count = sum(1 for dp, dn, fn in os.walk(root) for f in fn if f.lower().endswith(".h4c"))
     print(f"installed maps: {count}")
-    cat = load_or_scan_catalog(game_dir, app_data_dir())
+    try:
+        cat = load_or_scan_catalog(game_dir, app_data_dir())
+    except GameMapsError:
+        print(tr("en", "game_maps"))
+        return 2
     print("template catalog:")
     for k, v in catalog_summary(cat).items():
         print(f"  {k}: {v}")
