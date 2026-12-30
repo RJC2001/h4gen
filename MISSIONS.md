@@ -7,7 +7,7 @@ Wyjątki: wyglądy chat w pierwszej tabeli i „relikt” (najsilniejsze artefak
 ## Kiedy pojawia się chata misji
 
 - Opcja **Chaty misji** je włącza, wyłącza albo losuje. Niżej wybiera się, co może być w chatach
-  (walka, polowanie, przyprowadzenie istot, zaginiony artefakt, danina, poziom bohatera) i jakie mogą być nagrody.
+  (walka, polowanie, przyprowadzenie istot, zaginiony artefakt, poziom bohatera, danina) i jakie mogą być nagrody.
   Każde zadanie może dać każdą nagrodę.
 - Na każdego gracza przypada tyle samo chat na lądzie: jedna na małej i średniej mapie, do dwóch na dużej
   i do trzech na bardzo dużej. Gdy brakuje miejsca albo możliwości do wyboru, jest ich mniej.
@@ -50,8 +50,8 @@ Nazwa terenu obejmuje obie jego odmiany z gry, np. trawę suchą i bujną.
 | Polowanie | 13% | pokonać istoty 2 lub 3 poziomu, które stoją w okolicy chaty, np. 70 obserwatorów |
 | Przyprowadź istoty | 13% | przyprowadzić z bohaterem istoty, które mają siedlisko na tej mapie: przyrost 6–9 tygodni dla 1 poziomu, 4–7 dla 2, 3–5 dla 3 |
 | Zaginiony artefakt | 13% | znaleźć w okolicy chaty artefakt (skarb albo pomniejszy), którego pilnują istoty, i przynieść go z bohaterem; warte 12000–20000 złota |
-| Danina | 13% | oddać 10000–25000 złota, 40–80 drewna lub rudy albo 20–40 innego surowca |
 | Próba doświadczenia | 4% | wrócić z bohaterem na podanym poziomie lub wyższym: do 16, ale nigdy więcej, niż da się zdobyć na tej mapie (niżej) |
+| Danina | 13% | oddać 10000–25000 złota, 40–80 drewna lub rudy albo 20–40 innego surowca |
 
 Szanse dotyczą chat na lądzie; w chacie na wodzie misją jest zawsze walka. Gdy dla wylosowanego
 polowania nie ma miejsca, chata losuje inną misję. Gdy na mapie nie ma pasujących siedlisk albo

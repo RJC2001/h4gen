@@ -193,7 +193,7 @@ wczytuje, a strzałka przywraca domyślne.
   keep the stronger and come in great numbers; equals only as a true pair (elementals, genies).
   Besides that a hut may ask for creatures, gold or resources, a hunt, a hero's level or an
   artifact lost nearby. Any task may bring any reward.
-- Pandora's boxes hold gold, resources, experience, creatures, an artifact, a stronger hero,
+- Pandora's boxes hold creatures, an artifact, gold, resources, experience, a stronger hero,
   a choice of gold or experience, or an ambush: a fight at once, without a warning, for a
   greater reward. All are guarded alike, so nobody can tell which is which. Hidden events,
   as many as boxes, give smaller gifts of the same sort; either may be switched off.

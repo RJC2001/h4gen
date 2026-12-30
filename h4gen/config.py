@@ -88,18 +88,18 @@ MODE_LABELS = {
 # Every switch has three states: the feature is on, off, or left to chance.
 # What a hut may ask for, once, and what it may give for that.  Any of the first
 # goes with any of the second, so nothing here may be both, as a shop would be.
-# In pairs, as shown; the four statistics of a hero stand two by two.
-HUT_KINDS = ("fight", "hunt", "creatures", "find", "tribute", "level")
+# In pairs, as shown, and in the same order as at the gates and in the boxes below; the four statistics of a hero stand two by two.
+HUT_KINDS = ("fight", "hunt", "creatures", "find", "level", "tribute")
 HUT_REWARDS = ("units", "artifact", "wealth", "experience", "attack", "defence", "magic", "speed")
 # What older settings called them.
 OLD_HUT_WORDS = {"hut_kinds": {"goods": "tribute", "hire": "tribute", "shop": "tribute", "train": "tribute"},
                  "hut_rewards": {"gold": "wealth", "resources": "wealth", "choice": "wealth", "level": "experience"}}
 # What may hold a passage or stand near one, and what the grey gates ask for.
 PASSAGE_KINDS = ("quest", "key", "garrison", "castle")
-GATE_TASKS = ("toll", "wealth", "goods", "stores", "level", "hunt")
+GATE_TASKS = ("hunt", "level", "toll", "wealth", "goods", "stores")
 # What may lie about to be found, and what a Pandora's box may hold.
 FIND_KINDS = ("box", "event")
-BOX_KINDS = ("gold", "goods", "exp", "troops", "artifact", "bonus", "choice", "ambush")
+BOX_KINDS = ("troops", "artifact", "gold", "goods", "exp", "bonus", "choice", "ambush")
 
 TRI_STATES = ("no", "yes", "random")
 DECORATION_LEVELS = ("none", "sparse", "normal", "dense", "random")

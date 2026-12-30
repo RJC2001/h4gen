@@ -7,7 +7,7 @@ import tkinter as tk
 from tkinter import font as tkfont, ttk
 
 from .arena import creature_label
-from .config import HUT_KINDS, HUT_REWARDS
+from .config import BOX_KINDS, GATE_TASKS, HUT_KINDS, HUT_REWARDS
 from .data import CREATURE_NAMES, load_creature_stats
 from .gui import (BG, GOLD, PANEL, PANEL_LIGHT, PARCHMENT, ScrollFrame,
                   Section, Tip, _font, _idx, dark_title)
@@ -76,15 +76,14 @@ TASKS = {
                   (("adv_object.borderguard-bordergate.b guard teal.h4d", None), "way_border"),
                   (("adv_object.miscellaneous.garrison.h4d", None), "way_garrison"),
                   (("adv_object.miscellaneous.Dark_Castle.h4d", None), "way_castle"))),
-        ("tasks", tuple((sign, f"task_{task}") for task, sign in GATE_SIGNS.items()))),
+        ("tasks", tuple((GATE_SIGNS[task], f"task_{task}") for task in GATE_TASKS))),
     "finds": (
         ("ways", ((("adv_object.resources.pandoras box.h4d", None), "find_box"),
                   (("layers.button.find_army.h4d", "released"), "find_spot"))),
-        ("box_holds", tuple((sign, f"box_{kind}") for kind, sign in BOX_SIGNS.items())),
-        ("spot_holds", (("reward_gold", "spot_gold"), ("reward_resources", "spot_goods"),
+        ("box_holds", tuple((BOX_SIGNS[kind], f"box_{kind}") for kind in BOX_KINDS)),
+        ("spot_holds", (("reward_units", "spot_units"), ("reward_artifact", "spot_artifact"),
+                        ("reward_gold", "spot_gold"), ("reward_resources", "spot_goods"),
                         ("reward_experience", "spot_exp"),
-                        ("reward_units", "spot_units"),
-                        ("reward_artifact", "spot_artifact"),
                         ("reward_choice", "spot_choice")))),
 }
 
