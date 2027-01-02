@@ -55,8 +55,8 @@ STRINGS = {
         "tavern_hint": "Tak: możesz najmować bohaterów.\n"
                        "Nie: masz jednego, jego utrata to przegrana.",
         "mode_arena": "Arena",
-        "biomes": "Biomy lądu", "cave_biomes": "Biomy podziemi",
-        "usual_biomes": "Typowe dla lądu", "usual_cave_biomes": "Typowe dla podziemi",
+        "biomes": "Biomy powierzchni", "cave_biomes": "Biomy podziemi",
+        "usual_biomes": "Typowe dla powierzchni", "usual_cave_biomes": "Typowe dla podziemi",
         "ground_water": "Płytka woda", "ground_deep": "Głęboka woda", "ground_river": "Rzeka",
         "ground_lava": "Lawa", "ground_ice": "Lodowa rzeka",
         "biome_grass": "Trawa", "biome_rough": "Trudny teren", "biome_swamp": "Bagno",
