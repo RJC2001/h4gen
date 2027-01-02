@@ -104,10 +104,11 @@ def _build_config(args) -> GenerationConfig:
     if args.hire_kinds:
         cfg.hire_kinds = [k for k in args.hire_kinds if k != "none"]
     for key in ("quest_gates", "pandora", "blacksmith", "town_bans", "neutral_variety", "single_hero", "biomes",
+                "cave_biomes",
                 "mission_huts", "hut_kinds", "hut_rewards", "passage_kinds", "gate_tasks", "find_kinds", "box_kinds"):
         value = getattr(args, key)
         if value:
-            setattr(cfg, key, value)
+            setattr(cfg, key, [k for k in value if k != "random"] if key.endswith("biomes") else value)
     if args.random_teams:
         cfg.ffa = "random"
     if args.team:
@@ -263,8 +264,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="forbid a few buildings, the same for every player")
     g.add_argument("--neutral-variety", choices=list(TRI_STATES),
                    help="neutral towns with random buildings, some forbidden")
-    g.add_argument("--biomes", nargs="+", choices=list(BIOME_CHOICES), metavar="BIOME",
-                   help="what the surface is made of, left to chance by default: " + ", ".join(BIOME_CHOICES))
+    for flag, where in (("--biomes", "the surface is"), ("--cave-biomes", "the caves are")):
+        g.add_argument(flag, nargs="+", choices=["random", *BIOME_CHOICES], metavar="BIOME",
+                       help=f"what {where} made of: the usual grounds (default), any (random) or some of: "
+                            + ", ".join(BIOME_CHOICES[1:]))
     g.add_argument("--arena-terrain", choices=["random", "land", "water"],
                    help="arena: duel on land or on boats on a lake")
     g.add_argument("--arena-scene", choices=ARENA_SCENES, help="arena: landscape; those at sea need no --arena-terrain")

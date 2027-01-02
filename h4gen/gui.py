@@ -31,7 +31,7 @@ from .config import (
     DIFFICULTY_LABELS,
     FACTION_CHOICES,
     HERO_CLASS_CHOICES,
-    GROUNDS,
+    GROUNDS, LIQUIDS, USUAL,
     MODE_LABELS,
     MONSTER_LEVELS,
     PlayerConfig,
@@ -490,13 +490,17 @@ class Toggles(ttk.Frame):
     """Buttons switched on and off one by one; the last one on stays on.
 
     With ``die``, the word for a random choice, there is a die in front: it is
-    on while nothing else is.  ``empty`` lets the last one go off too.
+    on while nothing else is.  ``empty`` lets the last one go off too.  The one
+    called ``alone`` goes off as soon as another is on, and the other way round.
     """
 
     def __init__(self, master, variables: dict, options, *, wrap: int, die: str = "",
-                 face: int = 0, command=None, empty: bool = False):
+                 face: int = 0, command=None, empty: bool = False, alone: str = ""):
         super().__init__(master)
         self.empty = empty
+        self.alone = alone
+        if alone and any(v.get() for k, v in variables.items() if k != alone):
+            variables[alone].set(False)        # settings of an older version
         self.variables = variables
         self.command = command
         self._buttons: dict[str, tk.Button] = {}
@@ -527,6 +531,10 @@ class Toggles(ttk.Frame):
         on = [k for k, v in self.variables.items() if v.get()]
         if on != [key] or self.die is not None or self.empty:
             self.variables[key].set(key not in on)
+        if self.alone and key not in on:
+            for k, v in self.variables.items():
+                if (k == self.alone) != (key == self.alone):
+                    v.set(False)
         self.refresh()
         if self.command:
             self.command()
@@ -966,7 +974,8 @@ class App(tk.Tk):
         self.arena_state = {slot: {"faction": "random", "units": {}, "hero": "random", "skills": {}}
                             for slot in (0, 1)}
         self.single_hero = tk.StringVar(value="no")
-        self.biomes = {k: tk.BooleanVar(value=False) for k in GROUNDS}
+        self.biomes, self.cave_biomes = ({k: tk.BooleanVar(value=k == USUAL) for k in (USUAL, *GROUNDS, *LIQUIDS)}
+                                         for _ in range(2))
         self.blacksmith = tk.StringVar(value="yes")
         self.town_bans = tk.StringVar(value="no")
         self.neutral_variety = tk.StringVar(value="yes")
@@ -1011,6 +1020,7 @@ class App(tk.Tk):
     # -- all options at once ----------------------------------------------
     # The texts, the file name and the folders belong to one map or one computer.
     OPTIONS = ("map_mode", "arena_terrain", "arena_scene", "arena_extra", "single_hero", "biomes",
+               "cave_biomes",
                "blacksmith", "town_bans", "neutral_variety", "size", "map_levels", "water",
                "water_percent", "template", "difficulty", "monster_strength", "player_count",
                "faction_mode", "human_towns", "computer_towns", "hero_level", "team_mode",
@@ -1042,6 +1052,8 @@ class App(tk.Tk):
         for name in self.OPTIONS:
             here, value = getattr(self, name), fit(given.get(name), base[name])
             if isinstance(here, dict):
+                if name.endswith("biomes") and any(v for k, v in value.items() if k != USUAL):
+                    value[USUAL] = False           # settings from before there was such a tile
                 for k, x in here.items():
                     x.set(value[k])
             elif isinstance(here, list):
@@ -1345,13 +1357,19 @@ class App(tk.Tk):
             for key in self.map_levels], wrap=0, die=tr(self.language, "random_m"),
             face=max(image.width() if image else 0 for *_, image in sizes),
             command=self._sync_water_state).pack(side="left", anchor="w")
-        _, holder = self._row(box, tr(self.language, "biomes"))
-        Toggles(holder, self.biomes, [
-            (k, tr(self.language, f"ground_{k}"), self.picture("ground", *key, 40, 22))
-            for k, (key, _) in sorted(GROUNDS.items(), key=lambda g: not g[0].startswith("magic"))],
-            wrap=8, die=tr(self.language, "random_f")).pack(
-                side="left", anchor="w")
-        self._seg_field(box, tr(self.language, "decoration"), self.decoration, [
+        grounds = [(k, key) for k, (key, _) in GROUNDS.items()]
+        plain = [g for g in grounds if not g[0].startswith("magic")]
+        tiles = [*plain, *zip(LIQUIDS, ((0, 0), (0, 1), (9, 0), (10, 0), (11, 0))),
+                 *(g for g in grounds if g not in plain)]
+        self.biome_rows = {}
+        for name, usual in (("biomes", ((1, 1), (6, 0), (5, 0), (4, 1))),
+                            ("cave_biomes", ((8, 0), (7, 0), (8, 1), (4, 1)))):
+            self.biome_rows[name], holder = self._row(box, tr(self.language, name))
+            Toggles(holder, getattr(self, name), [
+                (USUAL, tr(self.language, f"usual_{name}"), self.picture("mix", usual, 40, 22)),
+                *((k, tr(self.language, f"ground_{k}"), self.picture("ground", *key, 40, 22)) for k, key in tiles)],
+                wrap=10, die=tr(self.language, "random_f"), alone=USUAL).pack(side="left", anchor="w")
+        self.decoration_row = self._seg_field(box, tr(self.language, "decoration"), self.decoration, [
             ("random", tr(self.language, "random_f")),
             *((k, tr(self.language, f"deco_{k}"), self.picture("view", f"trees_{k}"))
               for k in ("none", "sparse", "normal", "dense")),
@@ -2140,6 +2158,13 @@ class App(tk.Tk):
                 row.pack_forget()
             elif not row.winfo_manager():
                 row.pack(fill="x", pady=3)      # the last rows of the section
+        # Nor does a map without caves ask what they are made of.
+        depth = self._depth()
+        shown = [self.biome_rows[name] for name, off in (("biomes", "only"), ("cave_biomes", "no")) if depth != off]
+        for row in self.biome_rows.values():
+            row.pack_forget()
+        for row in shown:
+            row.pack(fill="x", pady=3, before=self.decoration_row)
         # The amount applies to every mode with water; "none" disables it.
         # The row stays in place so the form does not jump.
         enabled = self.water.get() != "none"
@@ -2305,6 +2330,7 @@ class App(tk.Tk):
             town_bans=self.town_bans.get(),
             neutral_variety=self.neutral_variety.get(),
             biomes=[k for k, v in self.biomes.items() if v.get()],
+            cave_biomes=[k for k, v in self.cave_biomes.items() if v.get()],
             hero_level=int(self.hero_level.get()) if self.hero_level.get().strip() else "random",
             generator_mode=self.generator_mode.get(),
             quest_gates=self.quest_gates.get(),

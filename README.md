@@ -97,10 +97,13 @@ wczytuje, a strzałka przywraca domyślne.
 - Almost every setting is a three-state choice: off, on or random (heroes,
   arsenals, biomes, quest gates, Pandora's boxes, mission huts, factions, hero levels, teams,
   generator mode, decoration).
-- Biomes: left to chance (one or many), or any number of them picked by hand
-  from all 23 land grounds of the map editor: both kinds of grass,
-  rough, swamp, volcanic, snow, sand, dirt and cave floor, and the seven magic
-  grounds, shown with the game's own textures. Creature banks, dwellings,
+- Biomes, apart for the surface and for the caves: the usual ones for that
+  level (the default), any at all by chance, or any number of them picked by hand
+  from all 28 of the map editor: both kinds of grass,
+  rough, swamp, volcanic, snow, sand, dirt and cave floor, the seven magic
+  grounds, and shallow and deep water, rivers, lava and ice, which make lakes and
+  streams. They are shown with the game's own textures. Every ground has about as
+  much to find on it as the others. Creature banks, dwellings,
   huts and movement modifiers appear only on ground they belong to, so a swamp
   hut never stands in the snow.
 - Forbidden buildings: off by default. Switched on, two to four buildings cannot be
@@ -255,13 +258,20 @@ wczytuje, a strzałka przywraca domyślne.
   then a crew of another faction or a mixed one, by the treasures and on the open sea.
   Flotsam, chests and castaways also drift in hoards of two to five; the better
   the find, the stronger the guard, and sea monsters keep to the best.
+- A chained strait always closes off the only way into a bay with something in it.
+  A ship built in a town or a shipyard can nearly always be boarded from the shore.
+- Places only a monolith leads to: a ring of mountains, a yard behind walls with
+  towers, an islet or a hole in the rock, with a guarded prize inside. The way is
+  two-way, or one-way with another one-way monolith leading out.
+- Signposts and bottles tell what lies to the north, south, east or west of them.
 - Schools, shrines, towers, camps and dwellings out in the wild, none of the
   kinds on the game's own maps left out; every home gets the same or none.
 - Zone-based layout: every player has a home zone, neutral zones in between
   and guarded passages; some passages are held by a garrison (or a keyed
   border gate) with walls running to the mountains and ending in a tower,
-  a mountain or a tall tree. Garrison armies are left to the game to
-  roll (count 0) unless a creature strength was chosen. Roads vary
+  a mountain or a tall tree. A garrison is mostly of one faction, now and then
+  with friends from a neighbouring one or with barbarians, never with its
+  opposites; two to six stacks of any level. Roads vary
   like in the original maps: some maps have none, some only link the
   towns, some reach every passage; they never cross impassable ground.
   Each zone is filled from the same recipe, and paths

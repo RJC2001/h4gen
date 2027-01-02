@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import random
 import struct
@@ -40,10 +41,12 @@ from .guards import thin_guards
 from .mines import level_mines, scarce, uneven_mines
 from .passages import clear_passages
 from .ranges import vary_ranges
+from .retreats import retreats
 from .reach import GATE_DETOUR, cut_off, idle_gates
 from .sailing import open_seas, seas
 from .scenery import settle
 from .scenes import SCENES, fault, lay_ground, paint, tidy
+from .signposts import write_signs
 from .startsafety import clear_starts
 from .starts import ARMY, cramped, even_army, level_artifacts, level_gems, level_loot, uneven_loot
 from .objects import (
@@ -70,7 +73,7 @@ from .objects import (
 )
 from .placement import (TOP_ROWS, Occupancy, Placed, diagonal_seals, is_water_model, orth_neighbours, sticks_out,
                         random_monster_raw)
-from .world import (FACTION_BIOMES, LayoutPlan, World, _components, build_passages, build_surface, build_underground, cave_in, closed_homes, curve, disc,
+from .world import (FACTION_BIOMES, WATER, LayoutPlan, World, _components, build_passages, build_surface, build_underground, cave_in, closed_homes, curve, disc,
                     shortest_path)
 from .h4map import pi16
 
@@ -306,6 +309,8 @@ class Builder:
         self.key_colours: list[str] = []
         self._nets: dict[int, set] = {}
         self.closed_water: set = set()        # bays behind a water outpost
+        self.ports: set[int] = set()          # towns whose ships can be boarded
+        self.ocean: set | None = None         # the largest sea, once it is asked for
         self.leaders: dict[int, str] = {}     # colour -> name of the only hero
         self._grounds: dict[int, set] = {}
         self._artifact_names: dict[str, str] | None = None
@@ -678,7 +683,10 @@ class Builder:
         for _ in range(recipe.get("abandoned", 0)):
             # The game itself puts Chaos or Death creatures inside (seen in game;
             # 82 of the 85 such mines in the original maps leave it to the game).
-            self.place(self.pick(("abandoned_mine",)), zone, guarded=True)
+            # Nobody sees them from outside, so somebody stands at the door too.
+            p = self.place(self.pick(("abandoned_mine",)), zone, guarded=True)
+            if p and not self.guard(p, 2):
+                self.remove(p)
         for _ in range(recipe.get("prisons", 0)):
             if not self.prison_used and not self.rc.single_hero:
                 p = self.place(self.pick(("prison",)), zone, guarded=True)
@@ -856,10 +864,17 @@ class Builder:
                                         spec.get("any_size", False)):
             banned = self.banned if owner == 6 else self.player_banned
             raw = make_town(tmpl, 0, 0, zone.level, owner, banned=banned)
-            for c in cells[:800]:
+            # Places where a ship could lie out of reach come last.
+            awkward: list = []
+            for c in itertools.chain(cells[:800], awkward):
                 x, y = c[0] - 3, c[1] - 3
                 acc = self.occ.fits(tmpl, x, y, zone.level, spacing=2)
                 if acc is None:
+                    continue
+                shape = self.k.shape(tmpl.model)
+                moor = _moorings(self, {(x + dx, y + dy) for dx, dy in shape.cells}, zone.level, acc)
+                if moor is not None and not moor and c not in awkward and len(awkward) < 60:
+                    awkward.append(c)
                     continue
                 if any((acc[0] + dx, acc[1] + dy) in border
                        for dx in range(-2, 3) for dy in range(-2, 3)):
@@ -867,7 +882,10 @@ class Builder:
                 town = self.occ.put(tmpl, x, y, zone.level, acc, raw=raw, zone=zone.index)
                 self.town_owners[id(town)] = owner
                 # Only a town by the water may build a shipyard.
-                coast = _town_on_coast(self, town)
+                coast = bool(moor)
+                if coast:
+                    self.ports.add(id(town))
+                    self.occ.keep[zone.level] |= moor
                 if owner == 6 and self.rc.neutral_variety:
                     town.raw = neutral_buildings(town.raw, tmpl.model, self.rng, banned, coast=coast)
                 else:
@@ -1360,7 +1378,7 @@ def _generate(
         water_percent=0 if rc.arena else rc.water_percent,
         extra_towns=sum(s["towns"] - 1 for s in specs),
         neutral_towns=0, arena=rc.arena,
-        biomes=rc.biomes, cave_only=rc.cave_only,
+        biomes=rc.biomes, cave_only=rc.cave_only, cave_biomes=rc.cave_biomes,
     )
     zones = build_surface(w, plan, rng)
     if rc.arena:
@@ -1417,6 +1435,7 @@ def _generate(
         _cave_towns(b, caves)
         _gates(b, zones, caves, warnings)
         _transport(b, zones, caves, rc, warnings)
+        retreats(b, zones, caves)
         recipes = b.recipes()
         for z in zones:
             if not z.cells or z.kind == "water":
@@ -1438,6 +1457,7 @@ def _generate(
                     and cell not in occ.blocked[0]):
                 if not _border_guard(b, ps, zones):
                     b.guard(None, ps.strength, cell=(cell[0], cell[1], 0))
+        extras.more_tents(b, zones)
         _missions(b, zones, rc)
         if "again" in rc.hire_kinds:
             _steady_hut(b, zones, caves)
@@ -1459,6 +1479,7 @@ def _generate(
         extras.hoards(b, [*zones, *caves])
         extras.places(b, [*zones, *caves])
         extras.litter(b, zones, caves)
+        extras.even_grounds(b, [*zones, *caves])
         extras.roamers(b, [*zones, *caves])
 
         fit_levels(b)
@@ -1503,11 +1524,11 @@ def _generate(
     step("decoration")
     density = {"none": 0.0, "sparse": 0.02, "normal": 0.05, "dense": 0.1}.get(rc.decoration, 0.09)
     if not rc.arena:
+        extras.rivers(b)
         if not rc.cave_only:
-            extras.rivers(b)
             extras.fields(b, zones, density)
             extras.wagon_camp(b, zones)
-        extras.cave_lakes(b)
+        extras.pools(b)
         if density:
             extras.hedges(b, density)
             extras.columns(b)
@@ -1642,6 +1663,8 @@ def _generate(
         apart = cut_off(done, knowledge, locked=rc.cave_only)
         if apart:
             raise _Retry(f"player {apart[0][0]} has no way to player {apart[0][1]}")
+    if not rc.arena:
+        write_signs(output_path, knowledge, rc.language)
     # A cave ends in a wall, not in a bare black edge.
     build_cave_walls(output_path)
     step("done")
@@ -1933,25 +1956,49 @@ def _open_passages(b: Builder, passages) -> None:
                     ps.cells.append(c)
 
 
+# Each faction of the circle gets on with its two neighbours; with the one
+# across the morale is so bad that nobody moves.  Barbarians stand aside.
+ALLIED = ("life", "nature", "chaos", "death", "order")
+# How often creatures of each level serve, by the strength of the passage.
+GARRISON_LEVELS = {1: (58, 30, 10, 2), 2: (34, 40, 20, 6), 3: (22, 32, 32, 14), 4: (14, 24, 34, 28)}
+GARRISON_STACKS = (2, 3, 4, 5, 6), (18, 32, 27, 15, 8)
+
+
+def garrison_factions(rng) -> tuple[str, ...]:
+    """Who holds a garrison: mostly one faction, else two that can stand each other."""
+    main = rng.choice((*ALLIED, "might"))
+    kind = rng.choices(("one", "friends", "barbarians"), (60, 26, 14))[0]
+    if kind == "one":
+        return (main,)
+    if main == "might" or kind == "barbarians":
+        return ("might", rng.choice(ALLIED)) if main == "might" else (main, "might")
+    at = ALLIED.index(main)
+    return main, ALLIED[(at + rng.choice((-1, 1))) % len(ALLIED)]
+
+
 def _garrison_army(b: Builder, tier: int) -> list[tuple[int, int]]:
-    """Several weeks of growth of creatures of a passage's level: of one faction
-    or, as often, of any.  Everybody may serve, but no creature twice, and
-    those on duty in another garrison of the map only when nobody else is left."""
+    """Several weeks of growth shared out among a few kinds of creatures of any
+    level, the higher the more often where the passage is worth more.  No
+    creature twice; those of another garrison of the map come last."""
     rng = b.rng
-    own = rng.choice(list(CREATURES_BY_FACTION_LEVEL.values())) if rng.random() < 0.5 else None
-    stacks: list[tuple[int, int]] = []
-    for lvl in {1: (1, 1, 2), 2: (2, 2, 1), 3: (3, 2, 2), 4: (4, 3, 3)}[tier]:
-        held = {k for k, _ in stacks} | extras.SEA_CREATURES
-        everybody = [k for k in extras.creatures_of_level(lvl)
-                     if k not in held and CREATURE_NAMES[k] != "mega dragon"]
-        kinds = [k for k in own[lvl - 1] if k not in held] if own else []
-        kinds = kinds or everybody
-        kind = rng.choice([k for k in kinds if k not in b.garrisoned]
-                          or [k for k in everybody if k not in b.garrisoned] or kinds)
-        b.garrisoned.add(kind)
-        weeks = rng.uniform(4.5, 6.0) * b.rc.monster_strength
-        stacks.append((kind, extras.even_count(b, kind, CREATURE_GROWTH[lvl] * weeks)))
-    return stacks
+    sides = garrison_factions(rng)
+    wanted = max(len(sides), rng.choices(*GARRISON_STACKS)[0])
+    chosen: list[tuple[int, int]] = []
+    for i in range(wanted):
+        # Both sides are there, the first of them in greater number.
+        side = sides[i] if i < len(sides) else rng.choices(sides, (2, 1)[:len(sides)])[0]
+        held = {k for k, _ in chosen} | extras.SEA_CREATURES
+        levels = {n: kinds for n, pool in enumerate(CREATURES_BY_FACTION_LEVEL[side], 1)
+                  if (kinds := [k for k in pool if k not in held and CREATURE_NAMES[k] != "mega dragon"])}
+        lvl = rng.choices(list(levels), [GARRISON_LEVELS[tier][n - 1] for n in levels])[0]
+        kind = rng.choice([k for k in levels[lvl] if k not in b.garrisoned] or levels[lvl])
+        chosen.append((kind, lvl))
+    b.garrisoned.update(k for k, _ in chosen)
+    # As strong altogether, however many share the work.
+    weeks = 3 * rng.uniform(4.5, 6.0) * b.rc.monster_strength
+    parts = [rng.uniform(0.6, 1.4) for _ in chosen]
+    return [(kind, max(1, extras.even_count(b, kind, CREATURE_GROWTH[lvl] * weeks * part / sum(parts))))
+            for (kind, lvl), part in zip(chosen, parts)]
 
 
 def _fortify(b: Builder, passages, zones) -> None:
@@ -2593,17 +2640,38 @@ def _neutral_town(b: Builder, zone) -> dict:
     return dict(faction=b.rng.choice(FACTION_KEYS), random_town=True)
 
 
-def _town_on_coast(b: Builder, town: Placed) -> bool:
-    """A town within reach of the open sea builds its own shipyard."""
-    if town.level:
-        return False
-    sea = _largest_water_body(b.world, 0)
-    for c in town.cells:
-        for dx in range(-2, 3):
-            for dy in range(-2, 3):
-                if (c[0] + dx, c[1] + dy) in sea:
-                    return True
-    return False
+PORT = 2            # tiles from the walls to where a ship may appear
+
+
+def _moorings(b: Builder, cells: set, level: int, access, reach: int = PORT) -> set | None:
+    """Tiles to keep free round a building that makes ships: the water they may
+    appear on and the shore to board them from.  ``None`` away from the open
+    sea; empty where some ship would lie out of everybody's reach."""
+    if level:
+        return None
+    w, occ = b.world, b.occ
+    if b.ocean is None:
+        b.ocean = _largest_water_body(w, 0)
+    sea = {(x + dx, y + dy) for x, y in cells for dx in range(-reach, reach + 1)
+           for dy in range(-reach, reach + 1)} & b.ocean
+    if not sea:
+        return None
+    round_ = {(x + dx, y + dy) for x, y in cells for dx in range(-reach - 1, reach + 2)
+              for dy in range(-reach - 1, reach + 2)} - cells
+    land = {c for c in round_ if c in w.cell_set and w.is_open(0, c) and c not in w.border[0]
+            and c not in occ.used[0] and c not in occ.blocked[0]}
+    home, todo = {access}, [access]
+    while todo:
+        for n in w.neighbours8(todo.pop()):
+            if n in land and n not in home:
+                home.add(n)
+                todo.append(n)
+    for c in sea:
+        near = list(w.neighbours8(c))
+        if not any(n in home for n in near) and any(n in cells or w.is_open(0, n) for n in near):
+            return set()
+    shore = {c for c in home if any(max(abs(c[0] - x), abs(c[1] - y)) <= 2 for x, y in sea)}
+    return sea | shore
 
 
 def _largest_water_body(w: World, level: int, min_size: int = 120) -> set:
@@ -2638,14 +2706,17 @@ def _shipyards(b: Builder, zones, rc, warnings, towns) -> None:
         if not coast and rc.water != "islands":
             continue
         own = [t for t in towns.get(z.owner, []) if t.zone == z.index]
-        if any(_town_on_coast(b, t) for t in own):
+        if any(id(t) in b.ports for t in own):
             continue
         placed = None
         anchor = own[0].access if own else z.core
         coast.sort(key=lambda c: w.tile_distance(c, anchor) + rng.random() * 4)
-        for c in coast[:300]:
-            for tmpl in rng.sample(yards, len(yards)):
-                placed = _place_shipyard(b, tmpl, c, z, ocean=ocean)
+        # First where every ship can be boarded, then where a bit of new shore
+        # makes it so, and at last where some of them can.
+        for strict in ("shore", "quay", ""):
+            for c in coast[:300]:
+                for tmpl in rng.sample(yards, len(yards)):
+                    placed = placed or _place_shipyard(b, tmpl, c, z, ocean=ocean, strict=strict)
                 if placed:
                     break
             if placed:
@@ -2817,8 +2888,25 @@ def _uncarve(b: Builder, changed) -> None:
             w.zone_of[1][q] = zi
 
 
+def _quay(b: Builder, cells: list, harbour: list, zone) -> dict | None:
+    """Water to fill up round a shipyard, all but its harbour side, so that
+    there is a shore by every tile of the harbour; ``None`` where that would
+    take too much or close the sea."""
+    w, occ = b.world, b.occ
+    across = harbour[0][0] == harbour[-1][0]       # the harbour lies along +x
+    line = harbour[0][0] if across else harbour[0][1]
+    near = {(x + dx, y + dy) for x, y in cells for dx in (-1, 0, 1) for dy in (-1, 0, 1)} - set(cells)
+    fill = {c for c in near if (c[0] if across else c[1]) != line and (c not in w.cell_set or w.is_water(0, c))}
+    if len(fill) > 6 or any(c not in w.cell_set or c in w.rim or c in occ.used[0] or c in occ.keep[0] for c in fill):
+        return None
+    left = seas({c for c in w.cells if w.is_water(0, c)} - fill)
+    if fill and (not left or len(left[0]) < len(b.ocean) - 12 or not set(harbour) <= left[0]):
+        return None
+    return dict.fromkeys(fill, w.terrain[0][cells[0]] if not w.is_water(0, cells[0]) else w.terrain[0][zone.core])
+
+
 def _place_shipyard(b: Builder, tmpl: Template, coast_cell, zone,
-                    ocean: set | None = None) -> Placed | None:
+                    ocean: set | None = None, strict: str = "shore") -> Placed | None:
     """Shipyard on land with open ocean on its harbour side.
 
     In the original maps the plain model has its harbour on the +x side and
@@ -2850,10 +2938,35 @@ def _place_shipyard(b: Builder, tmpl: Template, coast_cell, zone,
             if not (w.is_open(0, access) and access not in occ.blocked[0]
                     and access not in occ.used[0]):
                 continue
-            p = occ.put(tmpl, x, y, 0, access, zone=zone.index)
-            if not b.link(zone, access):
-                b.remove(p)
+            quay = _quay(b, cells, harbour, zone) if strict == "quay" else {}
+            if quay is None:
                 continue
+            was = {c: w.terrain[0][c] for c in quay}
+            w.terrain[0].update(quay)
+            if quay:
+                b.ocean -= quay.keys()
+            # The ship lies in the harbour: some shore beside it has to be free.
+            shore = [n for c in harbour for n in w.neighbours8(c)
+                     if w.is_open(0, n) and n not in cells and n not in w.border[0]
+                     and n not in occ.used[0] and n not in occ.blocked[0]]
+            moor = _moorings(b, set(cells), 0, access, reach=1)
+            if not shore or strict and not moor:
+                w.terrain[0].update(was)
+                b.ocean |= quay.keys()
+                continue
+            p = occ.put(tmpl, x, y, 0, access, zone=zone.index)
+            if not b.link(zone, access) or not any([b.link(zone, c) for c in dict.fromkeys(shore)]):
+                b.remove(p)
+                w.terrain[0].update(was)
+                b.ocean |= quay.keys()
+                continue
+            occ.keep[0].update(shore, moor or ())
+            for c in quay:
+                w.zone_of[0][c] = zone.index
+                zone.cells.append(c)
+                for n in w.neighbours8(c):     # as shallow as by any flat shore
+                    if w.is_water(0, n):
+                        w.terrain[0][n] = WATER
             for c in harbour:
                 occ.keep[0].add(c)
             return p

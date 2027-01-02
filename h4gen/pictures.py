@@ -31,7 +31,8 @@ TEXTURES = {(t, s): f"{name}.{s + 1}.1" for t, name in enumerate(
 TEXTURES.update({(12, 0): "magic.all", (13, 0): "magic.life", (14, 0): "magic.order",
                  (15, 0): "magic.death.1", (16, 0): "magic.chaos.1", (17, 0): "magic.nature.1",
                  (18, 0): "special.personal_combat.1"})
-TEXTURES[0, 0] = "water.1.1"
+TEXTURES.update({(0, 0): "water.1.1", (0, 1): "water.2.1", (9, 0): "river.water.1",
+                 (10, 0): "river.lava.1", (11, 0): "river.ice.1"})
 # Small views of a map, 44 x 34: ``(ground, pools of the other kind, side of a
 # tree, trees by their foot)``.  A pool is ``(x, y, half width, half height)``.
 _OAK, _WILLOW, _PINE, _FIR = "grass.oak 5", "grass.willow 2", "pine.picea03", "pine.picea12"
@@ -348,6 +349,21 @@ class Pictures:
             try:
                 self._made[key] = _png(width, height, _floor(
                     self._entry(f"terrain.{TEXTURES[terrain, subtype]}.h4d"), width, height))
+            except (KeyError, OSError, EOFError, ValueError, IndexError, zlib.error):
+                self._made[key] = None
+        return self._made[key]
+
+    def mix(self, grounds: tuple, width: int, height: int) -> bytes | None:
+        """Slanted strips of several grounds."""
+        key = ("mix", grounds, width, height)
+        if key not in self._made:
+            try:
+                floors = [_floor(self._entry(f"terrain.{TEXTURES[g]}.h4d"), width, height) for g in grounds]
+                out, across = bytearray(), width + height // 2
+                for at in range(width * height):
+                    y, x = divmod(at, width)
+                    out += floors[(x + (height - y) // 2) * len(floors) // (across + 1)][4 * at:4 * at + 4]
+                self._made[key] = _png(width, height, bytes(out))
             except (KeyError, OSError, EOFError, ValueError, IndexError, zlib.error):
                 self._made[key] = None
         return self._made[key]

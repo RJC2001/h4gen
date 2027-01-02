@@ -191,6 +191,10 @@ class Occupancy:
         self.blocked[level] |= set(blocked)
         if access:
             self.keep[level].add(access)
+        if tmpl.type == "random_conservatory":     # any of these may be its door
+            self.keep[level].update(c for dx, dy in s.entrance_cells()
+                                    if (c := (x + dx, y + dy)) not in self.used[level]
+                                    and self.walkable(level, c))
         self.objects.append(p)
         return p
 

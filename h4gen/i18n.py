@@ -55,7 +55,10 @@ STRINGS = {
         "tavern_hint": "Tak: możesz najmować bohaterów.\n"
                        "Nie: masz jednego, jego utrata to przegrana.",
         "mode_arena": "Arena",
-        "biomes": "Biomy",
+        "biomes": "Biomy lądu", "cave_biomes": "Biomy podziemi",
+        "usual_biomes": "Typowe dla lądu", "usual_cave_biomes": "Typowe dla podziemi",
+        "ground_water": "Płytka woda", "ground_deep": "Głęboka woda", "ground_river": "Rzeka",
+        "ground_lava": "Lawa", "ground_ice": "Lodowa rzeka",
         "biome_grass": "Trawa", "biome_rough": "Trudny teren", "biome_swamp": "Bagno",
         "biome_volcanic": "Wulkany", "biome_snow": "Śnieg", "biome_sand": "Pustynia",
         "biome_dirt": "Ziemia",
@@ -364,7 +367,10 @@ STRINGS = {
         "tavern_hint": "Yes: you can hire heroes.\n"
                        "No: you have one; losing the hero loses the game.",
         "mode_arena": "Arena",
-        "biomes": "Biomes",
+        "biomes": "Surface biomes", "cave_biomes": "Cave biomes",
+        "usual_biomes": "Usual on the surface", "usual_cave_biomes": "Usual underground",
+        "ground_water": "Shallow water", "ground_deep": "Deep water", "ground_river": "River",
+        "ground_lava": "Lava", "ground_ice": "Icy river",
         "biome_grass": "Grass", "biome_rough": "Rough", "biome_swamp": "Swamp",
         "biome_volcanic": "Volcanic", "biome_snow": "Snow", "biome_sand": "Desert",
         "biome_dirt": "Dirt",

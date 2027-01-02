@@ -16,7 +16,7 @@ from collections import Counter
 
 from . import h4map, names
 from .arena import creatures_label
-from .biomes import climate, scenery_suits, suits
+from .biomes import BLENDED, climate, scenery_suits, suits
 from .altars import KNOWN, NEAR, PERKS, SKILLS
 from .data import (CREATURE_NAMES, CREATURES_BY_FACTION_LEVEL, EXPANSION_LEVELS, SWIMMERS, boat_for,
                    load_creature_costs, load_creature_stats)
@@ -32,6 +32,7 @@ from .objects import (
     _seq, ambush, choice, has_artifact, hero_bonus, recruits, take_artifact, some_goods, take_creatures, take_material, task_visit,
 )
 from .placement import TOP_ROWS, Placed, is_water_model
+from .sailing import seas
 from .world import ORTHO
 
 # Colour of a keymaster set -> the word the guard and gate models use for it.
@@ -341,6 +342,10 @@ def water_outposts(b, zones, limit: int = 2) -> int:
                 continue
             if any(c in occ.used[0] or c in occ.keep[0] for c in run):
                 continue
+            # Ships have to get in, and something has to wait for them there.
+            room = max(seas(bay), key=len, default=set()) & bay
+            if len(room) < 16:
+                continue
             outer = body - bay - set(run)
             colours = free_colours(b) if "key" in b.rc.passage_kinds else []
             tasks = "quest" in b.rc.passage_kinds and gate_tasks(b, None, guard=True)
@@ -351,14 +356,17 @@ def water_outposts(b, zones, limit: int = 2) -> int:
                                                           for n in w.neighbours8(c)))]
             if not tent_zones:
                 continue
+            goods = _bay_treasure(b, room, run)
+            if not goods:
+                continue
             tent = None
             if not quest and colours:
                 colour = rng.choice(colours)
                 tmpl = guards.get(f"{pre}b guard {KEY_COLOURS[colour]} water")
                 tent = b.place(tent_of(b, colour), rng.choice(tent_zones), guarded=True)
                 if tmpl is None or tent is None:
-                    if tent is not None:
-                        b.remove(tent)
+                    for p in (*goods, *([tent] if tent is not None else ())):
+                        b.remove(p)
                     continue
                 b.guard(tent, 3)
                 b.key_colours.append(colour)
@@ -367,6 +375,8 @@ def water_outposts(b, zones, limit: int = 2) -> int:
                 tmpl = guards["miscellaneous.quest guard water"]
                 raw = make_quest_barrier(tmpl, *quest_task(b, None, guard=True))
             else:
+                for p in goods:
+                    b.remove(p)
                 continue
             # Posts on both shores, chain links between them, the guard on
             # the middle link.
@@ -386,23 +396,59 @@ def water_outposts(b, zones, limit: int = 2) -> int:
                 for k in (1, 2):
                     occ.keep[0].add((run[mid][0] + s * k * dx, run[mid][1] + s * k * dy))
             b.closed_water |= bay
-            _bay_treasure(b, bay)
             made += 1
             break
     return made
 
 
-def _bay_treasure(b, bay: set) -> None:
+def more_tents(b, zones) -> int:
+    """Now and then a keymaster has two, three or four tents, far apart."""
+    rng, w, made = b.rng, b.world, 0
+    land = [z for z in zones if z.cells and z.kind == "neutral"]
+    for colour in b.key_colours if land else ():
+        for _ in range(rng.choices((0, 1, 2, 3), (40, 30, 20, 10))[0]):
+            tents = [p for p in b.occ.objects if p.type == "keymaster_tent"
+                     and p.model == tent_of(b, colour).model]
+            if len(tents) >= 4:
+                break
+            tent = b.place(tent_of(b, colour), rng.choice(land), guarded=True)
+            if tent is None:
+                continue
+            if _by_home(b, tent) or any(w.tile_distance((p.x, p.y), (tent.x, tent.y)) < 25 for p in tents):
+                b.remove(tent)         # no use to have it next to another, or by one home only
+                continue
+            b.guard(tent, 3)
+            made += 1
+    return made
+
+
+def _bay_treasure(b, bay: set, run: list) -> list:
+    """What waits in a closed bay, one thing of them worth the trouble; nothing
+    at all where there is no room for three."""
     rng = b.rng
     pool = [t for t in b.cat.of_type("treasure", "flotsam", "shipwreck_survivor")
             if is_water_model(t)]
     banks = [t for t in b.cat.of_type("creature_bank") if is_water_model(t)
              and "shipwreck" not in t.model.lower()]
-    cells = sorted(bay)
-    if banks and len(bay) >= 40:
-        b.occ.place_in(rng.choice(banks), cells, 0, water=True, spacing=1)
-    for _ in range(max(2, min(5, len(bay) // 25))):
-        b.occ.place_in(rng.choice(pool), cells, 0, water=True, spacing=1)
+    prize = [t for t in pool if t.type == "shipwreck_survivor"]
+    # Nothing right behind the gate, where it would close the way in.
+    cells = sorted(c for c in bay if all(max(abs(c[0] - x), abs(c[1] - y)) > 1 for x, y in run))
+    out = []
+
+    def lay(some: list) -> None:
+        p = b.occ.place_in(rng.choice(some), cells, 0, water=True, spacing=1) if some else None
+        if p:
+            out.append(p)
+    if len(bay) >= 40:
+        lay(banks)
+    lay(prize or pool)
+    for _ in range(max(2, min(7, len(bay) // 18))):
+        lay(pool)
+    if len(out) < 3:
+        for p in out:
+            b.remove(p)
+        return []
+    return out
 
 
 # Who sails besides pirates, by the faction whose boat it is: weak, middling
@@ -1330,9 +1376,13 @@ def signs(b, zones) -> None:
     rng, lang = b.rng, b.rc.language
     towns = [p for p in b.occ.objects if id(p) in b.town_owners and p.level == 0 and p.access]
     rng.shuffle(towns)
-    for town in towns[:rng.choice((0, 1, 2, 3))]:
+    for town in towns[:rng.choice((1, 2, 3))]:
         near = [c for c in b.world.cells if 3 <= b.world.tile_distance(c, town.access) <= 7]
         _sign(b, near, names.sign_text(lang, rng), "miscellaneous.Sign")
+    # Others stand at the crossroads; signposts.py writes where they point.
+    lands = [z for z in zones if z.cells and z.kind == "neutral"]
+    for z in rng.sample(lands, min(len(lands), rng.randint(1, 1 + b.rc.size // 76))):
+        _sign(b, b.zone_cells(z), names.sign_text(lang, rng), "miscellaneous.Sign")
     wild = [z for z in zones if z.cells and z.kind == "neutral" and z.richness >= 2]
     if wild and rng.random() < 0.6:
         _sign(b, b.zone_cells(rng.choice(wild)), names.danger_text(lang, rng),
@@ -1404,6 +1454,13 @@ GREEN = ("flowers", "shrubs.", "moss", "mushrooms")
 COVER_SHARE = {"flowers": 2.5, "skeletons": 0.3, "cracks-holes": 0.3, "moss": 0.5}
 
 
+COVER_MOST = 0.3        # the largest part of a ground's cover of one single kind
+# Tiles between two of the very same kind: a striking thing seen over and over
+# on one screen looks laid by hand.  The rest keep two apart.
+COVER_APART = {"skeletons": 9, "rocks": 5, "cracks-holes": 6, "logs": 6, "stumps": 6, "geysers": 6,
+               "moss": 4, "shrubs": 3}
+
+
 def ground_cover(b, density: float) -> None:
     """Flowers, grass, mushrooms, reeds and fields: scenery to walk through."""
     if density <= 0:
@@ -1432,13 +1489,24 @@ def ground_cover(b, density: float) -> None:
         for key, share, n in best:
             pools.setdefault(key, []).append(
                 (t, shape, share * min(30, n) ** 0.5 * COVER_SHARE.get(model.split(".")[0], 1)))
+    # Where little else grows, one kind would cover everything.
+    for key, pool in pools.items():
+        for _ in range(3):
+            most = COVER_MOST * sum(p[2] for p in pool)
+            pool[:] = [(t, s, min(n, most)) for t, s, n in pool]
     families: dict[tuple, list] = {}
     for key, pool in pools.items():
         for item in pool:
             families.setdefault((key, item[0].model.lower().rsplit(".", 1)[0]), []).append(item)
 
+    lies: dict[tuple, str] = {}
+
     def lay(lv, c, tmpl, shape) -> bool:
         cells = [(c[0] + dx, c[1] + dy) for dx in range(shape.width) for dy in range(shape.height)]
+        apart = COVER_APART.get(tmpl.model.lower().split(".")[0], 2)
+        if any(lies.get((lv, x + i, y + j)) == tmpl.model for x, y in cells
+               for i in range(-apart, apart + 1) for j in range(-apart, apart + 1)):
+            return False
         for q in cells:
             if (not w.is_open(lv, q) or not w.row(q) or q in occ.used[lv] or q in occ.decor[lv]
                     or q in occ.blocked[lv] or w.road[lv].get(q)):
@@ -1447,6 +1515,7 @@ def ground_cover(b, density: float) -> None:
         occ.objects.append(Placed(raw, tmpl.type, tmpl.model, c[0], c[1], lv, None, cells, [],
                                   decor=True))
         occ.decor[lv] |= set(cells)
+        lies.update(((lv, *q), tmpl.model) for q in cells)
         return True
 
     for lv in range(w.levels):
@@ -1556,32 +1625,55 @@ def _footbridge(b, run: list, kind: int, free) -> bool:
     return False
 
 
+def liquids_of(b, lv: int) -> tuple[str, ...]:
+    """Water, lava and ice the player chose for a level."""
+    return b.rc.cave_liquids if b.world.dark[lv] else b.rc.liquids
+
+
+STREAMS = {"river": 9, "lava": 10, "ice": 11}
+
+
 def rivers(b) -> None:
     """Streams of water, lava or ice winding from a shore or a spring.
 
     Nobody can wade through one, so a stream keeps a step away from every path
-    and object and never cuts anything off.
+    and object and never cuts anything off.  Caves have those of lava, and
+    whatever was chosen for them.
     """
+    for lv in range(b.world.levels):
+        _rivers(b, lv)
+
+
+def _rivers(b, lv: int) -> None:
     w, occ, rng = b.world, b.occ, b.rng
+    chosen = [STREAMS[k] for k in liquids_of(b, lv) if k in STREAMS]
+    dark = w.dark[lv]
 
     def free(c):
-        return (w.is_open(0, c) and c not in w.rim and c not in w.border[0]
-                and c not in occ.blocked[0] and c not in occ.decor[0]
-                and not any((c[0] + dx, c[1] + dy) in s for s in (occ.keep[0], occ.used[0])
+        return (w.is_open(lv, c) and c not in w.rim and c not in w.border[lv]
+                and c not in occ.blocked[lv] and c not in occ.decor[lv]
+                and not any((c[0] + dx, c[1] + dy) in s for s in (occ.keep[lv], occ.used[lv])
                             for dx in (-1, 0, 1) for dy in (-1, 0, 1)))
 
-    ground = [c for c in w.cells if free(c)]
+    def kind_at(c):
+        return RIVER_KINDS.get(w.terrain[lv][c][0], 9)
+
+    def suits(kind, c):
+        return kind not in SUITED or w.terrain[lv][c][0] in SUITED[kind]
+
+    ground = [c for c in w.cells if free(c) and (any(suits(k, c) for k in chosen) if chosen
+                                                 else not dark or kind_at(c) == 10)]
     if not ground:
         return
-    shore = [c for c in ground if any(w.is_water(0, n) for n in w.neighbours8(c))]
-    wanted = rng.randint(0, max(1, len(w.cells) // 4000)) + 1
+    shore = [c for c in ground if any(w.is_water(lv, n) for n in w.neighbours8(c))]
+    wanted = rng.randint(0, max(1, len(w.cells) // 4000)) + 1 + len(chosen) * (1 + len(w.cells) // 4000)
     for _ in range(wanted * 12):
         if wanted <= 0:
             return
         c = rng.choice(shore if shore and rng.random() < 0.6 else ground)
         if not free(c):
             continue
-        kind = RIVER_KINDS.get(w.terrain[0][c][0], 9)
+        kind = rng.choice([k for k in chosen if suits(k, c)]) if chosen else kind_at(c)
         dx, dy = rng.choice(ORTHO)
         run = [c]
         for _ in range(rng.randint(8, 24)):
@@ -1591,68 +1683,162 @@ def rivers(b) -> None:
             else:
                 ahead = (dx, dy)
             n = (run[-1][0] + ahead[0], run[-1][1] + ahead[1])
-            if (not free(n) or n in run or RIVER_KINDS.get(w.terrain[0][n][0], 9) != kind
+            if (not free(n) or n in run or not chosen and kind_at(n) != kind or not suits(kind, n)
                     or sum(max(abs(n[0] - q[0]), abs(n[1] - q[1])) <= 1 for q in run) > 2):
                 continue
             run.append(n)
         if len(run) < 6:
             continue
         for n in run:
-            w.terrain[0][n] = (kind, 0)
-            occ.blocked[0].add(n)
-            occ.decor[0].add(n)
-        if kind != 10 and not any(w.is_water(0, n) for n in w.neighbours8(c)):
-            _waterfall(b, run)
-        if rng.random() < 0.75:
-            _footbridge(b, run, kind, free)
+            w.terrain[lv][n] = (kind, 0)
+            occ.blocked[lv].add(n)
+            occ.decor[lv].add(n)
+        if lv == 0 and not dark:
+            if kind != 10 and not any(w.is_water(0, n) for n in w.neighbours8(c)):
+                _waterfall(b, run)
+            if rng.random() < 0.75:
+                _footbridge(b, run, kind, free)
         wanted -= 1
 
 
-def cave_lakes(b) -> int:
-    """Small still lakes in the caves.
+# Still pools by the ground they lie in: ``(terrain, grounds, part of them in
+# the caves, part on the surface)``.
+POOLS = ((10, (4, 16), 0.05, 0.04), (10, (8, 15), 0.006, 0), (11, (5, 12), 0.02, 0.015))
+CHOSEN_POOLS = 0.05     # part of the land each chosen kind takes
+# Lava and ice keep to grounds they suit; where there is none of them, a lake
+# lies in a patch of the first one.
+SUITED = {10: (4, 16, 15, 8), 11: (5, 12)}
+SUITED_POOLS = 0.12     # part of such ground a chosen kind takes,
+PATCH_POOLS = 0.008     # or of all the land, in patches
+
+
+def pools(b) -> int:
+    """Small still lakes: of water in the caves, of lava wherever the ground is
+    volcanic, of ice in the snow, and of whatever the player chose.
 
     Like a stream, a lake keeps a step away from paths, objects and walls, so
-    there is always a way round it.  None in caves of lava.
+    there is always a way round it.
     """
     w, occ, rng = b.world, b.occ, b.rng
     made = 0
     for lv in range(w.levels):
-        if not w.dark[lv]:
-            continue
+        ter = w.terrain[lv]
         taken = occ.keep[lv] | occ.used[lv] | occ.blocked[lv] | occ.decor[lv]
 
         def free(c):
-            return (w.is_open(lv, c) and w.terrain[lv][c][0] not in (4, 16) and c not in w.border[lv]
+            return (w.is_open(lv, c) and c not in w.border[lv]
                     and all((n := (c[0] + dx, c[1] + dy)) in w.cell_set and w.is_open(lv, n)
                             and n not in taken and not w.road[lv].get(n)
                             for dx in (-1, 0, 1) for dy in (-1, 0, 1)))
 
         ground = {c for c in w.cells if free(c)}
-        wanted = rng.randint(1, 2) + len(w.cells) // 4000
-        for _ in range(wanted * 15):
-            if not wanted or not ground:
+        land = [c for c in w.cells if w.is_open(lv, c)]
+        chosen = liquids_of(b, lv)
+        todo = []                      # (terrain, where, tiles of it, how large)
+        for name, kind in (("lava", 10), ("ice", 11), ("river", 9), ("water", 0), ("deep", 1)):
+            if name in chosen:
+                room = sum(ter[c][0] in SUITED.get(kind, ()) for c in land)
+                if room >= 150:
+                    todo.append((kind, SUITED[kind], min(SUITED_POOLS * room, CHOSEN_POOLS * len(land)), (2, 4.4)))
+                    continue
+                part = PATCH_POOLS if kind in SUITED else CHOSEN_POOLS * (0.4 if name == "river" else 1)
+                todo.append((kind, None, part * len(land), (2.4, 5.4) if name == "deep" else (2.2, 4.4)))
+        for kind, grounds, below, above in POOLS:
+            if {10: "lava", 11: "ice"}[kind] not in chosen:
+                part = below if w.dark[lv] else above
+                todo.append((kind, grounds, part * sum(ter[c][0] in grounds for c in land), (1.8, 4.2)))
+        if w.dark[lv] and not chosen:
+            todo.append((0, (1, 2, 3, 5, 6, 7, 8, 12, 13, 14, 15, 17, 18),
+                         24 * (rng.randint(1, 2) + len(w.cells) // 4000), (2.2, 4.2)))
+        for kind, grounds, left, (small, large) in todo:
+            here = sorted(c for c in ground if grounds is None or ter[c][0] in grounds)
+            for _ in range(int(left) + 12):
+                if left < 6 or not here:
+                    break
+                middle = rng.choice(here)
+                turn, size = rng.uniform(0, 2 * math.pi), rng.uniform(small, large)
+                lake = set()
+                for dx in range(-8, 9):
+                    for dy in range(-8, 9):
+                        a = math.atan2(dy, dx)
+                        if math.hypot(dx, dy) <= size * (1 + 0.3 * math.sin(2 * a + turn) + 0.15 * math.sin(3 * a)):
+                            lake.add((middle[0] + dx, middle[1] + dy))
+                lake &= ground
+                if grounds is not None:
+                    lake = {c for c in lake if ter[c][0] in grounds}
+                # No spits and no channels a tile wide.
+                for _ in range(4):
+                    lake = {c for c in lake if any(
+                        all((c[0] + i + k, c[1] + j + m) in lake for k in (0, 1) for m in (0, 1))
+                        for i in (-1, 0) for j in (-1, 0))}
+                if len(lake) < (6 if kind in (10, 11) else 10) or len(_pieces(w, lake)) > 1:
+                    continue
+                for c in lake:
+                    inner = all((c[0] + i, c[1] + j) in lake for i in (-1, 0, 1) for j in (-1, 0, 1))
+                    ter[c] = (0, int(inner)) if kind == 1 else (kind, 0)
+                    if kind > 1:       # the game's rivers, lava and ice are ground nobody walks
+                        occ.blocked[lv].add(c)
+                        occ.decor[lv].add(c)
+                if kind in SUITED and grounds is None:
+                    for x, y in lake:
+                        for n in ((x + dx, y + dy) for dx in range(-2, 3) for dy in range(-2, 3)):
+                            if n not in lake and w.is_open(lv, n) and ter[n][0] not in (0, 9, 10, 11):
+                                ter[n] = (SUITED[kind][0], 0)
+                ground -= {(c[0] + dx, c[1] + dy) for c in lake for dx in range(-3, 4) for dy in range(-3, 4)}
+                here = [c for c in here if c in ground]
+                left -= len(lake)
+                made += 1
+    return made
+
+
+def even_grounds(b, zones) -> int:
+    """As much to find on every kind of ground: what has clearly less than the
+    others gets more.  What lies near a start is left out, as it is alike already."""
+    w, occ, rng = b.world, b.occ, b.rng
+    lands = [(z, [c for c in b.zone_cells(z) if z.kind != "player" or not any(
+        lv == z.level and w.tile_distance((x, y), c) <= NEAR for x, y, lv in b.starts)])
+        for z in zones if z.cells and z.kind != "water"]
+
+    def plain(lv, c):
+        t = w.terrain[lv][c][0]
+        return BLENDED[t][0] if t in BLENDED else t
+
+    room: Counter = Counter()
+    where: dict[int, list] = {}
+    for z, cells in lands:
+        for c in cells:
+            if w.is_open(z.level, c):
+                room[plain(z.level, c)] += 1
+                where.setdefault(plain(z.level, c), []).append((c, z))
+    inside = [set() for _ in range(w.levels)]
+    for z, cells in lands:
+        inside[z.level].update(cells)
+    have = Counter(plain(p.level, (p.x, p.y)) for p in occ.objects
+                   if not p.decor and p.type not in ("__army__", "random_monster", "random_random_monster")
+                   and (p.x, p.y) in inside[p.level] and not w.is_water(p.level, (p.x, p.y)))
+    grounds = [t for t in room if room[t] >= 150]
+    if len(grounds) < 2:
+        return 0
+    goal = max(0.03, sum(have[t] for t in grounds) / sum(room[t] for t in grounds))
+    made = 0
+    for t in sorted(grounds):
+        for _ in range(3 * max(0, round(goal * room[t]) - have[t])):
+            if have[t] >= goal * room[t]:
                 break
-            middle = rng.choice(sorted(ground))
-            turn, size = rng.uniform(0, 2 * math.pi), rng.uniform(2.2, 4.2)
-            lake = set()
-            for dx in range(-6, 7):
-                for dy in range(-6, 7):
-                    a = math.atan2(dy, dx)
-                    if math.hypot(dx, dy) <= size * (1 + 0.3 * math.sin(2 * a + turn) + 0.15 * math.sin(3 * a)):
-                        lake.add((middle[0] + dx, middle[1] + dy))
-            lake &= ground
-            # No spits and no channels a tile wide.
-            for _ in range(4):
-                lake = {c for c in lake if any(
-                    all((c[0] + i + k, c[1] + j + m) in lake for k in (0, 1) for m in (0, 1))
-                    for i in (-1, 0) for j in (-1, 0))}
-            if len(lake) < 10 or len(_pieces(w, lake)) > 1:
+            c, z = rng.choice(where[t])
+            what = rng.choices(("pile", "treasure", "visit", "wayside"), (4, 2, 3, 2))[0]
+            tmpl = b.pick({"pile": ("material_pile", "random_material_pile"), "treasure": ("treasure",),
+                           "visit": b.visitables, "wayside": [*WAYSIDE]}[what], zone=z)
+            p = b.place(tmpl, z, near=c, max_dist=3, guarded=True)
+            if p is None:
                 continue
-            for c in lake:
-                w.terrain[lv][c] = (0, 0)
-            ground -= {(c[0] + dx, c[1] + dy) for c in lake for dx in range(-3, 4) for dy in range(-3, 4)}
-            wanted -= 1
+            if _by_home(b, p):
+                b.remove(p)
+                continue
+            have[plain(p.level, (p.x, p.y))] += 1
             made += 1
+            if what in ("treasure", "visit") and rng.random() < 0.6:
+                b.guard(p, 1 if z.richness <= 1 else 2)
     return made
 
 
@@ -2013,7 +2199,7 @@ PLACES = {"school": 9, "creature_dwelling": 5, "academy": 4, "shrine": 3.6, "cre
           "conservatory": 1.2, "temple": 0.9, "blattner_stone": 0.9, "trading_post": 0.8,
           "faerie_ring": 0.8, "clover_field": 0.7, "random_temple": 0.6}
 PLACE_ROOM = 200        # tiles of a zone for each
-HOME_PLACES = 5         # and no more than so many in a home,
+HOME_PLACES = 8         # and no more than so many in a home,
 HOME_REACH = 20         # nor further from its middle, so that it counts for its owner;
 HOME_WAYSIDE = ("mana_recharger", "windmill")       # where these count as places too
 PLACES_APART = 16       # tiles between two of a kind
@@ -2083,12 +2269,12 @@ def litter(b, zones, caves) -> int:
     """Finds without a guard all over the map, as many in every home."""
     homes = [len(b.zone_cells(z)) for z in zones if z.kind == "player" and z.cells]
     kinds, shares = zip(*LITTER)
-    # Drawn once, so that nobody starts among more finds than the others; now
-    # and then there is nothing by any town.
+    # Drawn once, so that nobody starts among more finds than the others, and
+    # about as many as in the wild: some grounds are mostly those of homes.
     most = min(homes, default=0) // LITTER_ROOM
-    at_home = b.rng.choices(kinds, shares, k=round(most * b.rng.uniform(0, 1.5)))
-    at_home += [(what,) for what in b.rng.sample([k for k in WAYSIDE if k not in PERKS],
-                                                 k=min(3, min(homes, default=0) // WAYSIDE_ROOM))]
+    at_home = b.rng.choices(kinds, shares, k=round(most * b.rng.uniform(0.9, 1.6)))
+    plain = [k for k in WAYSIDE if k not in PERKS]
+    at_home += [(what,) for what in b.rng.sample(plain, min(len(plain), 5, min(homes, default=0) // WAYSIDE_ROOM))]
     made, lodges = 0, []
     for z in [*zones, *caves]:
         if not z.cells or z.kind == "water":

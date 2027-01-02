@@ -124,7 +124,11 @@ GROUNDS = {
     "magic_chaos": ((16, 0), "volcanic"), "magic_nature": ((17, 0), "grass"),
     "magic_might": ((18, 0), "rough"),
 }
-BIOME_CHOICES = (*BIOMES, *GROUNDS)
+# What nobody walks on: lakes and streams in whatever ground there is.
+LIQUIDS = ("water", "deep", "river", "lava", "ice")
+# The grounds the original maps use above or below, rather than any at all.
+USUAL = "default"
+BIOME_CHOICES = (USUAL, *BIOMES, *GROUNDS, *LIQUIDS)
 # In the order of the player colours: red, blue, green, orange, purple, teal.
 FACTION_CHOICES = ("random", "might", "order", "nature", "chaos", "life", "death")
 WINDOWS_FORBIDDEN = '\\/:*?"<>|'
@@ -243,8 +247,10 @@ class GenerationConfig:
     difficulty: Any = 1
     water: str = "random"               # random/none/normal/islands/percent
     water_percent: Any = None           # optional 0..100, overrides water mode
-    # Biomes and grounds the surface is made of; none chosen = left to chance.
-    biomes: list = field(default_factory=list)
+    # Biomes, grounds and liquids of the surface and of the caves: USUAL alone
+    # for what is usual there, none chosen = any of them by chance.
+    biomes: list = field(default_factory=lambda: [USUAL])
+    cave_biomes: list = field(default_factory=lambda: [USUAL])
 
     # players / teams
     player_count: Any = None            # 2-6, None = random
@@ -321,6 +327,9 @@ class GenerationConfig:
             data["hero_level"] = "random"      # settings saved by older versions
         if data.get("biome_mode") == "one" and data.get("biome", "random") != "random":
             data.setdefault("biomes", [data["biome"]])
+        if "cave_biomes" not in data:              # one list for both, and none was the usual ones
+            chosen = list(data.get("biomes") or [USUAL])
+            data.update(biomes=chosen, cave_biomes=chosen if data.get("underground") == "only" else [USUAL])
         if "events" in data:                       # one switch for both, once
             data.setdefault("quest_gates", data["events"])
             data.setdefault("pandora", data["events"])
@@ -378,7 +387,7 @@ class GenerationConfig:
             setattr(self, key, value)
             if value not in TRI_STATES:
                 errors.append(f"{key} must be yes, no or random, not {value!r}")
-        for biome in self.biomes:
+        for biome in (*self.biomes, *self.cave_biomes):
             if biome not in BIOME_CHOICES:
                 errors.append(f"unknown biome: {biome!r}")
         if self.single_hero == "yes" and self.map_mode == "arena":
@@ -518,7 +527,10 @@ class ResolvedConfig:
     blacksmith: bool
     town_bans: bool
     neutral_variety: bool
-    biomes: tuple                   # chosen (ground or None, biome) pairs, none = any
+    biomes: tuple                   # (ground or None, biome) pairs of the first level, none = the usual
+    cave_biomes: tuple              # the same for the caves below it
+    liquids: tuple                  # some of LIQUIDS wanted on the surface
+    cave_liquids: tuple             # and underground
     protect_events: bool
     monster_strength: float
     game_counts: bool               # the game decides how many monsters there are
@@ -535,6 +547,16 @@ class ResolvedConfig:
 
 def _rand_choice(rng: random.Random, seq):
     return rng.choice(list(seq))
+
+
+def _grounds(keys, rng: random.Random) -> tuple[list, tuple]:
+    """``(biomes and grounds, liquids)`` of a level; no grounds are the usual ones."""
+    if not keys:
+        keys = rng.sample(sorted(GROUNDS), 1 if rng.random() < 0.2 else rng.randint(3, 8))
+        keys += [k for k in LIQUIDS if rng.random() < 0.25]
+    keys = dict.fromkeys(keys)
+    return ([k for k in keys if k != USUAL and k not in LIQUIDS],
+            tuple(k for k in LIQUIDS if k in keys))
 
 
 def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig:
@@ -554,7 +576,10 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
               for key in ("single_hero", "quest_gates", "pandora", "blacksmith")}
     # Left to chance, some maps are all of one biome; most mix many of them.
     one_biome, biome = dice.random() < 0.25, dice.choice(BIOMES)
-    chosen = list(dict.fromkeys(cfg.biomes)) or ([biome] if one_biome else [])
+    drawn = random.Random(seed ^ 0x62D1A3C7)
+    chosen, liquids = _grounds(cfg.biomes, drawn)
+    caves, cave_liquids = _grounds(cfg.cave_biomes, drawn)
+    chosen = chosen or ([biome] if one_biome else [])
     random_teams = cfg.ffa == "random" and dice.random() < 0.5
     generator_mode = cfg.generator_mode
     if generator_mode == "random":
@@ -808,7 +833,9 @@ def resolve(cfg: GenerationConfig, *, seed: int | None = None) -> ResolvedConfig
         town_bans=town_bans,
         neutral_variety=neutral_variety,
         # Left to chance, caves are made of cave floor and not of a meadow.
-        biomes=tuple(GROUNDS.get(key, (None, key)) for key in (cfg.biomes if cave_only else chosen)),
+        biomes=tuple(GROUNDS.get(key, (None, key)) for key in (caves if cave_only else chosen)),
+        cave_biomes=tuple(GROUNDS.get(key, (None, key)) for key in caves),
+        liquids=liquids, cave_liquids=cave_liquids,
         protect_events=cfg.protect_events,
         monster_strength=monster_strength,
         game_counts=game_counts,

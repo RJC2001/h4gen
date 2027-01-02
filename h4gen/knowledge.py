@@ -32,6 +32,7 @@ ARCHIVE_ORDER = ["x2_override.h4r", "storm_override.h4r", "updates.h4r",
 
 # Generated maps are kept out of the learning set.
 EXCLUDED_FOLDERS = {"opencode"}
+BLANK_MODEL = "mage_guilds.random"
 
 
 @dataclass
@@ -208,6 +209,12 @@ class Knowledge:
         for model, items in learned.get("entrances", {}).items():
             if model in shapes:
                 shapes[model].entrances = [tuple(e) for e in items]
+        # The one building whose file says neither what it covers nor where its
+        # door is.  The game puts a conservatory there, and their doors differ.
+        blank = shapes.get(BLANK_MODEL)
+        if blank is not None and not blank.blocked:
+            shapes[BLANK_MODEL] = Shape(blank.width, blank.height, blank.cells, True, True,
+                                        [(2, 1, 4), (2, 2, 3), (1, 2, 2)])
 
     def shape(self, model: str) -> Shape:
         s = self.shapes.get((model or "").lower())

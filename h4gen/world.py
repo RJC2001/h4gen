@@ -301,6 +301,7 @@ class LayoutPlan:
     arena: bool = False
     biomes: tuple = ()              # (ground or None, biome) to choose from; none = any
     cave_only: bool = False         # the zones lie underground, divided by rock
+    cave_biomes: tuple = ()         # the same as ``biomes`` for the caves below
 
 
 def _relax(points: list, fixed: int, rng: random.Random, min_gap: float) -> list:
@@ -1197,6 +1198,11 @@ def build_underground(world: World, plan: LayoutPlan, rng: random.Random,
         u, v = world.visual[c]
         if d <= 1 + int(noise(u * size * 1.7, v * size * 1.7) * 3.2):
             rock[c] = 1
+    if plan.cave_biomes:
+        left = []
+        for z in zones:
+            left = left or rng.sample(plan.cave_biomes, len(plan.cave_biomes))
+            z.ground, z.biome = left.pop()
     world.zones.extend(zones)
     for i, j in _cave_links(world, lv, zones, net, rng):
         a = world.storage(*zones[i].center)
@@ -1233,7 +1239,8 @@ def build_underground(world: World, plan: LayoutPlan, rng: random.Random,
             rock[c] = 1
     _even(world, lv)
     _wall_style(world, lv, rng)
-    _paint_zone_terrain(world, lv, zones, rng, UNDERGROUND_BIOMES, UNDERGROUND_PATCHES)
+    _paint_zone_terrain(world, lv, zones, rng, *((SURFACE_BIOMES, ONE_BIOME_PATCHES) if plan.cave_biomes
+                                                 else (UNDERGROUND_BIOMES, UNDERGROUND_PATCHES)))
     _smooth_terrain(world, lv)
     for z in zones:
         z.cells = [c for c in world.cells if owner.get(c) == z.index and not rock[c]]
